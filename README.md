@@ -27,9 +27,9 @@ Tap this on your phone and it downloads without any further clicking:
 https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest/download/HordeStudio-latest.apk
 ```
 
-That URL never changes — it follows whatever release is newest. (The newest release
-also carries a copy named `HordeStudio-v1.47.0.apk`, so you can tell which version
-you have after downloading.)
+That URL never changes — it follows whatever release is newest. (The same file is
+attached again under its own version, `HordeStudio-v<version>.apk`, so after downloading
+you can still tell which release you are holding.)
 
 Only the newest release keeps an APK attached. Older releases stay in the list with
 their tag and notes — that is the version history — but their files are pruned
