@@ -666,11 +666,6 @@ MUTATIONS = [
      "if (ledger.changed) lines.push('The log and the stored total disagree: ' + ledger.note + '.');",
      "if (false) lines.push('x');",
      ['transcript-rpg-test.js']),
-    ('a chat that never used the ledger is given a section anyway',
-     'app.js',
-     'if (!(notes.awards || notes.pending || notes.dismissed || notes.quiet || notes.leaks)) return [];',
-     'if (false) return [];',
-     ['export-md-test.js', 'transcript-rpg-test.js']),
     ('the plain-text export loses the per-reply note',
      'app.js',
      "(t.note ? '\\n(ledger: ' + t.note + ')' : '')",
@@ -685,6 +680,82 @@ MUTATIONS = [
      'app.js',
      "if (t.note) block += '\\n\\n*(' + t.note + ')*';",
      "if (false) block += '';",
+     ['transcript-rpg-test.js']),
+
+    # ---- v1.48.10: what an export used to get wrong ---------------------------------
+    # The stamp was the chat's own birthday, so two files written minutes apart printed
+    # the same minute; and a ledger that never moved said nothing, which no reader can
+    # tell from a ledger the model never touched. The finds below are copied from the
+    # shipped source, wrapping and all, because a hand-typed anchor goes stale the
+    # moment the line it quoted is re-wrapped for the 90-column rule.
+
+    ('a chat that never used the ledger is given a section anyway',
+     'app.js',
+     r"""      if (!(notes.awards || notes.pending || notes.dismissed || notes.quiet || notes.leaks ||
+        notes.offered)) return [];""",
+     '      if (true) return [];',
+     ['export-md-test.js', 'transcript-rpg-test.js']),
+
+    ('the markdown stamp reverts to the chat’s birthday, so two exports collide',
+     'app.js',
+     r"""    var head = '_Exported ' + new Date().toLocaleString() + ' · ' + parts.turns.length + ' messages';""",
+     r"""    var head = '_Exported ' + new Date(parts.createdAt || Date.now()).toLocaleString() +
+ ' · ' + parts.turns.length + ' messages';""",
+     ['export-md-test.js']),
+
+    ('the plain-text stamp reverts to the chat’s birthday',
+     'app.js',
+     r"""    var head = '# Exported ' + new Date().toLocaleString() + ' · ' + parts.turns.length + ' messages';""",
+     r"""    var head = '# Exported ' + new Date(parts.createdAt || Date.now()).toLocaleString() +
+ ' · ' + parts.turns.length + ' messages';""",
+     ['export-md-test.js']),
+
+    ('a byline invents a start date for a chat that never recorded one',
+     'app.js',
+     r"""    if (parts.createdAt) head += ' · Started ' + new Date(parts.createdAt).toLocaleString();
+    return '# ' + charName + ' — ' + title + '\n' + head + '\n\n' +""",
+     r"""    if (true) head += ' · Started ' + new Date(parts.createdAt || Date.now()).toLocaleString();
+    var out = ['# ' + charName + ' — ' + title, '', head + '_', ''].join('\n');""",
+     ['export-md-test.js', 'transcript-rpg-test.js']),
+
+    ('offers stop being counted, so a silent card and an unread chat look alike',
+     'app.js',
+     '      if (p) out.offered++;',
+     '      if (false) out.offered++;',
+     ['export-md-test.js', 'transcript-rpg-test.js']),
+
+    ('the silence line is printed whatever the chat holds',
+     'app.js',
+     '    if (!notes.offered && !notes.awards && !notes.quiet) {',
+     '    if (true) {',
+     ['export-md-test.js', 'transcript-rpg-test.js']),
+
+    ('the bar sentence keeps one verb for every count',
+     'app.js',
+     r"""      lines.push(notes.bars + ' repl' + (notes.bars === 1 ? 'y prints' : 'ies print') +""",
+     r"""      lines.push(notes.bars + ' repl' + (notes.bars === 1 ? 'y' : 'ies') + ' print' +""",
+     ['transcript-rpg-test.js']),
+
+    ('a chat that lost its tracking is still told that no proposal was ever read',
+     'app.js',
+     '      var offAsked = notes.offered',
+     '      var offAsked = 0',
+     ['transcript-rpg-test.js']),
+
+    ('with review cards switched off, the file still blames the model',
+     'app.js',
+     '      lines.push((v.status && v.status.suggestionsEnabled === false)',
+     '      lines.push((false)',
+     ['transcript-rpg-test.js']),
+
+    ('the plain-text export loses the ledger block',
+     'app.js',
+     r"""      ((parts.rpgLines || []).length
+        ? '\n\n---\n' + parts.rpgLines.map(function (l) { return '# ' + l; }).join('\n')
+        : '') +""",
+     r"""      ((parts.rpgLines || []).length
+        ? ''
+        : '') +""",
      ['transcript-rpg-test.js']),
 ]
 

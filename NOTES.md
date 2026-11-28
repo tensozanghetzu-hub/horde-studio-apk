@@ -1,5 +1,47 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.10, 2026-11-28 — an export says when it was written, and a flat ledger says why
+
+**The byline was the chat's birthday, not the file's.** `renderTranscriptMd` stamped
+`new Date(parts.createdAt)` under the words *Exported*, so two Markdown exports of one chat, taken a day
+apart, printed the same minute, and nothing in the file said when the chat had started. Reading the
+header of an old export to find out which of two files is the newer one — the thing you do when you are
+comparing a card fix — was therefore impossible. `parts.createdAt` is the chat's own creation time and is
+still worth having, but it is a different fact, so the byline now carries both: the write moment, then
+` · Started ·` and the chat's date, the whole clause dropped — separator included — for a chat
+that never recorded one, rather than falling back to `Date.now()` and inventing a birthday. The
+plain-text renderer was worse still: its header had **no label at all** and no message count, so it read as
+`# 28/11/2026, 20:31` with nothing saying what that was. Both formats now print the same sentence in their
+own markup, and the count is the derived `parts.turns.length`, never a stored number.
+
+**A ledger that never moved and a ledger nobody was asked to move looked identical.** `rpgLedgerNotes`
+counted what the player did with a proposal — approved, pending, dismissed, XP-less — and nothing else,
+and `rpgLedgerLines` opened with `if (!notes.awards && !notes.pending && !notes.dismissed && !notes.quiet)`
+and returned nothing. So a card that never emitted one `<rpg_update>` in thirty turns produced exactly the
+same export as a card whose offers the player had dismissed: a `## RPG ledger` block of one line, or no
+block at all. Those are opposite problems — one is a broken card, the other is a tap not made — and the
+file could not tell them apart. Notes now carry `offered`, incremented for **every** proposal row found
+whatever became of it, and the gate reads `if (!notes.offered && !notes.awards && !notes.quiet)`; a chat
+that was asked and has not answered yet gets its pending line, and a chat that was never asked gets a
+sentence naming the cause and the fix, pointing at the card's `<rpg_update>` block rather than at the
+player. `dismissed` dropped out of the gate on purpose: a dismissal is an offer, so `offered` already
+covers it, and the pair could not be separated by any state the store can hold.
+
+**The two sentences that blame the wrong party got fixed with it.** A chat switched off partway through
+printed “No proposal was read in this chat” while its rows were full of proposals; it now says how many the
+model put up while tracking ran, so this chat **lost** the ledger rather than never having one, and whether
+any approved award is still sitting on a reply below. And the bar-leak sentence declined: `notes.bars +
+' replies print a …'` printed *“1 reply print a”*, now `1 reply prints a` / `3 replies print a`.
+
+**Measured**: `tests/transcript-rpg-test.js` is at 37 checks and `tests/export-md-test.js` at 44, both
+green, including a fixture that holds a pending proposal but no `## RPG ledger` silence line, and one bar
+row so the singular verb is pinned by the sentence it breaks. `tools/mutation-check.py` grew 10 rows (120
+in all) and every one of them kills; each `find` is read out of the shipped source rather than typed, which
+is the only reason three of them survived the re-wrapping this release did. `tests/mutation-harness-test.js`
+caught the two stale anchors and the one duplicate entry that rewrite produced. **Not measured**: no
+browser here, so the byline is asserted as text; and `offered` counts proposals on rows that still exist —
+delete a reply and its offer leaves the count with it, which is the same rule the awards follow.
+
 ## v1.48.9, 2026-11-28 — the transcript now says what the ledger recorded
 
 **A run nobody could diagnose.** A player tested the Solo Leveling card for 38 turns, exported the

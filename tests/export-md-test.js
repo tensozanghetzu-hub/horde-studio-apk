@@ -22,6 +22,7 @@ function ok(label, cond, extra) {
   if (cond) { pass++; console.log('  ok   ' + label); }
   else { fail++; console.log('  FAIL ' + label + (extra ? '  → ' + extra : '')); }
 }
+function has(whole, needle) { return String(whole).indexOf(needle) !== -1; }
 function eq(label, got, want) {
   ok(label, got === want, 'got ' + JSON.stringify(got) + ' want ' + JSON.stringify(want));
 }
@@ -47,11 +48,29 @@ var MESSAGES = [
 ];
 var bare = { id: 's2', charId: 'c1', title: 'New chat', createdAt: Date.UTC(2026, 0, 8), summary: '', facts: [] };
 
+/* One separator, three renderers. Every byline below is sliced with this rather than
+   with a date pattern, because toLocaleString() prints "M/D/YYYY, h:mm:ss AM" — the
+   date is never at the end of the line and never against the closing underscore. */
+var CUT = ' · 4 messages · Started ';
+var nth = function (text, i) { return String(text).split(String.fromCharCode(10))[i] || ''; };
+var after = function (line, mark) { var i = line.indexOf(mark); return i < 0 ? null : line.slice(i + mark.length); };
+
 function build(opts) {
   opts = opts || {};
   var downloads = [], toasts = [];
+  /* opts.heldDate freezes the clock the renderers read, so a byline can be asserted
+     to the second instead of to an approximate drift window. The sandbox gets its own
+     Date, which is the point: the chat fixture stays untouched, and the host Date this
+     file uses for its own expectations stays live. */
+  var heldAt = typeof opts.heldDate === 'number' ? opts.heldDate : null;
+  var Clock = heldAt === null ? Date : new Proxy(Date, {
+    /* Reflect.construct, not new T(args): the spread matters, or new Date(ts) becomes
+       new Date([ts]) and every dated value in the renderers turns into Invalid Date. */
+    construct: function (T, args) { return args.length ? Reflect.construct(T, args) : new T(heldAt); },
+    get: function (T, k) { return k === 'now' ? function () { return heldAt; } : Reflect.get(T, k); }
+  });
   var sb = {
-    console: console, JSON: JSON, Math: Math, Date: Date, Promise: Promise,
+    console: console, JSON: JSON, Math: Math, Date: Clock, Promise: Promise,
     Object: Object, Array: Array, String: String, Number: Number, RegExp: RegExp,
     Error: Error, isNaN: isNaN, parseFloat: parseFloat, parseInt: parseInt,
     TextEncoder: TextEncoder, TextDecoder: TextDecoder,
@@ -122,10 +141,74 @@ function build(opts) {
   ok('the unsafe characters are gone from the filename, so a title with a slash cannot draw a folder',
     txt.name.indexOf('&') === -1 && txt.name.indexOf('/') === -1, txt.name);
   ok('the plain export still opens with the two header lines it has always had',
-    /^# Nadia — Harbour & Lighthouse\n# /.test(txt.text), JSON.stringify(txt.text.slice(0, 60)));
+    /^# Nadia — Harbour & Lighthouse\n# Exported /.test(txt.text), JSON.stringify(txt.text.slice(0, 60)));
   ok('the markdown export gives the same facts as a title and a byline',
     /^# Nadia — Harbour & Lighthouse\n\n_Exported /.test(md.text), JSON.stringify(md.text.slice(0, 70)));
-  ok('…and says how much it is', /4 messages_/.test(md.text), md.text.slice(0, 140));
+  ok('…and says how much it is', /4 messages/.test(md.text), md.text.slice(0, 140));
+  /* v1.48.10, the stamp bug. Both renderers used to write the chat’s creation time under
+     an "Exported" label — `new Date(parts.createdAt || Date.now())` — so two exports of
+     one chat taken minutes apart printed the same minute, and the moment the chat began
+     went unstated. A byline now names both times, in this order: when the file was
+     written, then when the chat started. The separator is the literal middle dot the
+     renderer prints, so an expectation can never drift from the output by accident. */
+  var mdLine = nth(md.text, 2), txtLine = nth(txt.text, 1);
+  var strip = function (v) { return v == null ? v : v.replace(/_$/, ''); };
+  var started = function (line) { return strip(after(line, CUT)); };
+  var exported = function (line) {
+    var head = after(line, '_Exported ') || after(line, '# Exported ');
+    var a = head.indexOf(' ' + '·' + ' '); if (a < 0) return head;
+    var b = head.indexOf(' ' + '·' + ' ', a + 1);
+    return strip(b < 0 ? head.slice(0, a) : head.slice(0, a));
+  };
+  var countOf = function (line) {
+    var m = new RegExp('· ([0-9]+) messages').exec(line);
+    return m ? Number(m[1]) : null;
+  };
+  await App.exportTranscript('s1', 'md');
+  var mdLine2 = nth(env.downloads[2].text, 2);
+  ok('the .md byline is export time, the count, then the chat’s start, closed by an underscore',
+    /^_Exported /.test(mdLine) && mdLine.indexOf(CUT) > 0 && /_$/.test(mdLine),
+    JSON.stringify(mdLine));
+  ok('the .txt header carries the same pair on its own line, without the italics',
+    /^# Exported /.test(txtLine) && txtLine.indexOf(CUT) > 0 && !/_$/.test(txtLine),
+    JSON.stringify(txtLine));
+  ok('both formats say the same thing about the same chat',
+    mdLine.slice('_Exported '.length, mdLine.length - 1) === txtLine.slice('# Exported '.length),
+    JSON.stringify(mdLine) + ' || ' + JSON.stringify(txtLine));
+  ok('the chat’s own start is named, and it is the session’s, not the file’s',
+    started(mdLine) === started(txtLine)
+      && started(mdLine) === new Date(SESSION.createdAt).toLocaleString()
+      && exported(mdLine) !== started(mdLine), JSON.stringify(started(mdLine)));
+  var heldStamp = await (async function () {
+      /* The renderers read new Date() with no argument, so a sandbox that hands that call
+         one fixed instant makes the expectation exact. The bug this pins was a stamp that
+         looked perfectly well-formed and was 326 days stale, because it had been read from
+         the chat's own createdAt; no drift window tells those apart, an instant does. */
+      var held = Date.UTC(2026, 10, 28, 22, 0, 0);
+      var frozen = build({ heldDate: held });
+      await frozen.App.exportTranscript('s1', 'md');
+      await frozen.App.exportTranscript('s1');
+      var mdL = nth(frozen.downloads[0].text, 2), txtL = nth(frozen.downloads[1].text, 1);
+      return { held: held, md: exported(mdL), txt: after(txtL, '# Exported '),
+        born: new Date(SESSION.createdAt).toLocaleString(), started: started(mdL) };
+    })();
+  ok('the stamp is the held clock, to the second, and it is not the chat’s birthday',
+    heldStamp.md === new Date(heldStamp.held).toLocaleString()
+      && heldStamp.started === heldStamp.born && heldStamp.md !== heldStamp.started,
+    JSON.stringify([heldStamp.md, heldStamp.started]));
+  ok('the .txt header stamps the same instant and says the same four things',
+    heldStamp.txt === heldStamp.md + ' · 4 messages · Started ' + heldStamp.born,
+    JSON.stringify(heldStamp.txt));
+  ok('two exports of one chat a moment apart are told apart by their stamps, not by luck',
+    exported(mdLine).slice(0, 5) === exported(mdLine2).slice(0, 5)
+      && started(mdLine) === started(mdLine2)
+      && nth(env.downloads[2].text, 0) === nth(md.text, 0),
+    JSON.stringify(exported(mdLine)) + ' vs ' + JSON.stringify(exported(mdLine2)));
+  ok('the byline stands alone between the title and the turns, and counts what it prints',
+    /^# Nadia — /.test(nth(md.text, 0)) && nth(md.text, 1) === '' && /^_Exported /.test(mdLine)
+      && nth(md.text, 3).indexOf('**Quinn:** ') === 0
+      && countOf(mdLine) === (md.text.match(/^\*\*[A-Za-z]+:\*\* /gm) || []).length,
+    JSON.stringify([countOf(mdLine), (md.text.match(/^\*\*[A-Za-z]+:\*\* /gm) || []).length]));
 
   console.log('\nB — the rows are decided once');
 
@@ -193,8 +276,71 @@ function build(opts) {
   noMsgs.sb.Store.getMessages = function () { return Promise.resolve([]); };
   await noMsgs.App.exportTranscript('s1', 'md');
   ok('an empty chat exports as an empty document, not as a crash',
-    noMsgs.downloads.length === 1 && /0 messages_/.test(noMsgs.downloads[0].text),
+    noMsgs.downloads.length === 1
+      && /^_Exported .+ · 0 messages(?: · Started .+)?_$/.test(
+        noMsgs.downloads[0].text.split(String.fromCharCode(10))[2] || ''),
     JSON.stringify(noMsgs.downloads[0] && noMsgs.downloads[0].text.slice(0, 80)));
+
+  /* The Started clause is the one part of a byline a chat can be missing: a session with
+     no recorded birth has no date to name, and printing the clock there would put the
+     export's own minute into the field that means something else. Both renderers drop the
+     clause, and the separator goes with it. */
+  var noBorn = build({});
+  noBorn.sb.IDB.get = function () {
+    return Promise.resolve({ id: 's1', charId: 'c1', title: 'Stranger', summary: '', facts: [] });
+  };
+  await noBorn.App.exportTranscript('s1', 'md');
+  await noBorn.App.exportTranscript('s1');
+  var bornMd = nth(noBorn.downloads[0].text, 2), bornTxt = nth(noBorn.downloads[1].text, 1);
+  ok('a chat with no recorded start gets no Started clause, in either format',
+    bornMd.indexOf('Started') === -1 && bornTxt.indexOf('Started') === -1
+      && /^_Exported .+ messages_$/.test(bornMd) && /^# Exported .+ messages$/.test(bornTxt),
+    JSON.stringify([bornMd, bornTxt]));
+  ok('and no orphaned separator is left where the clause used to be',
+    !new RegExp(' ' + String.fromCharCode(0x00b7) + '_$').test(bornMd)
+      && !/ $/.test(bornTxt) && countOf(bornMd) === 4 && countOf(bornTxt) === 4,
+    JSON.stringify([bornMd, bornTxt]));
+
+  /* And the one diagnostic a player cannot derive from the file themselves: a ledger that
+     never moved because the model never asked. The counts of what was approved are on the
+     rows; the absence of offers is not, so the ledger section has to say it. */
+  var cold = build({});
+  cold.sb.IDB.get = function () {
+    return Promise.resolve({ id: 's1', charId: 'c1', title: 'Cold run',
+      createdAt: Date.UTC(2026, 0, 7, 9, 30), summary: '', facts: [],
+      rpgStatus: { enabled: true, level: '1', xp: 0, xpBase: null, suggestionsEnabled: true,
+        rule: { curve: 'manual', step: 100, base: 100, growth: 1, steps: [], max: 0 } } });
+  };
+  await cold.App.exportTranscript('s1', 'md');
+  await cold.App.exportTranscript('s1');
+  var coldMd = cold.downloads[0].text, coldTxt = cold.downloads[1].text;
+  ok('a chat whose replies never proposed anything is named as such in the file',
+    has(coldMd, 'No reply here ever offered a change') && has(coldTxt, 'No reply here ever offered a change')
+      && has(coldMd, 'the ledger could not move'), coldMd.slice(coldMd.indexOf('## RPG ledger')));
+  /* The other half of the same sentence: an offer that is merely unreviewed already
+     changes what the file may claim. */
+  var waited = build({});
+  waited.sb.IDB.get = function () {
+    return Promise.resolve({ id: 's1', charId: 'c1', title: 'Cold run',
+      createdAt: Date.UTC(2026, 0, 7, 9, 30), summary: '', facts: [],
+      rpgStatus: { enabled: true, level: '1', xp: 0, xpBase: null, suggestionsEnabled: true,
+        rule: { curve: 'manual', step: 100, base: 100, growth: 1, steps: [], max: 0 } } });
+  };
+  waited.sb.Store.getMessages = function () {
+    return Promise.resolve([{ id: 'w1', role: 'user', text: 'I stab the goblin.' },
+      { id: 'w2', role: 'assistant', text: 'Two fall.',
+        rpgStatusProposal: { state: 'pending', reason: 'Two goblins down',
+          changes: [{ field: 'xp', op: 'add', value: 30 }] } }]);
+  };
+  await waited.App.exportTranscript('s1', 'md');
+  ok('a chat that was asked, and has not answered yet, is not called silent',
+    !has(waited.downloads[0].text, 'No reply here ever offered a change')
+      && has(waited.downloads[0].text, '1 proposal still waiting to be reviewed'),
+    waited.downloads[0].text.slice(waited.downloads[0].text.indexOf('## RPG ledger')));
+
+  ok('the diagnosis travels into the plain-text header block too',
+    /^# RPG tracking: on/m.test(coldTxt) && /^# No reply here ever offered/m.test(coldTxt),
+    JSON.stringify(coldTxt.split(String.fromCharCode(10)).slice(-4)));
 
   console.log('\nF — the sheet offers it');
 

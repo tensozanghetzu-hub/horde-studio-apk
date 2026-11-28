@@ -106,13 +106,38 @@ function rows(opts) {
 }
 
 function build(status, opts) {
-  var w = world({ id: 's1', charId: 'c1', title: 'Blu\u2019s Secret S-Rank Awakening', createdAt: 1, rpgStatus: status }, rows(opts));
+  opts = opts || {};
+  /* Which rows the ledger can see at all:
+       noProposals — every proposal is taken back out, i.e. a model that never asked;
+       keepState — exactly one proposal of that state survives and the rest go, so a
+         chat whose only signal is a dismissal, a pending offer or an approval can be
+         built on its own; keepState alongside noProposals means 'nothing but this one';
+       keepAwards:false — the awards come off the replies too, which is the difference
+         between a chat the player graded and one whose file was edited by hand;
+       noBorn — the session has no recorded start date, the one field a byline must not
+         invent out of the clock. */
+  var session = { id: 's1', charId: 'c1', title: 'Blu\u2019s Secret S-Rank Awakening',
+    createdAt: 1, rpgStatus: status };
+  var msgs = rows(opts).map(function (m) {
+    var copy = Object.assign({}, m);
+    if (opts.keepAwards === false) delete copy.rpgAward;
+    if (opts.noProposals && !opts.keepState) delete copy.rpgStatusProposal;
+    if (opts.noProposals && !opts.keepState) return copy;
+    var proposal = copy.rpgStatusProposal;
+    var keep = proposal && (!opts.keepState || proposal.state === opts.keepState) &&
+      !(opts.keepState === 'applied' && !copy.rpgAward);
+    if (!keep) delete copy.rpgStatusProposal;
+    return copy;
+  });
+  if (opts.noBorn) delete session.createdAt;
+  var w = world(session, msgs);
   var parts = w.App.transcriptParts(w.session, { id: 'c1', name: 'Solo Leveling RPG' }, w.msgs);
   var ledger = w.API.rpgLedger(status || {}, w.msgs);
   return {
     w: w, parts: parts, ledger: ledger,
     md: w.App.renderTranscriptMd(parts, w.session.title, 'Solo Leveling RPG'),
-    txt: w.App.renderTranscriptTxt(parts, w.session.title, 'Solo Leveling RPG')
+    txt: w.App.renderTranscriptTxt(parts, w.session.title, 'Solo Leveling RPG'),
+    session: w.session, msgs: w.msgs
   };
 }
 
@@ -161,13 +186,25 @@ ok('and the line is absent when the tag was stripped as usual', !has('raw <rpg_u
 var poisoned = build(CURVE({ xp: 999 }));
 ok('a cached total the log contradicts is reported, not hidden', has('The log and the stored total disagree', poisoned.md) &&
   has(String(poisoned.ledger.expected), poisoned.md), poisoned.parts.rpgLines[2] || '');
-var quiet = build(CURVE(), { keepAward: false });
+var quiet = build(CURVE(), { keepAwards: false });
 ok('a chat that approved nothing says the plain thing', has('0 approved changes logged on replies', quiet.md) &&
   !has('The log and the stored total disagree', quiet.md), quiet.parts.rpgLines[1]);
 
 console.log('\nand when tracking was never on');
 var off = build(null);
-ok('the file says no proposal was read', has('RPG tracking: off', off.md) && has('No proposal was read in this chat', off.md), off.parts.rpgLines[0]);
+ok('the file says what the rows actually hold',
+  has('RPG tracking: off', off.md) &&
+    has('4 proposals the model put up while tracking ran', off.md) &&
+    has('1 approved change logged while it was on is still on the reply below', off.md),
+  off.parts.rpgLines[0]);
+ok('…and says nothing was read only when nothing was',
+  (function () {
+    var offQuiet = build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+      { noProposals: true });
+    return has('RPG tracking: off', offQuiet.md) &&
+      has('No proposal was read in this chat', offQuiet.md);
+  })(), build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+    { noProposals: true }).parts.rpgLines[0]);
 ok('and that the level lines below are prose', has('any level or XP line below is prose the model wrote', off.md));
 var plain = world({ id: 's1', charId: 'c1', title: 'Plain', createdAt: 1, rpgStatus: null },
   [{ id: 'p1', sessionId: 's1', role: 'assistant', createdAt: 1, text: 'Just prose.' }]);
@@ -175,7 +212,144 @@ var plainMd = plain.App.renderTranscriptMd(plain.App.transcriptParts(plain.sessi
 ok('a chat that never used the ledger gets no section about it', !has('RPG tracking', plainMd) && !has('(ledger:', plainMd), plainMd.slice(-120));
 var offLate = build({ enabled: false, level: '2', xp: 30, rule: '20', xpBase: null });
 ok('a ledger switched off after awards says which of the two it was',
-  has('1 approved change', offLate.md) && has('still on the replies below', offLate.md), offLate.parts.rpgLines[0]);
+  has('1 approved change', offLate.md) && has('is still on the reply below', offLate.md), offLate.parts.rpgLines[0]);
+
+console.log('\nthe silence that was not nothing');
+
+/* The run that started all this: 27 rows, 14 replies, 13 of them printing a level line of
+   their own, and a ledger of zero. "Nothing was approved" and "the model never asked" look
+   identical in a file and want opposite fixes — one is the player's, one is the card's —
+   so the export counts the offers themselves, not only what became of them. */
+var asked = build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false });
+/* Nothing on the rows that any counter could report: the exact shape of the run that
+   sent us here, and the one the file cannot reconstruct from the awards alone. */
+ok('a ledger nothing was ever put in front of says so in plain words',
+  has('No reply here ever offered a change: the model never proposed anything', asked.md) &&
+    has('so there was nothing to approve and the ledger could not move', asked.md) &&
+    has('shown the <rpg_update> block', asked.md), asked.parts.rpgLines.join('\n'));
+ok('…and it is the offer that removes the sentence, not the outcome',
+  /* One proposal, unreviewed, nothing logged: no award, no dismissal, nothing approved
+     quietly. Only the offer count tells this apart from the chat above. */
+  (function () {
+    var pendingOnly = build(CURVE({ xp: 0 }), { keepState: 'pending', keepAwards: false });
+    return has('No reply here ever offered a change', asked.md) &&
+      has('1 proposal still waiting to be reviewed', pendingOnly.md) &&
+      has('0 approved changes logged on replies', pendingOnly.md) &&
+      !has('No reply here ever offered a change', pendingOnly.md);
+  })(), JSON.stringify([asked.parts.rpgLines.length,
+    build(CURVE({ xp: 0 }), { keepState: 'pending', keepAwards: false }).parts.rpgLines.length]));
+ok('a dismissal alone is still an answer: nothing waiting, nothing logged, but asked',
+  (function () {
+    var dismissedOnly = build(CURVE({ xp: 0 }), { keepState: 'dismissed', keepAwards: false });
+    return has('1 dismissed here', dismissedOnly.md) &&
+      has('0 approved changes logged on replies', dismissedOnly.md) &&
+      !has('No reply here ever offered a change', dismissedOnly.md);
+  })(), build(CURVE({ xp: 0 }), { keepState: 'dismissed', keepAwards: false }).parts.rpgLines.join('\n'));
+ok('a logged award with no proposal beside it counts the award, never the accusation',
+  (function () {
+    /* An award on a reply with no proposal beside it is imported history. Accusing the
+       model of never asking, two lines after counting what was approved, would be the
+       export arguing with itself. */
+    var importedOnly = build(CURVE({ xp: 30 }), { noProposals: true });
+    return has('1 approved change logged on replies', importedOnly.md) &&
+      !has('No reply here ever offered a change', importedOnly.md);
+  })(), JSON.stringify(build(CURVE({ xp: 30 }), { noProposals: true }).parts.rpgLines));
+ok('with suggestions switched off, it says the switch, not the model',
+  (function () {
+    var shut = build(CURVE({ xp: 0, suggestionsEnabled: false }), { noProposals: true, keepAwards: false });
+    return has('Status suggestions are switched off for this chat', shut.md) &&
+      !has('No reply here ever offered a change', shut.md);
+  })(), build(CURVE({ xp: 0, suggestionsEnabled: false }), { noProposals: true, keepAwards: false }).parts.rpgLines.join('\n'));
+ok('one bar line reads as one reply, not "1 reply print"',
+  (function () {
+    var one = build(CURVE({ xp: 30 }), { noProposals: true });
+    var lines = one.parts.rpgLines.join('\n');
+    var n = one.msgs.filter(function (m) {
+      return m.role !== 'user' && /\[(?:level|exp|xp)[:\s]/i.test(m.text || '');
+    }).length;
+    return n > 1 ? has(n + ' replies print a', lines)
+      : (n === 1 ? has('1 reply prints a', lines) : !has('print a `[Level:', lines));
+  })(), build(CURVE({ xp: 30 }), { noProposals: true }).parts.rpgLines.join('\n'));
+ok('one bar row is one reply printing, and the sentence agrees with itself',
+  (function () {
+    /* The plural case above cannot catch a verb frozen at 'print': one reply is the
+       only count where the sentence reads wrong, and it is the count a player gets from
+       a card that printed a level line exactly once. */
+    var solo = world({ id: 's1', charId: 'c1', title: 'Solo', createdAt: 1,
+      rpgStatus: CURVE({ xp: 0 }) }, [{ id: 'z1', sessionId: 's1', role: 'assistant',
+      createdAt: 1, text: 'The ledger glows. [Level: 1] [Exp: 0/20]' }]);
+    var got = solo.App.transcriptParts(solo.session,
+      { id: 'c1', name: 'Solo Leveling RPG' }, solo.msgs).rpgLines.join('\n');
+    return has('1 reply prints a `[Level:`-style line', got) && !has('1 reply print a', got);
+  })(), 'one row, singular verb');
+ok('an approved award is an offer too, and only the count can say so',
+  (function () {
+    /* m3 keeps its proposal and its award; nothing is pending, dismissed, or approved
+       with no XP. If offers are not counted, the file reads exactly like a chat whose
+       card never proposed anything, one line after logging the approval. */
+    var graded = build(CURVE({ xp: 30 }), { keepState: 'applied' });
+    return has('1 approved change logged on replies', graded.md) &&
+      has('your own 0 XP, then +30 from the log', graded.md) &&
+      !has('applied with no XP to log', graded.md) &&
+      !has('No reply here ever offered a change', graded.md);
+  })(), build(CURVE({ xp: 30 }), { keepState: 'applied' }).parts.rpgLines.join('\n'));
+
+
+ok('a dismissal alone is the only signal that can stand the accusation down',
+  (function () {
+    /* Nothing counted but the dismissal: if the gate forgot it, the file would tell a
+       player who did answer the card that the model never asked. */
+    var one = build(CURVE({ xp: 0 }), { keepState: 'dismissed', keepAwards: false });
+    return has('1 dismissed here', one.md) &&
+      has('0 approved changes logged on replies', one.md) &&
+      !has('No reply here ever offered a change', one.md);
+  })(), build(CURVE({ xp: 0 }), { keepState: 'dismissed', keepAwards: false }).parts.rpgLines.join('\n'));
+ok('tracking switched off after an offer says the offer, not the denial',
+  (function () {
+    /* The early return reads the offers too, and the sentence has to match them: a chat
+       that lost its ledger is not a chat that never had one. */
+    var offAsked = build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+      { keepState: 'pending', keepAwards: false });
+    return has('RPG tracking: off', offAsked.md) &&
+      has('1 proposal the model put up while tracking ran', offAsked.md) &&
+      has('lost the ledger rather than never having one', offAsked.md) &&
+      !has('No proposal was read in this chat', offAsked.md);
+  })(), build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+    { keepState: 'pending', keepAwards: false }).parts.rpgLines.join('\n'));
+ok('and a chat switched off with nothing on the rows still gets no section',
+  (function () {
+    /* The early return is the other half of the same rule: the denial belongs to a
+       chat that had tracking and lost its signals, and a chat with nothing at all on
+       its rows still gets an export with no ledger block in it. */
+    var offQuiet = build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+      { noProposals: true, keepAwards: false });
+    return offQuiet.parts.rpgLines.length === 0 && !has('RPG tracking', offQuiet.md);
+  })(), build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+    { noProposals: true, keepAwards: false }).parts.rpgLines.join('\n'));
+
+console.log('\nthe ledger travels with the file it describes');
+/* The header is where a reader learns which of the two silences they are looking at, so
+   the ledger's lines must reach both formats — and must not be padded with a start date
+   the chat never recorded. v1.48.10 also stopped stamping the file with the chat's own
+   creation time, which made two exports minutes apart print the same minute. */
+var born = build(CURVE());
+var mdHead = born.md.split('\n')[2], txtHead = born.txt.split('\n')[1];
+ok('the byline counts the turns the file prints, in both formats',
+  mdHead.indexOf(' \u00b7 ' + born.msgs.length + ' messages \u00b7 ') > 0
+    && txtHead.indexOf(' \u00b7 ' + born.msgs.length + ' messages \u00b7 ') > 0,
+  JSON.stringify([mdHead, txtHead]));
+ok('the ledger block reaches both files, not only the markdown',
+  (function () {
+    var key = born.parts.rpgLines[0].slice(0, 24);
+    return born.md.indexOf(key) > 0 && born.txt.indexOf(key) > 0;
+  })(), JSON.stringify(born.parts.rpgLines[0]));
+var orphan = build(CURVE(), { noBorn: true });
+ok('a session with no recorded start drops the clause instead of inventing one',
+  orphan.md.split('\n')[2].indexOf('Started') === -1
+    && orphan.txt.split('\n')[1].indexOf('Started') === -1
+    && /^_Exported .+ messages_$/.test(orphan.md.split('\n')[2])
+    && /^# Exported .+ messages$/.test(orphan.txt.split('\n')[1]),
+  JSON.stringify([orphan.md.split('\n')[2], orphan.txt.split('\n')[1]]));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

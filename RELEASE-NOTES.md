@@ -1,3 +1,49 @@
+**Nothing to install.** v1.48.10 is signed with the same key as v1.42.0 through v1.48.9, and both
+changes are in the interface layer, so **Settings → App updates → Check for update** brings it (the app
+also applies it by itself on the next start). The APK is attached for a phone that has never had
+Horde Studio on it.
+
+The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
+no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →
+Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
+that walk-through.
+
+## An export now says when it was made, and a flat ledger now says why
+
+**The header line was lying by about a year.** Every exported chat opens with an *Exported* stamp, and
+that stamp was reading the chat's own creation time rather than the clock. Two exports of one chat,
+taken a day apart, printed the same minute — so the pair of files you keep in order to compare a fix
+could not be told apart, and nothing in the file said when the chat had begun. The stamp is now the
+moment the file was written, and the chat's own start is named beside it, clearly labelled:
+
+```
+_Exported <today, with the time> · 27 messages · Started <the day you opened the chat>_
+```
+
+A chat whose start was never recorded leaves the second part out instead of inventing one. Both
+formats carry the same words — the plain-text export writes them without the underscores, and that
+line has finally acquired the *Exported* label it never had.
+
+**A level bar that never moved used to look like a bar you never approved.** RPG tracking now counts the
+proposals a chat received, not only the ones you acted on, and the **RPG ledger** block at the foot of
+the export says which of the two you are looking at:
+
+- *0 approved changes · No reply here ever offered a change* — the model never asked, so there was
+  nothing to approve and the ledger could not move. That is a card problem, not a forgotten tap.
+- *0 approved changes · 1 proposal still waiting to be reviewed* — the card asked; the tap is what is
+  missing. Open the chat and the review card is sitting on that reply.
+- *Status suggestions are switched off for this chat* — no review card could have appeared at all, so
+  turn that switch on in the chat's RPG status sheet before blaming the card.
+
+If a card only ever prints its own `[Level: 2] [Exp: 40/60]` line and never offers a change, the
+export now says so in one sentence, right beside the count of those lines — the whole diagnosis, in the
+file, ready to paste at whoever maintains the card.
+
+**How to check it in thirty seconds.** Open a chat with RPG status on, export it to Markdown, and read
+the second line of the file plus the block after the last reply. Export it again a minute later: the
+*Exported* time moves and the *Started* time does not. Then count the replies — the number after the
+first dot is what the file really holds.
+
 **Nothing to install.** v1.48.9 is signed with the same key as v1.42.0 through v1.48.8 and every
 change is in the interface layer, so **Settings → App updates → Check for update** brings it (the
 app also applies it by itself on the next start). The APK is attached for a phone that has never

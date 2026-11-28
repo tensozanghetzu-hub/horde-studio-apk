@@ -2789,10 +2789,15 @@
         (v.curve ? ' \u00b7 level ' + API.rpgStanding(total, v.rule).level : '');
     });
     var out = { on: on, view: v, ledger: ledger, byId: byId, awards: (ledger.entries || []).length,
-      pending: 0, dismissed: 0, quiet: 0, bars: 0, leaks: 0 };
+      pending: 0, dismissed: 0, quiet: 0, offered: 0, bars: 0, leaks: 0 };
     rows.forEach(function (m) {
       if (!m) return;
       var p = m.rpgStatusProposal;
+      /* — "Nothing was approved" and "the model never asked" look identical
+         in a file and want opposite fixes, so count the offers themselves. The proposal
+         row survives with its state either way, and the tag is stripped from the reply
+         before it is stored, so this is the only record that anything was ever put up. */
+      if (p) out.offered++;
       if (p && p.state === 'pending') {
         out.pending++;
         if (!byId[m.id]) byId[m.id] = 'a status change was proposed here and never reviewed' +
@@ -2822,14 +2827,24 @@
          be helpful, and a player reading a debug dump they cannot switch off stops
          reading it. Tracking off *with* something on the rows is different — that
          is a chat that had a ledger and lost it, and it has to say which. */
-      if (!(notes.awards || notes.pending || notes.dismissed || notes.quiet || notes.leaks)) return [];
-      /* Turning tracking off does not delete the awards the replies carry, and a
-         reader of the file deserves to know which of the two happened. */
-      return ['RPG tracking: off. No proposal was read in this chat, ' +
-        (notes.awards
-          ? 'though ' + notes.awards + ' approved change' + (notes.awards === 1 ? '' : 's') +
-            ' logged while it was on are still on the replies below'
-          : 'nothing was logged') +
+      if (!(notes.awards || notes.pending || notes.dismissed || notes.quiet || notes.leaks ||
+        notes.offered)) return [];
+      /* Two facts, in the file's own voice: whether an approval survived on the
+         rows, and whether the model had been proposing anything at all. A chat that
+         lost its tracking mid-run is not one that never had any, and the older
+         sentence said it was whatever the rows held. */
+      var one = notes.awards === 1;
+      var offAwards = notes.awards
+        ? notes.awards + ' approved change' + (one ? '' : 's') +
+          ' logged while it was on ' + (one ? 'is' : 'are') +
+          ' still on the ' + (one ? 'reply' : 'replies') + ' below'
+        : 'nothing was logged';
+      var offAsked = notes.offered
+        ? notes.offered + ' proposal' + (notes.offered === 1 ? '' : 's') +
+          ' the model put up while tracking ran, so this chat lost the ledger '
+          + 'rather than never having one'
+        : 'No proposal was read in this chat';
+      return ['RPG tracking: off. ' + offAsked + ', ' + offAwards +
         ', and any level or XP line below is prose the model wrote.'];
     }
     var v = notes.view, ledger = notes.ledger;
@@ -2842,11 +2857,27 @@
       (notes.pending ? ' \u00b7 ' + notes.pending + ' proposal' + (notes.pending === 1 ? '' : 's') + ' still waiting to be reviewed' : '') +
       (notes.dismissed ? ' \u00b7 ' + notes.dismissed + ' dismissed here (not offered again)' : '') +
       (notes.quiet ? ' \u00b7 ' + notes.quiet + ' applied with no XP to log' : ''));
+    /* The case a player cannot tell from the file: a ledger that never moved because
+       nothing was ever put in front of them. Only the offer count separates it from a
+       chat the player did read and refused, so a dismissal is reported as the answer it
+       is; a logged award says the same thing, and it can arrive with no proposal beside
+       it when a chat is imported or hand-edited. */
+    if (!notes.offered && !notes.awards && !notes.quiet) {
+      lines.push((v.status && v.status.suggestionsEnabled === false)
+        ? 'Status suggestions are switched off for this chat, so no review card could appear ' +
+          'even if the model asked. Nothing was offered and nothing was logged.'
+        : 'No reply here ever offered a change: the model never proposed anything, so there ' +
+          'was nothing to approve and the ledger could not move. The card has to be shown the ' +
+          '<rpg_update> block, not only told not to print its own numbers.');
+    }
     if (ledger.changed) lines.push('The log and the stored total disagree: ' + ledger.note + '.');
     if (notes.bars) {
-      lines.push(notes.bars + ' repl' + (notes.bars === 1 ? 'y' : 'ies') + ' print a `[Level:`-style line of ' +
-        'their own while the ledger says ' + ledger.expected + ' XP. The app\u2019s number is the one above; the ' +
-        'lines in the story are the model doing arithmetic in prose.');
+      /* One reply prints, two print: the leaks line below already agrees its verb, and
+         this one used to read "1 reply print" at exactly the moment a player reads it. */
+      lines.push(notes.bars + ' repl' + (notes.bars === 1 ? 'y prints' : 'ies print') +
+        ' a `[Level:`-style line of their own while the ledger says ' + ledger.expected +
+        ' XP. The app\u2019s number is the one above; the lines in the story are the model ' +
+        'doing arithmetic in prose.');
     }
     if (notes.leaks) {
       lines.push(notes.leaks + ' repl' + (notes.leaks === 1 ? 'y' : 'ies') +
@@ -2878,8 +2909,9 @@
     };
   };
   App.renderTranscriptTxt = function (parts, title, charName) {
-    return '# ' + charName + ' — ' + title + '\n' +
-      '# ' + new Date(parts.createdAt || Date.now()).toLocaleString() + '\n\n' +
+    var head = '# Exported ' + new Date().toLocaleString() + ' · ' + parts.turns.length + ' messages';
+    if (parts.createdAt) head += ' · Started ' + new Date(parts.createdAt).toLocaleString();
+    return '# ' + charName + ' — ' + title + '\n' + head + '\n\n' +
       parts.turns.map(function (t) {
         return t.who + ': ' + t.text + (t.image ? '\n[image: ' + t.image + ']' : '') +
           (t.note ? '\n(ledger: ' + t.note + ')' : '');
@@ -2898,9 +2930,13 @@
         : '');
   };
   App.renderTranscriptMd = function (parts, title, charName) {
-    var out = ['# ' + charName + ' — ' + title, '',
-      '_Exported ' + new Date(parts.createdAt || Date.now()).toLocaleString() + ' · ' +
-      parts.turns.length + ' messages_', ''].join('\n');
+    /* An export header states when the file was made. It used to print the chat\u2019s own
+       creation time under that label, so two exports of one chat minutes apart carried
+       the same minute and nothing in the file said when the chat had begun. The start is
+       now a separate, clearly-labelled field, and the one field a chat can be missing. */
+    var head = '_Exported ' + new Date().toLocaleString() + ' · ' + parts.turns.length + ' messages';
+    if (parts.createdAt) head += ' · Started ' + new Date(parts.createdAt).toLocaleString();
+    var out = ['# ' + charName + ' — ' + title, '', head + '_', ''].join('\n');
     out += parts.turns.map(function (t) {
       var block = '**' + t.who + ':** ' + String(t.text || '').trim();
       if (t.image) block += '\n\n' + (t.caption ? '![' + t.caption + '](' + t.image + ')' : '_(image attached)_');
