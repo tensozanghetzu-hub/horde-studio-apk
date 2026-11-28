@@ -17,8 +17,11 @@ could not be told apart, and nothing in the file said when the chat had begun. T
 moment the file was written, and the chat's own start is named beside it, clearly labelled:
 
 ```
-_Exported <today, with the time> · 27 messages · Started <the day you opened the chat>_
+_Exported 28/11/2026, 21:04:11 · 27 messages · Started 07/01/2026, 09:30:00_
 ```
+
+Both stamps are printed in your phone's own date format, because both come from the same clock
+the rest of the app uses. What changed is which moment each one names.
 
 A chat whose start was never recorded leaves the second part out instead of inventing one. Both
 formats carry the same words — the plain-text export writes them without the underscores, and that
