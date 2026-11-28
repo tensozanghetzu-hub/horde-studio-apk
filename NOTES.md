@@ -91,6 +91,31 @@ gained the paragraph telling authors the export is where to look, pinned by two 
 asserted as text; and the export reports what the rows hold, which means a run with no ledger on tells
 you nothing about what the model was asked.
 
+## maintenance, 2026-11-28 — `uploads/` cleared to its fixer handoff only
+
+21 files, 10.2 MB, deleted by name from `uploads/`: the 12 phone screenshots that came in as bug
+evidence across v1.48.3–v1.48.9 (every bug they showed is shipped fixed), the `Rio_Mika_Nat` card set
+(json + two fixed PNGs + its md, from a review that closed two releases ago), the two
+`.hordechat.json` chats and the two exported `Solo_Leveling_RPG-Blu’s_Secret_S-Rank_Awakening.md`
+transcripts whose measurement is now written into the fixer brief, and
+`FOR-DEVELOPMENT-CHARACTER-CARD-RESEARCH.md` — which leaves the citation at the v1.42.2 entry above
+pointing at a file this workspace no longer holds. That is deliberate: the entry is a record of what
+arrived and what was measured, not a pointer into a live directory.
+
+Kept, because they are the handoff rather than its history: `CARD-FIXES-rpg-ledger.md` (29,663 B, §8 is
+Round 2), `Solo Leveling RPG (round 2).card.png` (51,089 B — the file fixer is told to import, not to
+hand-edit), the three original card PNGs the generators read by name, and the 13 paste-ready field
+texts with their three scripts in `card-fixes/`. Deleting the originals would have quietly disarmed
+`build-fixes.py` and `round2-solo-leveling.py`, both of which open those exact paths, and a round 3
+would then start from a re-upload. 952 KB remains.
+
+The rule from the 2026-11-22 note above held: **delete by name in `uploads/`**, since that folder's whole
+purpose is card exports and session dumps sent in from outside — the list was written out, counted (21 of
+43), and each entry `os.path.isfile`-checked before one `unlink` per name, not a pattern sweep. Verified
+afterwards: `git status --porcelain` empty (the folder is gitignored, so no tracked file could reference
+it — `git grep` for each deleted name returns only that v1.42.2 citation), and nothing in `tests/` or
+`tools/` reads any `uploads/` path at all.
+
 ## v1.48.8, 2026-11-27 — the ledger has a history: every XP award lives on the reply that earned it
 
 **The number was right and the answer to "why" did not exist.** v1.48.7 made XP arithmetically
