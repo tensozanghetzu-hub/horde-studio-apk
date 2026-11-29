@@ -1,5 +1,54 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.13, 2026-11-29 — a card's own tag names survive the trip to the model
+
+**Three rounds of card edits bought nothing, and the reason is in this app, not in the card.** Every card
+field goes through `plainText` before the prompt is built (api.js: `persona` 1303+, `scenario`, the moved
+note via `postHistoryText`, and the example dialogue via `examplesToMessages`), and that pass ends in
+'t = t.replace(/<[^>]*>/g, '')' — it deletes every angle-bracket tag it finds, which is right for a
+`<div>` and was wrong for the two words the app itself defines. The round-3 Solo Leveling card names the
+proposal block in four fields. Measured through the shipped builder on the two chats the player just
+exported: `post_history_instructions` arrived at 1559 characters and left for the model at **1547**, and the
+sentence whose entire job was to require the block read:
+
+> *"…and the  block is the ONLY way any of it reaches the ledger — the app never counts a reward it was not
+handed."*
+
+The name was gone; the double space is where it had been. The card's worked example in `mes_example` — the
+one artifact that teaches a format better than any instruction — lost its wrapper too, reaching the model as
+`Down goes the mark.` followed by a bare `{"reason":…}` with nothing to attach it to. The whole prompt
+carried **2** `rpg_update` tokens: both from the app's own ask, zero from the card.
+
+**The fix is the trick this file already used for `<START>`.** `examplesToMessages` had the same bug in 2025
+and answers it by holding the separator behind a sentinel across the plain-text pass; `PLAIN_KEEP` now does
+that for `<rpg_update>` and `<state>` — the only two tags whose *spelling* a card has to be able to show,
+because they are the only two read back out of a reply. Rebuilt over the same chats: **9** tokens, 1559
+characters in and out, *"the `<rpg_update>` block is the ONLY way"*, and the example's wrapper intact.
+
+**Held deliberately narrow, each half pinned by a check.** Only those two names, so `<rpg_updatefoo>`,
+`<rpg_updates>` and `<div>` still vanish with their contents, and a `<script>` is still removed as a block.
+The match is `<\s*(\/?)\s*rpg_update\b[^>]*>`, so the closing half is kept as well — a kept opener without
+its closer would hand the model a broken example. Before hiding anything, the sentinel text itself is
+stripped from the input: a card cannot type `@@HS_RPG_UPDATE@@` to win a tag, and no sentinel reaches the
+model in either case (`kept` also means a card quoting the marker without a real tag nearby is left as the
+literal text it wrote). Both directions are asserted in `tests/card-placement-lore-test.js`, which gained 10
+checks (124 total), and 5 `tools/mutation-check.py` entries prove them: drop the hide loop, skip the restore,
+stop stripping in general, narrow the table to one name, remove the pre-clean — each one killed.
+
+**What this does and does not settle.** The app's own ask (`rpgStatusPrompt`) was never sanitised — it is
+appended raw to the head — so a model that ignored *that* sentence is not excused by this. What was broken is
+the reinforcement: the card's demand, its example, and the position the A/B tested. Rebuilding both chats
+through the shipped builder, with each placement, puts the card's paragraph **1561 bytes** before the reply
+cue at **After the history** and **8298 bytes** before it at **End of the sheet** — and the two chats produced
+the same nothing at either distance, which is what you would expect of moving text whose tag name had already
+been deleted. Neither chat carries an unread mark; on v1.48.12 that reads as *nothing was discarded and the
+silence was real*. The file cannot prove which build wrote those rows (a row records no version), so the
+inference rests on timestamps: both chats begin 17 and 27 minutes after the release landed, and the app takes
+the overlay at startup.
+
+**Also in this bump:** the export sentences added in v1.48.12 stay as they were; nothing player-visible in
+the ledger changed. `docs/` and the APK are rebuilt from this tree (code 217).
+
 ## v1.48.12, 2026-11-29 — the export can now tell 'never asked' from 'asked unreadably'
 
 **One sentence in the export was a claim the file could not support.** `rpgLedgerLines` printed *No reply

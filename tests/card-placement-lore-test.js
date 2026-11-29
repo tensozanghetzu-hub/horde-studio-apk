@@ -190,6 +190,72 @@ ok('macros still expand in the moved copy', (function () {
   return hit;
 })());
 
+/* v1.48.13 — the tags a card NAMES are vocabulary, not markup. Measured on the real
+   round-3 Solo Leveling card: its `post_history_instructions` reached the model as
+   "the  block is the ONLY way any of it reaches the ledger" (1559 characters in,
+   1547 out), and its worked example lost the wrapper too — which is three rounds of
+   card edits buying nothing, blamed on the card. */
+console.log('\n  and the tag names a card writes in its own prose (v1.48.13)');
+
+var tagged = await importCard(v2({
+  description: 'Wren reads <rpg_update> blocks.',
+  scenario: 'Award XP with <rpg_update>.',
+  post_history_instructions: 'End such a reply with the <rpg_update> block: ' +
+    '{"reason":"a kill","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>',
+  mes_example: '<START>\n{{user}}: Hit.\n{{char}}: Down goes the mark.\n' +
+    '<rpg_update>{"reason":"a kill","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>'
+}));
+var tg = chatPayload(tagged, settings());
+ok('the tag name survives in the sheet fields',
+  tg.text.indexOf('Wren reads <rpg_update> blocks.') !== -1 &&
+  tg.text.indexOf('Award XP with <rpg_update>.') !== -1, tg.text.slice(0, 160));
+ok('…in the moved note as well, both halves of it',
+  tg.text.indexOf('with the <rpg_update> block:') !== -1 &&
+  tg.text.indexOf('}]}</rpg_update>') !== -1, tg.text.slice(-320));
+/* 4 opens / 2 closes: description and scenario name it once each, the note and the
+   example each carry a pair. The arithmetic is the point — a lost wrapper shows up
+   as a count, not as a paragraph nobody re-reads. */
+ok('…and the example the card wrote still demonstrates the block, wrapper and all',
+  count(tg.text, '<rpg_update>') === 4 && count(tg.text, '</rpg_update>') === 2 &&
+  tg.text.indexOf('Down goes the mark.') !== -1,
+  count(tg.text, '<rpg_update>') + '/' + count(tg.text, '</rpg_update>'));
+ok('holding it back costs the card nothing but the tag: text is not duplicated',
+  count(tg.text, 'Down goes the mark.') === 1, count(tg.text, 'Down goes the mark.'));
+var tgs = textPayload(tagged, settings());
+ok('the text-completion path reads the same prose',
+  tgs.indexOf('Wren reads <rpg_update> blocks.') !== -1 &&
+  tgs.indexOf('with the <rpg_update> block:') !== -1, tgs.slice(0, 160));
+
+/* the strip is still a strip: only these two names are vocabulary */
+var hostile = await importCard(v2({
+  description: 'A <div>box</div>, a <rpgupdates>near-miss</rpgupdates>, a <script>KEEP OUT</script>, ' +
+    'and an <rpg_updatefoo> lookalike.'
+}));
+var hs = chatPayload(hostile, settings());
+ok('unknown tags are still eaten, contents and all for script',
+  hs.text.indexOf('<div>') === -1 && hs.text.indexOf('<rpgupdates>') === -1 &&
+  hs.text.indexOf('KEEP OUT') === -1 && hs.text.indexOf('<rpg_updatefoo>') === -1,
+  hs.persona);
+ok('a name that only LOOKS like one is not preserved',
+  hs.text.indexOf('rpg_updatefoo') === -1, hs.text.slice(0, 200));
+var stated = await importCard(v2({
+  description: 'Close every reply with a <state>{"mood":"calm"}</state> block, then the prose.'
+}));
+/* both halves, and not the JSON between them: the payload this test reads is
+   JSON.stringify'd, so every quote inside the example is escaped */
+var stPrompt = chatPayload(stated, settings()).text;
+ok('the state tag is kept too — it is read back out of a reply the same way',
+  stPrompt.indexOf('with a <state>') !== -1 && stPrompt.indexOf('</state> block') !== -1,
+  stPrompt.slice(stPrompt.indexOf('Close every reply'), stPrompt.indexOf('Close every reply') + 120));
+ok('and no sentinel of any kind reaches the model',
+  hs.text.indexOf('@@HS_') === -1 && tg.text.indexOf('@@HS_') === -1,
+  (hs.text.match(/@@HS_[A-Z_]*/g) || []).join(','));
+var smuggled = await importCard(v2({ post_history_instructions: 'LITERAL @@HS_RPG_UPDATE@@ HERE' }));
+ok('a card cannot type the sentinel to win a tag',
+  chatPayload(smuggled, settings()).text.indexOf('@@HS_RPG_UPDATE@@') === -1 &&
+  chatPayload(smuggled, settings()).text.indexOf('LITERAL  HERE') !== -1,
+  chatPayload(smuggled, settings()).text.slice(-160));
+
 // ---------------------------------------------------------------- item 3 ----
 console.log('\nitem 3 — the card’s own system_prompt');
 

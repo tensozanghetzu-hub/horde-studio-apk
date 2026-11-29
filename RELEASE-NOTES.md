@@ -1,3 +1,41 @@
+**Nothing to install.** v1.48.13 is signed with the same key as v1.42.0 through v1.48.12, and it fixes
+something the app was doing to your character cards, so **Settings → App updates → Check for update** brings
+it (the app also applies it by itself on the next start). The APK is attached for a phone that has never had
+Horde Studio on it.
+
+The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
+no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
+**Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
+that walk-through.
+
+## If your card talks about the progress block, the model can now read that sentence
+
+**A card could write about the ledger all it liked; the app deleted the important word.** When a character
+card explains how it wants progression handled, it has to name the block — *"end that reply with the
+<rpg_update> block"* is the sentence every card guide tells authors to write, and it is the sentence in the
+Solo Leveling card that has been under repair for three rounds. Before this version the app stripped that
+name out on its way to the model, and the card's instruction arrived as *"the  block is the only way any of
+it reaches the ledger"* — a rule with its subject removed. Example dialogues were hit the same way: a card
+that *demonstrated* a finished reply ending in the block had the wrapper deleted from the demonstration,
+leaving a piece of JSON the model had no reason to copy.
+
+**This is not your card failing to persuade the model. It was the app quieting your card.** Nothing needs
+re-typing. The fix keeps the name of exactly two things the app itself reads back out of a reply — the
+progress block and the state block — in every part of a card: the description, the scenario, the always-remember
+note, and the examples. Everything else is cleaned the way it always was, so a card pasted off a web page
+still arrives as plain prose and never as markup; a name that only *almost* matches, like
+`<rpg_updates>`, is still deleted, so spell it exactly as the guide writes it.
+
+**What to do, if you were in the middle of testing this.** Update, then start a fresh chat with the same
+card and play two or three turns that clearly earn something. Chats you already played keep their old
+wording in the export — the recording happens while a reply is made, and the old prompts are gone. On the
+exported file, the foot of it now answers the question the last three rounds could not: whether nothing was
+offered, or something was offered and could not be read.
+
+**Thirty-second check.** Open a card you wrote, put one sentence about the progress block in its
+always-remember note, and look at that chat in **⋮ → Prompt & context inspector**: the sentence should still
+name the block. It used to arrive with the name cut out.
+
 **Nothing to install.** v1.48.12 is signed with the same key as v1.42.0 through v1.48.11, and it changes one
 sentence you read in an exported chat, so **Settings → App updates → Check for update** brings it (the app
 also applies it by itself on the next start). The APK is attached for a phone that has never had Horde Studio

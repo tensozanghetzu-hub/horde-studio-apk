@@ -226,8 +226,33 @@
     return repaired;
   }
 
+  /* v1.48.13: two of this app's own tags are vocabulary, not markup — a card naming
+     them is an author doing the only thing an author can do to explain the ledger.
+     They were eaten by the strip below along with any stray <div>, which is how the
+     round-3 Solo Leveling card reached the model as "the  block is the ONLY way any
+     of it reaches the ledger": the tag's NAME deleted out of the one sentence whose
+     whole job was to require it, and three rounds of card edits earning nothing.
+     The example parser already solves this for <START> (see `examplesToMessages`):
+     hold it behind a sentinel, strip the rest, put it back. Only these two names —
+     they are what `parseRpgUpdate` and the state parser read back out of a reply, so
+     they are the only tags whose spelling a card has to be able to show. An unknown
+     tag stays food, and so does anything with a real tag's shape but not its name. */
+  var PLAIN_KEEP = [
+    { tag: 'rpg_update', open: '@@HS_RPG_UPDATE@@', close: '@@HS_END_RPG_UPDATE@@',
+      re: /<\s*(\/?)\s*rpg_update\b[^>]*>/gi },
+    { tag: 'state', open: '@@HS_STATE@@', close: '@@HS_END_STATE@@',
+      re: /<\s*(\/?)\s*state\b[^>]*>/gi }
+  ];
+
   function plainText(text) {
     var t = String(text == null ? '' : text);
+    var kept = false;
+    PLAIN_KEEP.forEach(function (k) {
+      /* a card cannot write its way to a tag by typing the sentinel itself: the
+         marker is dropped first, so the only way to earn one is the real tag */
+      t = t.split(k.open).join('').split(k.close).join('');
+      t = t.replace(k.re, function (_, end) { kept = true; return end ? k.close : k.open; });
+    });
     if (t.indexOf('<') !== -1) {
       /* script/style blocks go with their contents */
       t = t.replace(/<(?:script|style)\b[\s\S]*?(?:<\/(?:script|style)\s*>|$)/gi, '');
@@ -243,6 +268,12 @@
       t = t.replace(/&[a-z]+;/gi, function (ent) {
         var v = ENTITY_MAP[ent.slice(1, -1).toLowerCase()];
         return v === undefined ? ent : v;   /* unknown entity: leave as written */
+      });
+    }
+    if (kept) {   /* restore only where something was actually hidden, so a card that
+                     merely quotes the sentinel is left as the literal text it wrote */
+      PLAIN_KEEP.forEach(function (k) {
+        t = t.split(k.open).join('<' + k.tag + '>').split(k.close).join('</' + k.tag + '>');
       });
     }
     t = repairMojibake(t);

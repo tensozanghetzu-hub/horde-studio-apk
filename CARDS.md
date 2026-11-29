@@ -65,6 +65,17 @@ system turn, the text-completion format appends it after `Chat history:`. There 
 no third path and no invented player message. The Prompt inspector shows the
 request as it goes out, so the position can be checked rather than trusted.
 
+**Markup is stripped from card text; the two tags this app reads are not.** Everything in
+these fields goes through a plain-text pass, so a `<div>`, a `<br>`, a `<script>` and its
+contents are gone before the model sees them. `rpg_update` and `state` are kept, in both
+directions — a card that writes `end the reply with the <rpg_update> block` gets that
+sentence to the model with the name still in it, and so does a worked example that shows
+the wrapper. That is v1.48.13, and it is a fix, not a feature: until then the pass ate the
+name out of the card's own instruction, leaving *"the  block is the ONLY way any of it
+reaches the ledger"* — a rule whose subject had been deleted. A near-miss is still markup,
+so `<rpg_updates>` and `<rpg_update2>` disappear like any other tag; spell it exactly.
+Anything else the card wants the model to see as literal text has to avoid angle brackets.
+
 Macros in that text (`{{char}}`, `{{user}}`, `{{original}}`, the pronouns) are
 expanded at build time, not at import — so changing the global prompt changes what
 `{{original}}` means, for cards imported before that macro existed too.
