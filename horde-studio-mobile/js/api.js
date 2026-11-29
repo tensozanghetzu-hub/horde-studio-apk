@@ -1469,9 +1469,14 @@
     return Math.max(min === undefined ? 1 : min, Math.min(max === undefined ? RPG_COST_MAX : max, n));
   }
 
-  /* One grammar for both places a rule can come from — the RPG sheet and a card's
-     `hs_rpg.level_curve` — because two grammars is how a card ends up saying one
-     thing while the app enforces another:
+  /* One grammar, one place it comes from: the RPG sheet on the chat. A card cannot
+     set a curve — there is no `hs_rpg.level_curve`, no `extensions` key, nothing in this
+     file reads a rule off a card, and saying otherwise here is how an author ends up
+     writing the number into the card, watching it do nothing, and trusting the card's own
+     arithmetic instead (v1.48.10, measured on a fixer's card that carried exactly that key).
+     What a card *can* do is tell the player what to type, which is what `creator_notes` is
+     for. The grammar, because it is the same one the sheet parses:
+
         manual          the player keeps the level and the target by hand
         100             linear, 100 XP per level
         100 x1.5        geometric, 100 for the first step and each one 50 % more

@@ -249,7 +249,14 @@ the card keep the whole text up to the storage bound below.
 The app keeps one **player-owned RPG ledger per chat** (`⋮ → RPG status`): a level, an XP total, a
 curve, an attribute map, three lists, and a history of what was approved. A card cannot create it,
 seed it, or edit it — no card field is read into it, and a card that wants levels has to earn them
-through replies the player approves. Everything below is the whole interface between a card and that
+through replies the player approves. That goes for keys that look official, too: a card
+carrying `hs_rpg.level_curve` is read by nothing — the name lives in one engine comment and in
+no code path, yet cards do arrive holding it — so the curve written there does nothing while the
+card's own arithmetic keeps talking. Say the number in `creator_notes` for the player to copy into
+the sheet, and leave the dead key in the card rather than fighting it: an unread field is
+harmless, an unread field a fixer rewrote is not.
+
+Everything below is the whole interface between a card and that
 ledger: one tag in a reply, one authoring field, and a set of bounds the app enforces by truncating
 or refusing rather than by trusting.
 

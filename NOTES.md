@@ -1,5 +1,35 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.11, 2026-11-29 — the engine stops pointing at a card key that nothing reads
+
+**`js/api.js` described a card field that does not exist.** The comment above `rpgRule` explained where a
+chat's curve comes from and named `hs_rpg.level_curve` on the way, which reads as *a card may set this*.
+Nothing may: no code path in the app takes a rule off a card — `grep -c hs_rpg js/api.js` returns 1, the
+comment itself, and `CARDS.md` already said a card cannot create, seed or edit the ledger. The trap is real
+because cards genuinely arrive carrying the key: Solo Leveling RPG has shipped with `hs_rpg` in it for as
+long as anyone has read one, and its value is whatever the author last believed the app would honour. A
+source reader, or an author grepping their own card, walks away believing a number in their JSON is wired to
+something. The comment now says the opposite, in one sentence: the RPG sheet on the chat is the only place a
+curve is chosen, and all a card can do is tell its player what to type there, which is what `creator_notes`
+is for.
+
+**`CARDS.md` says it to the author as well.** The ledger section names the dead key, states plainly that
+nothing reads it, points at `creator_notes` for the number that does count, and warns against deleting the
+field: an unread key is harmless, an unread key a fixer *rewrote* is not. That last clause is measured, not
+rhetoric — round 2 of the Solo Leveling fix left `hs_rpg` holding `20 max:40` while the card's own
+`description` taught different arithmetic, which is one step from a card contradicting itself into silence.
+Three new checks in `tests/card-rpg-doc-test.js` pin the paragraph to the shipped text — the key named, the
+claim made, the redirect pointing at `creator_notes` — and each of them is mutation-live: deleting the
+paragraph fails all three, genericising the key's name fails all three, softening *is read by nothing* while
+leaving the other two true claims fails one, and repointing the advice at `progression` fails the redirect.
+
+**No behaviour changed, which is why this release exists at all.** The channel compares the APK's
+`assets/js/app.js` and `assets/js/api.js` with the repo byte for byte, so a comment edit in a shipped file
+leaves the published binary telling a different story from the source beside it — 26 of 27
+version-consistency checks green and the 27th naming exactly that. A bump was the only honest way to close
+it: the number on the channel, the number the About screen prints and the bytes in the APK are one release
+again. 143 suites, 0 failures; `tools/mutation-check.py` 120/120.
+
 ## v1.48.10, 2026-11-28 — an export says when it was written, and a flat ledger says why
 
 **The byline was the chat's birthday, not the file's.** `renderTranscriptMd` stamped

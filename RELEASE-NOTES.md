@@ -1,3 +1,34 @@
+**Nothing to install.** v1.48.11 is signed with the same key as v1.42.0 through v1.48.10, and it changes
+nothing you can see, so **Settings → App updates → Check for update** brings it (the app also applies it by
+itself on the next start). The APK is attached for a phone that has never had Horde Studio on it.
+
+The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
+no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →
+Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
+that walk-through.
+
+## A card cannot set your level curve, and the rules for card authors now say it out loud
+
+**If a card you imported carries a progression setting of its own, that setting does nothing.** Some cards
+ship with a small private block inside them holding a level curve, and this app has never read it. The curve,
+the per-turn cap and the level come from exactly one place: **the RPG status sheet on the chat**, the one you
+open from the chat's menu. Everything a card can contribute about progression is *meaning* — what a rank is
+worth in that world, what earns one — not numbers the app would obey.
+
+That was already the rule, in a sentence of prose that never named the misleading block. Now it does: the
+author-facing guide says the key is unread, says where the number actually goes, and tells whoever edits
+cards to **leave that field alone** rather than tidy it. That last part is not pedantry. A fixer who
+"corrects" an unused field to match a curve they were told to type has just put a second copy of the rules in
+the card, and a card holding two sets of numbers is a card that starts contradicting itself — which is how a
+level bar ends up frozen at 1, inflated past its cap, or quietly reset.
+
+**What to do about it, in thirty seconds.** Open the chat, menu → **RPG status**, and look at the curve
+there. If the card's own notes ask you to type something specific, type that; where the card's hidden field
+and the sheet disagree, **the sheet wins**, always. And if a card has been printing its own level line while
+the sheet reads 0 XP, that is the card asking to be rewritten, not the app miscounting: the block at the
+foot of **menu → Export → Markdown** now says which of the two it is — nothing offered, or offered and not
+reviewed yet.
+
 **Nothing to install.** v1.48.10 is signed with the same key as v1.42.0 through v1.48.9, and both
 changes are in the interface layer, so **Settings → App updates → Check for update** brings it (the app
 also applies it by itself on the next start). The APK is attached for a phone that has never had

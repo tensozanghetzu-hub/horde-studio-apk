@@ -215,5 +215,21 @@ ok('a curve refuses it and says so in `dropped`', curved.status.level === '1' &&
 same('manual keeps the string the model wrote', manual.status.level, 'Archmage');
 same('and neither one moves the target by itself', manual.status.xpToNext, null);
 
+
+console.log('\na card cannot carry a curve, and the doc says so by name');
+/* v1.48.11: the Solo Leveling card arrived holding `hs_rpg.level_curve`, and a comment
+   in api.js implied the app read it. It does not, and a player who trusts the key ends up
+   with a card that does its own arithmetic while the sheet sits at 0 XP. CARDS.md is the
+   file an author is pointed at, so the dead key has to be named there, not just ruled out. */
+var curveSec = section;
+ok('the ledger section names the key a card may already carry',
+  curveSec.indexOf('hs_rpg.level_curve') !== -1, 'no hs_rpg.level_curve');
+ok('…and says plainly that nothing reads it',
+  /hs_rpg\.level_curve`?[^.]{0,160}(read by nothing|does nothing|no code path)/s.test(curveSec),
+  'the claim is missing');
+ok('…and tells the author where the number goes instead',
+  /creator_notes/.test(curveSec.slice(curveSec.indexOf('hs_rpg.level_curve') - 200,
+    curveSec.indexOf('hs_rpg.level_curve') + 600)),
+  'no redirect to creator_notes');
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
