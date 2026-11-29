@@ -1446,6 +1446,16 @@
     return String(text || '').replace(/<rpg_update\b[^>]*>[\s\S]*?(?:<\/rpg_update\s*>|$)/gi, '').trim();
   }
 
+  /* Did the reply PUT A BLOCK UP — as distinct from whether it could be read?
+     Ask this before stripRpgUpdate, never after: the strip deletes an unread tag
+     down to end of text, so once it has run a broken proposal and no proposal are
+     the same bytes and the difference is gone for good. What the two mean is
+     opposite — a card that never asks, versus a model that asked and was not
+     parsed — and a player can only be told which if somebody counted it here. */
+  function rpgUpdateUnread(text) {
+    return !parseRpgUpdate(text) && /<rpg_update\b/i.test(String(text || ''));
+  }
+
   function hideRpgUpdate(text) {
     var t = String(text || ''), m = /<rpg_update\b/i.exec(t);
     return m ? t.slice(0, m.index).replace(/\s+$/, '') : t;
@@ -5167,6 +5177,7 @@
     parseLorebookFile: parseLorebookFile, aiJson: aiJson,
     statePrompt: statePrompt, parseState: parseState, stripState: stripState,
     rpgStatusPrompt: rpgStatusPrompt, parseRpgUpdate: parseRpgUpdate,
+    rpgUpdateUnread: rpgUpdateUnread,
     stripRpgUpdate: stripRpgUpdate, hideRpgUpdate: hideRpgUpdate,
     /* v1.48.7: the RPG rules live here so the ceiling the model is told and the
        ceiling the app enforces are the same read of the same object. */

@@ -1,3 +1,39 @@
+**Nothing to install.** v1.48.12 is signed with the same key as v1.42.0 through v1.48.11, and it changes one
+sentence you read in an exported chat, so **Settings → App updates → Check for update** brings it (the app
+also applies it by itself on the next start). The APK is attached for a phone that has never had Horde Studio
+on it.
+
+The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
+no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →
+Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
+that walk-through.
+
+## An export can now tell you the difference between a card that never asks and a reply the app could not read
+
+**The RPG ledger has been blaming your card for something that may not be its fault.** When nothing was
+approved, the foot of the exported file said, in effect: *no reply ever offered a change — the model never
+proposed anything, the card has to be shown the block*. That is right when the model stayed silent. It is
+wrong when the model **did** end a reply with its proposal block and the app could not read it: a quote out
+of place, a stray comma, or a reply cut off by the token limit in the middle of the block. The app deletes
+the block either way, so in the saved chat those two look identical, and the file could not tell them apart.
+
+**Now it can.** A reply that carried a block the app could not parse keeps that fact on the row, and the
+export says so: the ledger line reads
+`1 reply ended with an <rpg_update> block the app could not read`, and the reply itself carries a note
+beside it. When that line appears, the *the model never proposed
+anything* sentence does not, because it would not be true. So the sentence you get now points at the right
+thing to fix — *your card is silent* means the card has to be rewritten; *the block could not be read*
+means raise your reply budget or pick a different model, and leave the card alone.
+
+**Chats you played before this update keep the old wording.** The mark is written while a reply is being
+made, so an export of an older chat can only report what was recorded then. If you are in the middle of
+testing a card fix, start the new run after updating — that is the run whose file can actually answer the
+question.
+
+**Thirty-second check.** Turn RPG status on, play a turn that clearly earns something, and open the chat's
+menu → Export → Markdown. If the foot of the file names a block that could not be read, the answer was the
+model's formatting, not the card's rules.
+
 **Nothing to install.** v1.48.11 is signed with the same key as v1.42.0 through v1.48.10, and it changes
 nothing you can see, so **Settings → App updates → Check for update** brings it (the app also applies it by
 itself on the next start). The APK is attached for a phone that has never had Horde Studio on it.

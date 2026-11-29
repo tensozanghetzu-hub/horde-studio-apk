@@ -1,5 +1,46 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.12, 2026-11-29 — the export can now tell 'never asked' from 'asked unreadably'
+
+**One sentence in the export was a claim the file could not support.** `rpgLedgerLines` printed *No reply
+here ever offered a change: the model never proposed anything* whenever the offer count came out zero, and
+the offer count comes from `msg.rpgStatusProposal` — which is only written when `parseRpgUpdate` succeeds.
+A reply that ends with a block whose JSON will not parse is indistinguishable in the stored row, because
+`stripRpgUpdate` deletes `<rpg_update…>` up to its close **or to end of text** (api.js, the `|$` in that
+regex) and then trims: the text left behind is byte-identical to a reply that never had a tag. Five shapes
+were run through the shipped pair to check it — single-quoted JSON, a trailing comma, a missing `changes`,
+an empty `changes`, a generation cut off mid-block — and all five strip to exactly the silence text. So
+the file has been telling players "the model never asked" about chats where the model asked and the app
+threw the question away, which is the opposite diagnosis: one is a card to rewrite, the other is a max
+-tokens number to raise. (The Solo Leveling round-3 run is what forced the question: 25 rows, 13 replies,
+three of them ending a fight, `0 offered`, and nothing in the file able to say which of the two it was.)
+
+**So the fact is recorded where it is still knowable.** `API.rpgUpdateUnread(text)` — `!parseRpgUpdate(text)
+&& /<rpg_update\b/i.test(text)` — is asked in the reply pipeline immediately *before* the strip, and the
+answer goes on the row as `msg.rpgUpdateUnread`. A reroll clears it beside the proposal it belongs to.
+`rpgLedgerNotes` counts it (`notes.unread`) and writes a per-reply note; `rpgLedgerLines` prints one more
+line naming the count, and the silence sentence is now gated on `!notes.unread`, so the two can never
+appear beside each other. A chat whose tracking went off mid-run also keeps reporting discarded blocks:
+`notes.unread` joined the gate that decides whether the off-branch says anything at all.
+
+**Nothing that was true before changed its wording.** The accepted-block, pending, dismissed, quiet, bar and
+leak lines are byte-identical, which is what lets the new pins be written as *adjacency* checks: the file
+for the discarded case is asserted to contain the new line and to not contain the old one, so deleting the
+gate fails as loudly as deleting the line. 57 passed in `tests/transcript-rpg-test.js` (37 before), and six
+new entries in `tools/mutation-check.py` kill it: forcing the predicate to `false`, deadening the new line,
+dropping the `!notes.unread` gate, dropping the off-branch clause, deleting the reroll clear, and letting
+the discard note overwrite a real award note. Two older entries — the `if (true) return []` gate and the
+`if (true) {` silence break — quoted source lines this change re-wrapped, so their anchors were re-cut
+against the shipped file rather than left to rot into an ANCHOR report; `tests/mutation-harness-test.js`
+checks that every anchor in the list still occurs exactly once, and it is that check which caught the drift
+before the harness could quietly report a false green.
+
+**Two things this does not do, said plainly.** It cannot retroactively diagnose a chat played on an earlier
+build: those rows have no flag, so their exports still print the old sentence, and the claim inherits the
+same limit it always had. And it does not make an unread block recoverable — nothing parses it, the player
+sees no review card, and the fix is still on the model's side: a bigger reply budget, or a model that can
+hold JSON inside a tag.
+
 ## v1.48.11, 2026-11-29 — the engine stops pointing at a card key that nothing reads
 
 **`js/api.js` described a card field that does not exist.** The comment above `rpgRule` explained where a

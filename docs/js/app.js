@@ -2789,7 +2789,7 @@
         (v.curve ? ' \u00b7 level ' + API.rpgStanding(total, v.rule).level : '');
     });
     var out = { on: on, view: v, ledger: ledger, byId: byId, awards: (ledger.entries || []).length,
-      pending: 0, dismissed: 0, quiet: 0, offered: 0, bars: 0, leaks: 0 };
+      pending: 0, dismissed: 0, quiet: 0, offered: 0, bars: 0, leaks: 0, unread: 0 };
     rows.forEach(function (m) {
       if (!m) return;
       var p = m.rpgStatusProposal;
@@ -2812,6 +2812,13 @@
         out.quiet++;
         if (!byId[m.id]) byId[m.id] = 'a change was applied here; it moved no XP, so there is nothing to log';
       }
+      if (m.rpgUpdateUnread) {
+        /* Set when the reply carried a block the parser refused. Read off the row,
+           never off the text: by now the tag is gone from the text by design. */
+        out.unread++;
+        if (!byId[m.id]) byId[m.id] = 'an <rpg_update> block here could not be read, so nothing ' +
+          'was put in front of you \u2014 the model asked, the app could not parse it';
+      }
       if (m.role !== 'user') {
         if (/<rpg_update/i.test(m.text || '')) out.leaks++;
         if (/\[(?:level|exp|xp)[:\s]/i.test(m.text || '')) out.bars++;
@@ -2828,7 +2835,7 @@
          reading it. Tracking off *with* something on the rows is different — that
          is a chat that had a ledger and lost it, and it has to say which. */
       if (!(notes.awards || notes.pending || notes.dismissed || notes.quiet || notes.leaks ||
-        notes.offered)) return [];
+        notes.offered || notes.unread)) return [];
       /* Two facts, in the file's own voice: whether an approval survived on the
          rows, and whether the model had been proposing anything at all. A chat that
          lost its tracking mid-run is not one that never had any, and the older
@@ -2843,7 +2850,10 @@
         ? notes.offered + ' proposal' + (notes.offered === 1 ? '' : 's') +
           ' the model put up while tracking ran, so this chat lost the ledger '
           + 'rather than never having one'
-        : 'No proposal was read in this chat';
+        : notes.unread
+          ? notes.unread + ' repl' + (notes.unread === 1 ? 'y ended' : 'ies ended') +
+            ' with an <rpg_update> block the app could not read'
+          : 'No proposal was read in this chat';
       return ['RPG tracking: off. ' + offAsked + ', ' + offAwards +
         ', and any level or XP line below is prose the model wrote.'];
     }
@@ -2862,13 +2872,22 @@
        chat the player did read and refused, so a dismissal is reported as the answer it
        is; a logged award says the same thing, and it can arrive with no proposal beside
        it when a chat is imported or hand-edited. */
-    if (!notes.offered && !notes.awards && !notes.quiet) {
+    if (!notes.offered && !notes.awards && !notes.quiet && !notes.unread) {
       lines.push((v.status && v.status.suggestionsEnabled === false)
         ? 'Status suggestions are switched off for this chat, so no review card could appear ' +
           'even if the model asked. Nothing was offered and nothing was logged.'
         : 'No reply here ever offered a change: the model never proposed anything, so there ' +
           'was nothing to approve and the ledger could not move. The card has to be shown the ' +
           '<rpg_update> block, not only told not to print its own numbers.');
+    }
+    if (notes.unread) {
+      /* The one case the offer count cannot see, said before anyone reads "never
+         offered" into a file that has a discarded block in it. */
+      lines.push(notes.unread + ' repl' + (notes.unread === 1 ? 'y' : 'ies') + ' ended with an ' +
+        '<rpg_update> block the app could not read: the tag was there, the JSON inside it was not, ' +
+        'so no review card appeared and none was withheld either. A block that cannot be parsed is ' +
+        'a formatting failure \u2014 often a reply cut off mid-block by the token limit \u2014 and it is ' +
+        'the model asking, which is not the same problem as a card that never asks.');
     }
     if (ledger.changed) lines.push('The log and the stored total disagree: ' + ledger.note + '.');
     if (notes.bars) {
@@ -3596,10 +3615,18 @@
       if (fin) msg.finishReason = fin;
       var statusProposal = API.parseRpgUpdate ? API.parseRpgUpdate(text) : null;
       var continuityProposal = API.parseContinuityUpdate ? API.parseContinuityUpdate(text) : null;
+      /* "Never emitted a block" and "emitted one we could not read" want opposite
+         fixes — a card that is not asking, versus a reply whose JSON broke — and
+         after the strip below the two are the SAME BYTES, so the difference has to
+         be written down here or it is gone for good. A truncated reply counts: the
+         strip eats an unclosed tag to end of text, which is how a token limit
+         looks when it lands in the middle of a proposal. */
+      var rpgUnread = API.rpgUpdateUnread ? API.rpgUpdateUnread(text) : false;
       text = API.stripRpgUpdate ? API.stripRpgUpdate(text) : text;
       text = API.stripContinuityUpdate ? API.stripContinuityUpdate(text) : text;
       if (opts.rerollFor || opts.replaceBubble) {
         delete msg.rpgStatusProposal; delete msg.continuityProposal;
+        delete msg.rpgUpdateUnread;
         /* The new take did not earn what the old one did: the award goes with
            the words that earned it. The number in memory follows the rows
            immediately and the row itself is written by `persist` below, so the
@@ -3607,6 +3634,8 @@
         delete msg.rpgAward;
         syncRpgLedger(App.state.session, App.state.messages);
       }
+      if (rpgUnread) msg.rpgUpdateUnread = true;
+      else delete msg.rpgUpdateUnread;
       if (statusProposal && session.rpgStatus && session.rpgStatus.enabled === true &&
           session.rpgStatus.suggestionsEnabled !== false && !(opts.rerollFor || opts.replaceBubble || opts.continueFor)) {
         msg.rpgStatusProposal = {

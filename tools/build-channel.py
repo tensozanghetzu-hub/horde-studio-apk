@@ -205,6 +205,39 @@ def main():
 
     version, code = app_version()
 
+    apk = newest_apk()
+    apk_size = 0
+    retained = False
+    stale = None
+    if apk:
+        # check the bytes BEFORE they land in docs/: refusing after the copy
+        # would leave the channel holding the very file it just rejected
+        inside = apk_version(apk)
+        if inside != version:
+            stale = inside
+        else:
+            shutil.copy2(apk, os.path.join(OUT, APK_NAME))
+            apk_size = os.path.getsize(apk)
+    else:
+        published = os.path.join(OUT, APK_NAME)
+        if os.path.exists(published):
+            # Nothing new to publish: the channel keeps the APK it already had, and
+            # reports the size of the bytes that are actually there.
+            retained = True
+            apk_size = os.path.getsize(published)
+            inside = apk_version(published)
+            if inside != version:
+                stale = inside
+    if stale is not None:
+        # Refuse, rather than write a version.json that promises an update no phone
+        # can tell from the one it already has.
+        sys.stderr.write(
+            "error    docs/%s carries %s, not %s (code %s) from the manifest.\n"
+            "         The APK on this channel is the previous release's bytes.\n"
+            "         Run apk-build/build.sh, then publish again.\n"
+            % (APK_NAME, stale or "no readable version", version, code))
+        return 1
+
     # docs/ mirrors the source exactly: stale files from an older build go.
     #
     # One file is exempt, and it is the one that matters. docs/HordeStudio-latest.apk
@@ -244,39 +277,6 @@ def main():
     zip_bytes = buf.getvalue()
     with open(os.path.join(OUT, "web.zip"), "wb") as f:
         f.write(zip_bytes)
-
-    apk = newest_apk()
-    apk_size = 0
-    retained = False
-    stale = None
-    if apk:
-        # check the bytes BEFORE they land in docs/: refusing after the copy
-        # would leave the channel holding the very file it just rejected
-        inside = apk_version(apk)
-        if inside != version:
-            stale = inside
-        else:
-            shutil.copy2(apk, os.path.join(OUT, APK_NAME))
-            apk_size = os.path.getsize(apk)
-    else:
-        published = os.path.join(OUT, APK_NAME)
-        if os.path.exists(published):
-            # Nothing new to publish: the channel keeps the APK it already had, and
-            # reports the size of the bytes that are actually there.
-            retained = True
-            apk_size = os.path.getsize(published)
-            inside = apk_version(published)
-            if inside != version:
-                stale = inside
-    if stale is not None:
-        # Refuse, rather than write a version.json that promises an update no phone
-        # can tell from the one it already has.
-        sys.stderr.write(
-            "error    docs/%s carries %s, not %s (code %s) from the manifest.\n"
-            "         The APK on this channel is the previous release's bytes.\n"
-            "         Run apk-build/build.sh, then publish again.\n"
-            % (APK_NAME, stale or "no readable version", version, code))
-        return 1
 
     info = {
         "apk": version,

@@ -120,6 +120,7 @@ function build(status, opts) {
     createdAt: 1, rpgStatus: status };
   var msgs = rows(opts).map(function (m) {
     var copy = Object.assign({}, m);
+    /* unread: how many assistant rows carry the discarded-block flag */
     if (opts.keepAwards === false) delete copy.rpgAward;
     if (opts.noProposals && !opts.keepState) delete copy.rpgStatusProposal;
     if (opts.noProposals && !opts.keepState) return copy;
@@ -129,6 +130,20 @@ function build(status, opts) {
     if (!keep) delete copy.rpgStatusProposal;
     return copy;
   });
+  if (opts.unread) {
+    /* Replies that put a block up and had the parser refuse it: the flag the pipeline
+       sets before it strips the tag. A number marks the first N assistant rows, an
+       array marks those ids — m3 is the one that also holds a real award. */
+    var left = typeof opts.unread === 'number' ? opts.unread : 0;
+    var ids = Array.isArray(opts.unread) ? opts.unread : null;
+    msgs = msgs.map(function (m) {
+      if (m.role === 'user') return m;
+      if (ids) return ids.indexOf(m.id) === -1 ? m : Object.assign({}, m, { rpgUpdateUnread: true });
+      if (left <= 0) return m;
+      left--;
+      return Object.assign({}, m, { rpgUpdateUnread: true });
+    });
+  }
   if (opts.noBorn) delete session.createdAt;
   var w = world(session, msgs);
   var parts = w.App.transcriptParts(w.session, { id: 'c1', name: 'Solo Leveling RPG' }, w.msgs);
@@ -215,6 +230,102 @@ ok('a ledger switched off after awards says which of the two it was',
   has('1 approved change', offLate.md) && has('is still on the reply below', offLate.md), offLate.parts.rpgLines[0]);
 
 console.log('\nthe silence that was not nothing');
+
+/* v1.48.12: the run that broke a block, not the promise. A reply can end with an
+   <rpg_update> tag whose JSON will not parse — single quotes, a trailing comma, a
+   generation cut off mid-block by the token limit. stripRpgUpdate deletes it either
+   way, which leaves the stored text byte for byte what a silent reply looks like, so
+   "the model never proposed" is a claim the file cannot support. The row flag is the
+   only evidence there is, and the export has to say it. */
+var discarded = build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false, unread: 1 });
+var dLines = discarded.parts.rpgLines.join('\n');
+ok('a block that could not be read is counted, singular, in both formats',
+  has('1 reply ended with an <rpg_update> block the app could not read', discarded.md) &&
+    has('1 reply ended with an <rpg_update> block the app could not read', discarded.txt), dLines);
+ok('…and the file does not also swear the model never asked',
+  !has('No reply here ever offered a change', discarded.md), dLines);
+ok('…and it names the failure as the model asking, not the card refusing',
+  has('the tag was there, the JSON inside it was not', dLines) && has('it is the model asking', dLines), dLines);
+ok('…and the reply that did it says so under itself',
+  has('an <rpg_update> block here could not be read', discarded.md), dLines);
+ok('…but a reply that earned an award keeps that note: a discard is not the headline',
+  (function () {
+    /* m2 has a real approval AND a discarded block on the same row. The award is the
+       thing the player did; overwriting it with the discard note would hide the number
+       they are looking the file up for. */
+    var both = build(CURVE({ xp: 20 }), { unread: ['m3'] });
+    return has('ended with an <rpg_update> block the app could not read', both.md) &&
+      !has('an <rpg_update> block here could not be read', both.md);
+  })(), build(CURVE({ xp: 20 }), { unread: ['m3'] }).parts.turns.map(function (t) { return t.note; }).join(' | '));
+var manyDiscarded = build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false, unread: 9 });
+ok('more than one is counted, not clamped to one',
+  (function () {
+    var m = manyDiscarded.md.match(/(\d+) replies ended with an <rpg_update> block/);
+    return !!m && Number(m[1]) >= 2 && !has('1 reply ended with an <rpg_update>', manyDiscarded.md);
+  })(), manyDiscarded.parts.rpgLines.join('\n'));
+var offDiscarded = build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+  { noProposals: true, keepAwards: false, unread: 2 });
+ok('a chat that lost its tracking still reports the discarded blocks',
+  has('RPG tracking: off', offDiscarded.md) &&
+    has('2 replies ended with an <rpg_update> block the app could not read', offDiscarded.md) &&
+    !has('No proposal was read in this chat', offDiscarded.md), offDiscarded.parts.rpgLines.join('\n'));
+ok('and a chat with neither proposals nor discards keeps the old sentence verbatim',
+  (function () {
+    var silent = build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false });
+    return has('No reply here ever offered a change: the model never proposed anything', silent.md) &&
+      !has('block the app could not read', silent.md);
+  })(), build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false }).parts.rpgLines.join('\n'));
+
+console.log('\nwhat counts as a block being put up at all');
+/* The predicate lives in api.js because it has to be asked BEFORE the strip; asked
+   after, it sits in a file where the tag is already gone and reports zero forever.
+   Both halves are pinned: the shapes, and the order. */
+var SHAPES = [
+  ['clean prose, no tag', 'You wipe the dagger.', false],
+  ['a block that parses', 'You wipe the dagger.<rpg_update>{"reason":"cleared","changes":' +
+    '[{"field":"xp","op":"add","value":20}]}</rpg_update>', false],
+  ['single quotes instead of double', "You wipe the dagger.<rpg_update>{'reason':'cleared'," +
+    "'changes':[{'field':'xp','op':'add','value':20}]}</rpg_update>", true],
+  ['a trailing comma', 'You wipe the dagger.<rpg_update>{"reason":"x","changes":' +
+    '[{"field":"xp","op":"add","value":20},]}</rpg_update>', true],
+  ['no changes array', '<rpg_update>{"reason":"x"}</rpg_update>', true],
+  ['an empty changes array', '<rpg_update>{"reason":"x","changes":[]}</rpg_update>', true],
+  ['cut off by the token limit', '<rpg_update>{"reason":"x","changes":[{"field":"xp","op":"add","value":2', true],
+  ['a tag name with a typo', '<rpg-update>{"reason":"x","changes":[{"field":"xp","op":"add","value":1}]}' +
+    '</rpg-update>', false],
+  ['the empty string and null', null, false]
+];
+var apiw = world({ id: 's1', charId: 'c1', title: 'T', createdAt: 1, rpgStatus: CURVE() }, []);
+SHAPES.forEach(function (sh) {
+  ok('rpgUpdateUnread: ' + sh[0], apiw.API.rpgUpdateUnread(sh[1]) === sh[2],
+    'wanted ' + sh[2] + ', got ' + apiw.API.rpgUpdateUnread(sh[1]));
+});
+ok('…and an unread block leaves the text exactly as silence does, which is why a flag is needed',
+  (function () {
+    var a = apiw.API.stripRpgUpdate('You wipe the dagger.');
+    return a === apiw.API.stripRpgUpdate("You wipe the dagger.<rpg_update>{'reason':'x'}</rpg_update>") &&
+      a === apiw.API.stripRpgUpdate('You wipe the dagger.<rpg_update>{"reason":"x","changes":[{"f":2');
+  })(), JSON.stringify([apiw.API.stripRpgUpdate('You wipe the dagger.')]));
+ok('…and the app asks the question before anything strips the tag away',
+  (function () {
+    var src = fs.readFileSync(path.join(JS, 'app.js'), 'utf8');
+    var ask = src.indexOf('API.rpgUpdateUnread ? API.rpgUpdateUnread(text)');
+    var strip = src.indexOf('text = API.stripRpgUpdate ? API.stripRpgUpdate(text)');
+    return ask > 0 && strip > ask;
+  })(), 'the predicate must run on the un-stripped text');
+ok('…and the reroll path drops the flag along with the proposal it belongs to',
+  (function () {
+    /* Adjacency, not mere presence: the same statement also sits in the else arm a
+       few lines below, so a check asking only whether it exists anywhere stayed
+       green with the reroll copy deleted. Ask what the next line IS instead. */
+    var src = fs.readFileSync(path.join(JS, 'app.js'), 'utf8').split('\n');
+    for (var i = 0; i < src.length; i++) {
+      if (src[i].indexOf('delete msg.rpgStatusProposal; delete msg.continuityProposal;') !== -1) {
+        return (src[i + 1] || '').trim() === 'delete msg.rpgUpdateUnread;';
+      }
+    }
+    return false;
+  })(), 'a reroll must not keep yesterday’s verdict on the new take');
 
 /* The run that started all this: 27 rows, 14 replies, 13 of them printing a level line of
    their own, and a ledger of zero. "Nothing was approved" and "the model never asked" look

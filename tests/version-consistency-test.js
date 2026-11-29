@@ -117,6 +117,15 @@ if (fs.existsSync(vjPath)) {
       'the bytes must be read before they land in docs/');
     ok('…and a refusal fails the run, so build.sh and sync-github.sh cannot read it as a publish',
       /sys\.exit\(main\(\)\)/.test(chan), 'a bare main() returns 0 whatever it returns');
+    /* 2026-11-29, the same class one step later: the refusal was correct but it ran
+       AFTER the mirror step, which deletes every file in docs/ that the new build
+       does not carry — version.json among them. So a refused run left the channel
+       holding the new overlay bytes, the old APK, and no manifest at all, i.e. a
+       docs/ a push would have published as a broken update. The order is the fix. */
+    ok('…and a refusal leaves docs/ whole rather than half-mirrored',
+      chan.indexOf('Run apk-build/build.sh, then publish again') !== -1 &&
+      chan.indexOf('Run apk-build/build.sh, then publish again') < chan.indexOf('keep = {APK_NAME}'),
+      'the mirror step must not run before the APK has been accepted');
     /* The day after that, a version string can be right while the code inside is
        yesterday's — the near-miss above is exactly that shape, one stamp away from
        being invisible. So the channel's APK is asked which files it carries, and

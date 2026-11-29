@@ -692,7 +692,7 @@ MUTATIONS = [
     ('a chat that never used the ledger is given a section anyway',
      'app.js',
      r"""      if (!(notes.awards || notes.pending || notes.dismissed || notes.quiet || notes.leaks ||
-        notes.offered)) return [];""",
+        notes.offered || notes.unread)) return [];""",
      '      if (true) return [];',
      ['export-md-test.js', 'transcript-rpg-test.js']),
 
@@ -726,7 +726,7 @@ MUTATIONS = [
 
     ('the silence line is printed whatever the chat holds',
      'app.js',
-     '    if (!notes.offered && !notes.awards && !notes.quiet) {',
+     '    if (!notes.offered && !notes.awards && !notes.quiet && !notes.unread) {',
      '    if (true) {',
      ['export-md-test.js', 'transcript-rpg-test.js']),
 
@@ -756,6 +756,37 @@ MUTATIONS = [
      r"""      ((parts.rpgLines || []).length
         ? ''
         : '') +""",
+     ['transcript-rpg-test.js']),
+    # ---- v1.48.12: a block the app could not read, counted -----------------
+    ("a discarded block never reaches the file (predicate always false)",
+     'api.js',
+     "return !parseRpgUpdate(text) && /<rpg_update\\b/i.test(String(text || ''));",
+     'return false;',
+     ['transcript-rpg-test.js']),
+    ("the discarded-block line is dropped from the export",
+     'app.js',
+     "    if (notes.unread) {\n      /* The one case the offer count cannot see",
+     "    if (false) {\n      /* The one case the offer count cannot see",
+     ['transcript-rpg-test.js']),
+    ("the file still swears the model never asked, beside a discarded block",
+     'app.js',
+     "if (!notes.offered && !notes.awards && !notes.quiet && !notes.unread) {",
+     "if (!notes.offered && !notes.awards && !notes.quiet) {",
+     ['transcript-rpg-test.js']),
+    ("a tracking-off chat with only discarded blocks says nothing at all",
+     'app.js',
+     "notes.offered || notes.unread)) return [];",
+     "notes.offered)) return [];",
+     ['transcript-rpg-test.js']),
+    ("a reroll keeps the previous take's discarded verdict",
+     'app.js',
+     "        delete msg.rpgUpdateUnread;\n",
+     '',
+     ['transcript-rpg-test.js']),
+    ("the discarded note is written even where a real note already stands",
+     'app.js',
+     "        if (!byId[m.id]) byId[m.id] = 'an <rpg_update> block here could not be read",
+     "        byId[m.id] = 'an <rpg_update> block here could not be read",
      ['transcript-rpg-test.js']),
 ]
 
