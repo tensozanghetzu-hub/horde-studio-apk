@@ -12,7 +12,7 @@ that walk-through.
 
 **A card could write about the ledger all it liked; the app deleted the important word.** When a character
 card explains how it wants progression handled, it has to name the block — *"end that reply with the
-<rpg_update> block"* is the sentence every card guide tells authors to write, and it is the sentence in the
+`<rpg_update>` block"* is the sentence every card guide tells authors to write, and it is the sentence in the
 Solo Leveling card that has been under repair for three rounds. Before this version the app stripped that
 name out on its way to the model, and the card's instruction arrived as *"the  block is the only way any of
 it reaches the ledger"* — a rule with its subject removed. Example dialogues were hit the same way: a card
