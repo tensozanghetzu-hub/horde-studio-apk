@@ -14,8 +14,8 @@ that walk-through.
 card explains how it wants progression handled, it has to name the block — *"end that reply with the
 `<rpg_update>` block"* is the sentence every card guide tells authors to write, and it is the sentence in the
 Solo Leveling card that has been under repair for three rounds. Before this version the app stripped that
-name out on its way to the model, and the card's instruction arrived as *"the  block is the only way any of
-it reaches the ledger"* — a rule with its subject removed. Example dialogues were hit the same way: a card
+name out on its way to the model, and the card's instruction arrived as *"the* ` `*block is the only way any of
+it reaches the ledger"* — the gap is the point: that is where the tag's name used to be. Example dialogues were hit the same way: a card
 that *demonstrated* a finished reply ending in the block had the wrapper deleted from the demonstration,
 leaving a piece of JSON the model had no reason to copy.
 
