@@ -1,5 +1,24 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.19 — an echoed status window is masked out of what the model reads
+
+Round 10 of the ledger chat (§22): the reward loop worked — 4 proposals, all applied, 0 to 85 XP, level 5 —
+and the complaint moved to the narration. Rows 46, 48 and 52 each print `PLAYER RPG STATUS — APP-MANAGED
+LEDGER / Level: 1 / XP: 15 / … 5 to go`, byte-identical, copied from the window that was current on row 14's
+turn, while the ledger sat at 45 and then 65. Two authorities were outranking the injected block: the
+model's own earlier reply (which the card tells it to write in exactly that shape), and a stored auto-memory
+fact `"Blu is Level 1 with 15 XP, 5 XP needed to reach Level 2"` from message 43, which the recap kept
+re-asserting. Fix on all four fronts: `rpgEchoMask` removes ledger-shaped *lines* (not paragraphs, so a
+payload in the same block survives) from assistant history in both request builders while tracking is on;
+the curve line adds "a status window in an earlier reply is a copy of an older block, and copies go stale";
+`rpgDriftLine` states the movement an approval caused after the model wrote ("that total moved 65 to 85 XP,
+and the level the curve gives it is 5, not 4") with arithmetic only, since the amount and reason are already
+in `rpgApprovedLine`; and `rpgMemoryRule` + a filter in `charSheet` stop durable facts from carrying ledger
+numbers. Stored replies are never rewritten, the mask is prompt-only, and a chat with the sheet off keeps
+every fact it had. Replaying the export: 0 stale `XP: 15` in either shape, 6 windows masked, `Level: 5`/
+`XP: 85` standing. Also: `tests/generic-check.js` was red at HEAD because a v1.48.14 comment quoted a card
+payload verbatim — reworded, and the leak check passes again.
+
 ## v1.48.18 — the ask stopped making the award wait for the end of the reply
 
 Round 9 of the ledger chat (uploads/CARD-FIXES-rpg-ledger.md §21) is the first round played on the widened

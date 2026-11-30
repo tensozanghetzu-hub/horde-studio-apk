@@ -290,6 +290,16 @@ the model has to reconcile, and the app wins the argument while the model writes
 Give the card the *judgement* ("an ambush survived is worth more than a rumour repeated") and leave
 it the *numbers*.
 
+**A window the model wrote is not the window it is given.** A card that asks for a status display in
+the prose gets one, and since v1.48.19 the app takes the *stale* copies out of what the model reads: an
+earlier reply's lines that recite the ledger (`Level:`, `XP:`, the threshold arithmetic) are masked in the
+transcript, with a note that the block in this request is the one that is true now. Only the recital is
+masked — a proposal in the same paragraph stays, and the chat on disk keeps every word as written, so an
+export still shows what the model actually printed. What that means for you: do not have the card quote a
+number forward from a previous reply, and do not put a starting level anywhere in it. Ask for the window
+and the app supplies the current figures; hard-code one and the model will be reading a sentence the app
+has already marked as out of date.
+
 **Propose in `<rpg_update>`, and only there.** One block, JSON inside, `reason` plus `changes`, and
 story prose never goes in the tag. Put it after the narrative and after any `<state>` block — that is
 the shape the example below uses, and the shape a reader expects — but it no longer has to *end* the

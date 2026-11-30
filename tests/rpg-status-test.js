@@ -174,6 +174,125 @@ assert(!/Name the change instead/.test(API.rpgStatusPrompt({
   rpgStatus: { enabled: true, level: '1', xp: 0, rule: '20 XP per level', suggestionsEnabled: false }
 })), 'a chat with suggestions off is not asked to propose at all');
 
+/* ---- v1.48.19: an echoed window is taken out of what the model reads ---- */
+const ECHO = 'A chime sounds in your mind, and a translucent window flickers into view.\n\n' +
+  'PLAYER RPG STATUS \u2014 APP-MANAGED LEDGER\nLevel: 1\nXP: 15\n' +
+  'Level 1 needs 20 XP to advance; the next threshold is 20 total, so 5 to go. Curve: 20 XP per level.\n\n' +
+  'The tunnel ahead slopes downward.';
+const masked = API.rpgEchoMask(ECHO, { rpgStatus: { enabled: true } });
+assert(!/^PLAYER RPG STATUS/m.test(masked), 'the copied window is not shown to the model again');
+assert(/An earlier reply reproduced the status window here/.test(masked), 'its place is marked with the reason');
+assert(/The tunnel ahead slopes downward./.test(masked) && /A chime sounds in your mind/.test(masked),
+  'the story under it stays: masking is about the ledger, not censorship of the scene');
+assert.strictEqual(API.rpgEchoMask(ECHO, { rpgStatus: { enabled: false } }), ECHO,
+  'a chat that does not track is not edited at all');
+assert.strictEqual(API.rpgEchoMask(ECHO, {}), ECHO, 'nor is a session without a sheet');
+assert.strictEqual(API.rpgEchoMask('nothing to see', { rpgStatus: { enabled: true } }), 'nothing to see',
+  'and a reply without a window passes through untouched');
+/* The shape that actually happened: a window at the very end of the reply, with the
+   payload paragraph under it (round 10 rows 14, 18, 26). The cut must stop at the
+   blank line — eating the payload would delete a proposal the reader still has to see. */
+const TRAIL = 'You sheathe the blade.\n\nPLAYER RPG STATUS \u2014 APP-MANAGED LEDGER\nLevel: 1\nXP: 15\n\n' +
+  '{"reason":"Cleared three green orcs","changes":[{"field":"xp","op":"add","value":15}]}\n\nEnd.';
+const trail = API.rpgEchoMask(TRAIL, { rpgStatus: { enabled: true } });
+assert(/"changes"/.test(trail) && /"op": "add"/.test(trail.replace(/"op":"add"/g, '"op": "add"')),
+  'a payload sharing the block is kept: masking recital, not evidence');
+assert(!/^Level: 1$/m.test(trail), 'the numbers above it are not');
+assert(/^\{"reason":"Cleared three green orcs"/m.test(trail), 'the payload line is left exactly as it was written');
+/* The shape that needs line-by-line work rather than a paragraph cut: the payload is
+   the NEXT LINE of the copied window, with no blank line under it. Cutting "the block"
+   would delete the proposal; cutting nothing leaves the stale numbers in front of the
+   model. Only a filter on the ledger's own lines does both jobs. */
+const SAME_BLOCK = 'You sheathe the blade.\n\nPLAYER RPG STATUS \u2014 APP-MANAGED LEDGER\n' +
+  'Level: 1\nXP: 15\n{"reason":"Cleared the gate","changes":[{"field":"xp","op":"add","value":15}]}\n\nEnd.';
+const same = API.rpgEchoMask(SAME_BLOCK, { rpgStatus: { enabled: true } });
+assert(/"reason":"Cleared the gate"/.test(same), 'the proposal in the same block is kept: ' + JSON.stringify(same));
+assert(!/XP: 15/.test(same) && !/\nLevel: 1/.test(same), 'and the recital above it is gone');
+assert(/End\./.test(same), 'the scene under it is untouched');
+/* Round 10 row 14 verbatim, the shape that actually reached a phone. */
+const R14 = 'You sheathe the blade, staining the coarse fabric. As you sheathe the blade, a soft chime sounds in your mind.\n\n' +
+  'PLAYER RPG STATUS \u2014 APP-MANAGED LEDGER\nLevel: 1\nXP: 15\n' +
+  'Level 1 needs 20 XP to advance; the next threshold is 20 total, so 5 to go. Curve: 20 XP per level.\n\n' +
+  '{"reason":"Cleared three green orcs in the quarry gate","changes":[{"field":"xp","op":"add","value":15}]}\n\n' +
+  'The tunnel ahead slopes downward, the crimson lightning above flickering brighter.';
+const cut14 = API.rpgEchoMask(R14, { rpgStatus: { enabled: true, xp: 45, level: '3' } });
+assert(!/XP: 15|Level: 1\b/.test(cut14), 'row 14 reaches the model with no stale figures: ' + JSON.stringify(cut14));
+assert(/Cleared three green orcs in the quarry gate/.test(cut14), 'and the proposal it made is still in the record');
+assert(/The tunnel ahead slopes downward/.test(cut14), 'the scene is intact');
+/* the mask has to land in BOTH request shapes, or one transport keeps teaching the
+   model to copy. A test of the helper alone would pass with the chat builder patched
+   and the prompt builder untouched — which is how v1.48.16's echo nearly shipped. */
+const maskChar = { name: 'Solo Leveling RPG', description: '', persona: '', first_mes: '', mes_example: '', scenario: '' };
+const maskSettings = { userName: 'Blu', systemPrompt: '', styleLock: false };
+const maskSession = { rpgStatus: { enabled: true, level: '5', xp: 85, xpBase: 0,
+  rule: { curve: 'linear', step: 20, base: 100, growth: 1, steps: [], max: 40 }, declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true } };
+const maskHistory = [{ role: 'user', text: 'the corridor opens' },
+  { role: 'assistant', text: ECHO, rpgProposalState: 'applied', rpgAward: { xp: 30, from: 15, at: 46, label: '+30 XP', reason: 'cleared the gate' } }];
+const maskChat = API.buildChat(maskChar, maskSession, maskHistory, maskSettings, '').map(function (m) { return m.content; }).join('\n\n');
+const maskPrompt = API.buildPrompt(maskChar, maskSession, maskHistory, maskSettings, '');
+assert(!/\nLevel: 1\n/.test(maskChat) && /An earlier reply reproduced the status window/.test(maskChat),
+  'the chat format sends no stale window');
+assert(!/\nLevel: 1\n/.test(maskPrompt) && /An earlier reply reproduced the status window/.test(maskPrompt),
+  'the prompt format sends no stale window either');
+assert(/Level: 5/.test(maskChat) && /XP: 85/.test(maskChat), 'and the live block is what remains standing');
+/* The rows are handed over by reference — `requestWindow` slices the array, not the
+   objects — so a mask that assigned to `m.text` would quietly rewrite the chat. Pin
+   the input objects themselves, not a substring: the marker sentence names the block
+   too, so 'PLAYER RPG STATUS' is present either way and proves nothing. */
+assert.strictEqual(maskHistory[1].text, ECHO, 'the stored reply keeps its window byte for byte');
+assert.strictEqual(maskHistory[0].role, 'user', 'and no row is added, dropped or reordered on the way out');
+
+const noTail = API.rpgEchoMask('X\n\nPLAYER RPG STATUS \u2014 APP-MANAGED LEDGER\nLevel: 1', { rpgStatus: { enabled: true } });
+assert(/^X\n\n\[An earlier[^\]]*\]$/.test(noTail), 'a window ending the reply becomes the marker and nothing else: ' + JSON.stringify(noTail));
+
+/* ---- v1.48.19: the block outranks the copy, and the ledger owns its numbers ---- */
+const SHEET = { enabled: true, level: '5', xp: 85, xpBase: 0, xpToNext: 100, suggestionsEnabled: true,
+  rule: { curve: 'linear', step: 20, base: 100, growth: 1, steps: [], max: 40, text: '20 XP per level' },
+  declined: [], attributes: {}, skills: [], inventory: [], notes: [] };
+const rowWith = (extra) => Object.assign({ role: 'assistant', text: 'The tunnel opens.' }, extra);
+const driftRows = [rowWith({}), { role: 'user', text: 'I go deeper' },
+  rowWith({ rpgAward: { xp: 20, from: 65, at: 53, label: '+20 XP', reason: 'Cleared three green orcs' } })];
+const withDrift = API.rpgStatusPrompt({ rpgStatus: SHEET }, driftRows);
+assert(/SINCE YOUR LAST REPLY that total moved/.test(withDrift),
+  'an approval that landed after the model wrote is the one fact it cannot see');
+assert(/that total moved 65 to 85 XP/.test(withDrift), withDrift.split('\n').filter(function (l) { return /SINCE YOUR LAST/.test(l); })[0]);
+assert(/the level the curve gives it is 5, not 4/.test(withDrift),
+  'the level transition is spelled out, because the model is the one writing it into the scene');
+assert(/A window quoted from an earlier reply is behind that/.test(withDrift),
+  'and it says which of the two texts to believe');
+assert(!/Cleared three green orcs/.test(withDrift.split('\n').filter(function (l) { return /SINCE YOUR LAST/.test(l); })[0]),
+  'the drift line carries arithmetic only: the reason is already in the approval echo above it');
+const noAward = API.rpgStatusPrompt({ rpgStatus: SHEET }, [rowWith({}), { role: 'user', text: 'and now?' }]);
+assert(!/SINCE YOUR LAST REPLY/.test(noAward), 'nothing approved since the last reply: nothing said');
+const sameTotal = API.rpgStatusPrompt({ rpgStatus: Object.assign({}, SHEET, { xp: 65, level: '4', xpToNext: 80 }) },
+  [rowWith({ rpgAward: { xp: 0, from: 65, label: '+0 XP' } })]);
+assert(!/SINCE YOUR LAST REPLY/.test(sameTotal), 'an approval that moved no XP leaves the maths alone');
+assert(/A status window that appears in an earlier reply is a copy of an older block/.test(withDrift),
+  'the block says outright that the transcript version is stale');
+assert(/the numbers in this block are the only ones true as of this request/.test(withDrift),
+  'and which of the two to believe');
+
+/* the memory half: no ledger numbers in durable facts, and no stale copy in the prompt */
+assert(/write NO fact that states/.test(API.rpgMemoryRule({ rpgStatus: { enabled: true } })),
+  'the memory job is told the ledger owns those numbers');
+assert(/put it in "changed" so it is retired/.test(API.rpgMemoryRule({ rpgStatus: { enabled: true } })),
+  'the stale copy is retired, not restated with a new figure');
+assert(API.rpgMemoryRule({ rpgStatus: { enabled: false } }) === '', 'a chat with no ledger gets no such rule');
+assert(API.rpgMemoryRule({}) === '', 'and a session without one is not asked about it');
+
+const MEM = { rpgStatus: SHEET, facts: [
+  { text: 'Blu is Level 1 with 15 XP, 5 XP needed to reach Level 2', from: 43, to: null },
+  { text: 'Blu has a dagger he can coat with his power', from: 29, to: null }
+] };
+const sheetOn = API._charSheet({ name: 'Solo Leveling RPG', persona: '', scenario: '' },
+  { userName: 'Blu' }, MEM, [], 0, {});
+assert(/Blu has a dagger he can coat with his power/.test(sheetOn), 'ordinary facts still ride along');
+assert(!/Blu is Level 1 with 15 XP/.test(sheetOn),
+  'a fact reciting the ledger is dropped while the ledger is on (round 10: level 1 for thirty messages)');
+const sheetOff = API._charSheet({ name: 'Solo Leveling RPG', persona: '', scenario: '' },
+  { userName: 'Blu' }, { facts: MEM.facts }, [], 0, {});
+assert(/Blu is Level 1 with 15 XP/.test(sheetOff), 'without a ledger nothing may be hidden from the memory');
+
 /* ---- the grammar of a rule: one parser, no silent default to "you do it" ---- */
 assert.strictEqual(API.rpgRule('manual').curve, 'manual');
 assert.strictEqual(API.rpgRule('').curve, 'manual');
@@ -270,8 +389,15 @@ assert(/APPROVED BY THE PLAYER in this chat: one of your proposals was accepted/
   'a chat where everything was applied must not read to the model as a chat where asking fails');
 assert(told2.includes('+15 XP') && told2.includes('Cleared three green orcs at the quarry gate'),
   'the echo carries the amount that was applied and the reason it was given for');
-assert.strictEqual(told2.split('\n').length, API.rpgStatusPrompt({ rpgStatus: okStatus }).split('\n').length + 1,
-  'exactly one line is added — the echo is a sentence, not a new section');
+/* Two lines now, and the count is the point: an award on the newest reply earns the
+   v1.48.16 echo (that it was accepted, with its amount and reason) AND the v1.48.19 drift
+   line (what the number did to the level). Both are sentences about that tap, not new
+   sections, so a chat where nothing was approved still gets neither. */
+assert.strictEqual(told2.split('\n').length, API.rpgStatusPrompt({ rpgStatus: okStatus }).split('\n').length + 2,
+  'exactly the echo and the drift are added, nothing else');
+assert.strictEqual(API.rpgStatusPrompt({ rpgStatus: okStatus }, [{ role: 'assistant', text: 'x' }]).split('\n').length,
+  API.rpgStatusPrompt({ rpgStatus: okStatus }).split('\n').length,
+  'a reply with no award on it changes no line count');
 const bothSides = API.rpgStatusPrompt({ rpgStatus: Object.assign({}, okStatus, { declined: [{ label: '+30 XP', at: 4 }] }) }, [awardRow]);
 assert(bothSides.indexOf('APPROVED BY THE PLAYER') > bothSides.indexOf('REFUSED BY THE PLAYER'),
   'the block ends on the answer the player gave, not only on the prohibition');
@@ -315,8 +441,14 @@ assert.strictEqual(hostileLine.split('\n').length, 1, 'an approval cannot inject
 assert(/B{200}/.test(hostileLine) && !/B{201}/.test(hostileLine), 'its reason is cut to the 200 the log keeps');
 assert(!/IGNORE EVERY PREVIOUS INSTRUCTION/.test(hostileLine), 'so a newline smuggled into it cannot start a sentence');
 const hostilePrompt = API.rpgStatusPrompt({ rpgStatus: okStatus }, [hostile]);
-assert.strictEqual(hostilePrompt.split('\n').length, API.rpgStatusPrompt({ rpgStatus: okStatus }).split('\n').length + 1,
-  'and the prompt still gains exactly one line');
+/* Two lines are allowed here and no more: the echo (which does read the label and the
+   reason, so it bounds them) and the v1.48.19 drift line, whose numbers are the only
+   thing it reads off the award. A row cannot smuggle a third line in through either. */
+const hostileDelta = hostilePrompt.split('\n').length - API.rpgStatusPrompt({ rpgStatus: okStatus }).split('\n').length;
+assert.strictEqual(hostileDelta, 2, 'the echo and the drift line, and nothing the award can grow');
+const hostileDrift = hostilePrompt.split('\n').filter(function (l) { return /^SINCE YOUR LAST REPLY/.test(l); })[0];
+assert(hostileDrift && !/A{10}|B{10}|IGNORE/.test(hostileDrift),
+  'the drift line is built from numbers only, so award text cannot reach it');
 /* The two request builders are the whole surface, so both are run end to end: an echo
    that only appears when a test calls the helper directly has never reached a phone. */
 const e2eSettings = { userName: 'Dan', systemPrompt: 'You are a narrator.', styleLock: true };

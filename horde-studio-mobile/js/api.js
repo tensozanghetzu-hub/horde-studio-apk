@@ -1407,6 +1407,16 @@
          a stale promise or a finished plan in front of the character. */
       var chatNow = currentChatFacts(session).slice()
         .sort(function (a, b) { return (b.from || 0) - (a.from || 0); });
+      /* v1.48.19: the ledger is the authority on its own numbers, so a fact that
+         recites them is read here as a second, staler opinion — and it wins, because
+         it is phrased as canon. Filtered while tracking is on; the fact stays on the
+         chat, so the memory panel still shows what the model was told and when. */
+      if (session.rpgStatus && session.rpgStatus.enabled === true) {
+        chatNow = chatNow.filter(function (f) {
+          return !/\blevel\b\s*\d|\b\d+\s*(?:XP|EXP)\b|(?:XP|EXP)\s*(?:total|needed|to (?:go|advance|reach))/i
+            .test(String(f.text || ''));
+        });
+      }
       if (chatNow.length) {
         mem.push('Established facts (each still true; the message it was learned at in brackets):\n' +
           chatNow.map(function (f) { return '- ' + repairMojibake(f.text) + ' [' + (f.from || 0) + ']'; }).join('\n'));
@@ -1481,9 +1491,9 @@
 
   /* v1.48.14 — the payload that arrives with no wrapper.
      Two exports from 30/11 proved this is a shape models actually produce: a
-     reply that ended the fight closed with
-     `{"reason":"Slaying three green orcs in the D-rank gate","changes":[{"field":"xp","op":"add","value":15}]}`
-     — the right object, the right field names, 15 inside the turn cap, `level`
+     reply that ended the fight closed with a bare object — the reason, `changes`,
+     one `{"field":"xp","op":"add"}` at 15, the right field names, inside the turn
+     cap, `level`
      left alone — and not one `<` anywhere in the reply, because the tags were
      never written. The ledger stayed at 0 approved and the player read raw JSON
      at the bottom of a scene. So the object is read on its own terms now: only
@@ -2135,6 +2145,85 @@
     return line;
   }
 
+  /* v1.48.19: the memory job must not copy the ledger. A fact that recites a level is
+   * durable-looking but wrong within a turn or two, and it is phrased as canon, so it
+   * beats the block it contradicts — round 10's chat held "Blu is Level 1 with 15 XP,
+   * 5 XP needed to reach Level 2" from message 43 while the sheet went to level 5. */
+  function rpgMemoryRule(session) {
+    if (!(session && session.rpgStatus && session.rpgStatus.enabled === true)) return '';
+    return 'The app keeps this character\u2019s level, XP total and next threshold in its own ' +
+      'ledger, and they move with every approved proposal, so write NO fact that states ' +
+      'a level, an XP figure or a threshold; if one is in the list below, put it in ' +
+      '"changed" so it is retired rather than re-asserting it with a new number.\n';
+  }
+
+  /* v1.48.19: the one fact the block cannot know on its own. An approval lands on the
+   * reply that earned it, AFTER that reply was written, so the numbers the model saw
+   * when it wrote are already history by the time it writes again — and round 10 of the
+   * ledger chat shows what that costs: rows 48 and 52 each print `Level: 1 · XP: 15`,
+   * copied from row 46's echo, while the ledger sat at 45 and then 65. Nothing in the
+   * prompt contradicted it. So when the newest reply's proposal was approved and moved
+   * the total, the block now says what moved and what the curve makes of it. */
+  function rpgDriftLine(rows, v) {
+    if (!Array.isArray(rows) || !v.curve) return '';
+    var last = -1;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (rows[i] && rows[i].role !== 'user') { last = i; break; }
+    }
+    if (last < 0) return '';
+    var aw = rows[last].rpgAward;
+    if (!aw) return '';
+    var from = Math.floor(Number(aw.from));
+    var to = Math.floor(Number(v.xp) || 0);
+    if (!(from >= 0) || from === to) return '';
+    var was = rpgStanding(from, v.rule);
+    var moved = was.level !== null && v.standing.level !== null && was.level !== v.standing.level;
+    /* The approval itself is the line above this one, with its amount and its reason —
+       repeating those here would be two sentences about one tap. What only this line can
+       carry is the arithmetic the model cannot do on a number it never saw. */
+    return 'SINCE YOUR LAST REPLY that total moved ' + from + ' to ' + to + ' XP' +
+      (moved ? (', and the level the curve gives it is ' + v.standing.level + ', not ' + was.level) : '') +
+      '. A window quoted from an earlier reply is behind that; say the change if the character ' +
+      'would notice it, and read this block for the numbers.';
+  }
+
+  var RPG_STATUS_HEAD = 'PLAYER RPG STATUS \u2014 APP-MANAGED LEDGER';
+  /* Which lines of a copied window are ledger recital: the header the app injected, the
+   * two numbers, the arithmetic line, and the fields the block owns. A payload is NOT
+   * one of them — a reply's proposal is part of what the model said and why, and the
+   * reader has its own rules for it — and neither is story prose, so both stay. */
+  var LEDGER_LINE_RE = /^\s*(PLAYER RPG STATUS|Level:?\s*\d+\s*$|Level:\s*\d|XP:\s*\d|Level \d+ needs \d+ XP|XP target for next level|Attributes:|Skills:|Inventory:|Player notes:|REFUSED BY THE PLAYER|APPROVED BY THE PLAYER|SINCE YOUR LAST REPLY|Do not silently change)/i;
+  var MASK_NOTE = '[An earlier reply reproduced the status window here. Those were that turn\u2019s numbers, and the total has moved since; the PLAYER RPG STATUS block in this request is the one that is true now, so quote that and do not write a window from memory.]';
+
+  /* v1.48.19: the transcript is a stronger teacher than the prompt. Round 10's chat
+   * shows a model copying its own first status window for thirty-eight messages: rows
+   * 14, 18, 26, 46, 48 and 52 all print `Level: 1 · XP: 15` verbatim, and the ledger
+   * left that number at row 46 (level 3 by row 48, level 4 by row 52). The block in
+   * this request said so, and the copy won. So an echoed window is taken out of what
+   * the model is shown, and its place is marked with the reason. The stored reply is
+   * NOT rewritten — the player keeps the scene as it was written — and the card's own
+   * instruction (quote the numbers from the block) is satisfied by the live block,
+   * which is the only window a masked transcript leaves standing. */
+  function rpgEchoMask(text, session) {
+    var t = String(text || '');
+    if (!(session && session.rpgStatus && session.rpgStatus.enabled === true)) return t;
+    if (t.indexOf('PLAYER RPG STATUS') === -1) return t;
+    var at = t.search(/^PLAYER RPG STATUS[^\n]*$/m);
+    if (at < 0) return t;
+    /* One block line at a time, never "the paragraph and whatever follows it": the
+       rows this chat keeps are the pre-v1.48.14 ones, where an echoed window sat
+       directly above a payload, and a whole-paragraph cut would have deleted the
+       proposal from the transcript while the reply still showed it to the player. */
+    var lineEnd = t.indexOf('\n', at);
+    var body = lineEnd < 0 ? t.slice(at) : t.slice(at, t.indexOf('\n\n', at) < 0 ? t.length : t.indexOf('\n\n', at));
+    var kept = body.split('\n').filter(function (line) { return !LEDGER_LINE_RE.test(line); });
+    var head = t.slice(0, at).replace(/[ \t\r\n]+$/, '');
+    var tail = t.slice(at + body.length).replace(/^[ \t\r\n]+/, '');
+    var mid = kept.join('\n').trim();
+    return (head ? head + '\n\n' : '') + MASK_NOTE + (mid ? '\n' + mid : '') + (tail ? '\n\n' + tail : '');
+  }
+
+
   function rpgStatusPrompt(session, rows) {
     var raw = session && session.rpgStatus;
     if (!raw || raw.enabled !== true) return '';
@@ -2146,8 +2235,10 @@
       'Level: ' + String(st.level || '1'),
       'XP: ' + String(Math.max(0, Number(st.xp) || 0))
     ];
-    if (v.curve) lines.push('Level ' + v.level + ' needs ' + lim.cost + ' XP to advance; the next threshold is ' + lim.nextAt + ' total, so ' + lim.toNext + ' to go. Curve: ' + v.text + '. The level and its threshold are computed by the app: never state, set or restate a level or a target of your own.');
+    if (v.curve) lines.push('Level ' + v.level + ' needs ' + lim.cost + ' XP to advance; the next threshold is ' + lim.nextAt + ' total, so ' + lim.toNext + ' to go. Curve: ' + v.text + '. The level and its threshold are computed by the app: never state, set or restate a level or a target of your own. A status window that appears in an earlier reply is a copy of an older block, and copies go stale: the numbers in this block are the only ones true as of this request, so quote these and never the transcript.');
     else if (st.xpToNext !== null && st.xpToNext !== undefined && st.xpToNext !== '') lines.push('XP target for next level: ' + String(st.xpToNext));
+    var drift = rpgDriftLine(rows, v);
+    if (drift) lines.push(drift);
     /* The refusals the model cannot otherwise see: its tag is stripped from the
        reply before the reply is stored, so a dismissal leaves no trace. */
     if (Array.isArray(st.declined) && st.declined.length) lines.push('REFUSED BY THE PLAYER, do not offer again in this chat: ' + st.declined.map(function (d) { return d.label; }).join('; '));
@@ -2175,10 +2266,13 @@
          — but "end the reply with" was its own trap: round 9 played on 1.48.17 and
          wrote nothing at all in five replies that each ended a fight (511 to 1372
          characters, `{` zero times), which is the model obeying that sentence
-         literally on a reply that kept narrating. v1.48.18 asks for the paragraph,
-         not the position, because the reader can take it from either.
          over and over; the old sentence was a lie about our own reader, and a lie
-         the model could not act on either way. */
+         the model could not act on either way. But "end the reply with" was its own
+         trap: round 9 played on 1.48.17 and wrote nothing at all in five replies that
+         each ended a fight (511 to 1372 characters, `{` zero times), which is a model
+         obeying that sentence literally on a reply that kept narrating. v1.48.18 asks
+         for the paragraph, not the position, because the reader can take it from
+         either. */
       lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. A turn left unproposed is a turn no later reply can re-score, so when the scene settled something, say how much. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
@@ -2744,6 +2838,7 @@
            label the examples had. Now a line that already names a speaker is
            left alone, and a bare line is labelled with the card's name only if
            the card has one voice to attribute it to. */
+        content = rpgEchoMask(content, session);
         var sp = splitSpeaker(character, session, content);
         content = labelledName(sp.text) ? sp.text : sp.name + ': ' + sp.text;
         /* A single-voice card's own turns stay bare: the provider already knows
@@ -2955,7 +3050,7 @@
         if (m.imageCaption) mine += '\n[photo: ' + m.imageCaption + ']';
         return s.userName + ': ' + mine;
       }
-      var sp = splitSpeaker(character, session, repairMojibake(m.text || ''));
+      var sp = splitSpeaker(character, session, rpgEchoMask(repairMojibake(m.text || ''), session));
       return sp.name + ': ' + sp.text;
     });
     /* computed before the joiner so both shapes read the same block: recall is a
@@ -4444,6 +4539,11 @@
       '"facts":["<short durable fact>","..."],' +
       '"changed":["<a fact from the list below that this transcript has made untrue>"]}\n' +
       'Keep at most 8 facts. Facts must be durable: names, places, relationships, injuries, promises, objects, goals.\n' +
+      /* v1.48.19: the ledger's own numbers are not durable, and a copy of one in the
+         memory is a contradiction the model reads every turn afterwards — round 10's
+         chat carried "Blu is Level 1 with 15 XP" for thirty messages while the sheet
+         went to level 5. Ask for it and you get a second, worse authority. */
+      rpgMemoryRule(session) +
       /* v1.39.104: the world summariser has asked for this since v1.39.100 and
          the chat one did not, which is half of why a chat's memory could argue
          with itself. A change is a different job from the news. */
@@ -5477,6 +5577,8 @@
     /* items 2 and 3: the two choices, and the resolver the prompt uses, so the
        editor can show the same text the request sends */
     systemTextOf: systemTextOf, postHistoryMode: postHistoryMode,
+    rpgMemoryRule: rpgMemoryRule,
+    rpgEchoMask: rpgEchoMask,
     cardPromptMode: cardPromptMode,
     postHistoryText: postHistoryText,
     /* item 5: which macros a card asks for that this app will not resolve */

@@ -1,13 +1,65 @@
-**Nothing to install.** v1.48.18 is signed with the same key as v1.42.0 through v1.48.17, and it changes
-one sentence of what the app asks the model for when a turn settles something: the proposal no longer has
-to wait for the end of the reply. Take it through **Settings → App updates → Check for update** (the app
-also applies it by itself on the next start). The APK is attached for a phone that has never had Horde
-Studio on it.
+**Nothing to install.** v1.48.19 is signed with the same key as v1.42.0 through v1.48.18, and it changes
+what the model is *shown* of its own past replies: a status window it copied out of an older turn is no
+longer offered back to it. Take it through **Settings → App updates → Check for update** (the app also
+applies it by itself on the next start). The APK is attached for a phone that has never had Horde Studio
+on it.
 
 The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## A level the app had already moved was being read back off the story
+
+**Your play decided this one too.** Round 10 of the same chat (`uploads/CARD-FIXES-rpg-ledger.md` §22)
+is the first where the ledger itself behaved: four replies proposed XP, you tapped yes four times, and the
+sheet went **0 → 85 XP, level 5**. The complaint moved somewhere else. Three of the later replies each
+opened with *"a translucent window flickers into view"* and printed, inside the prose:
+
+> PLAYER RPG STATUS — APP-MANAGED LEDGER · Level: 1 · XP: 15 · Level 1 needs 20 XP to advance … so 5 to go
+
+**Identical in all three**, and identical to the block the app had injected on the turn *before* the first
+of them. The sheet held 45 XP at the second and 65 at the third. So the model was not failing to update the
+level — it was **copying the window out of its own earlier reply**, which is the most convincing example it
+is given: a line it wrote itself, in the transcript, saying exactly what the card asks it to say.
+
+**And the app was handing it a second, worse authority.** The chat's memory had kept the sentence
+*"Blu is Level 1 with 15 XP, 5 XP needed to reach Level 2"* from message 43 and re-asserted it as an
+established fact on every turn after, because a durable-looking line about a number is exactly what a
+memory job is asked to keep.
+
+**What changed, in four places.**
+
+1. **The copy is taken out of what the model reads.** An assistant reply whose text recites the ledger's own
+   lines — the header, `Level:`, `XP:`, the threshold arithmetic, `Attributes:` and friends — has those
+   **lines** masked in the outbound prompt, and the mask says why: the block in this request is the one
+   that is true now. The masking is line-by-line on purpose: a proposal `{"reason":…,"changes":[…]}` standing
+   in the same block is *evidence, not recital*, and stays. Nothing is rewritten on disk — **Chat → ⋮ →
+   Export transcript → For publishing (.md)** still shows the window as the model wrote it, because that is
+   the record of what happened, not the input to what happens next.
+2. **The block says it outranks the transcript.** One clause added where the curve is stated: *"a status
+   window that appears in an earlier reply is a copy of an older block, and copies go stale"*.
+3. **The one fact the block cannot know is now in it.** An approval lands on a reply *after* that reply was
+   written, so the model never sees the number it just earned. When that happens, the block now adds:
+   *"SINCE YOUR LAST REPLY that total moved 65 to 85 XP, and the level the curve gives it is 5, not 4."*
+   Arithmetic only — the amount and the reason are already in the approval line above it, and a yes is still
+   not permission to promise the next one.
+4. **The memory job may not freeze a number.** On a chat with tracking on, the summariser is told to write no
+   fact stating a level, an XP figure or a threshold, and to retire an old one through `"changed"` instead of
+   restating it; and while tracking is on, a fact that recites those numbers is not offered to the model as
+   canon. It is **not deleted** — the memory panel still shows what the model was told and when, and the same
+   facts are handed back untouched the moment the sheet is switched off.
+
+**Nothing else moved.** The app still never applies a proposal without your tap, still caps one turn at one
+level's worth of XP, and typing over the sheet's XP field is still the only way to move it by hand.
+`finishReason` was checked again on this export and is `stop` on every reply; nothing was truncated.
+
+**Measured, not asserted.** Replaying your round-10 export through both request builders: **0** stale
+`XP: 15` copies reach the model (6 windows masked), the live block arrives with `Level: 5` and `XP: 85`, and
+the stale memory fact is gone while the ledger is on and back the moment it is off. Nine new assertions in
+`tests/rpg-status-test.js`, ten new mutants in `tools/mutation-check.py` (172 entries), and
+`tests/generic-check.js` is green again — a v1.48.14 code comment had quoted a payload copied from a card on
+disk, which is the one thing that check exists to catch.
 
 ## A reward no longer has to survive to the end of the reply
 
