@@ -1,5 +1,5 @@
-**Nothing to install.** v1.48.14 is signed with the same key as v1.42.0 through v1.48.13, and it
-makes the progress ledger read the answer a model actually gives, so **Settings → App updates →
+**Nothing to install.** v1.48.15 is signed with the same key as v1.42.0 through v1.48.14, and it
+makes an exported chat tell the truth about why a reply stopped, so **Settings → App updates →
 Check for update** brings it (the app also applies it by itself on the next start). The APK is
 attached for a phone that has never had Horde Studio on it.
 
@@ -7,6 +7,29 @@ The one-time exception is still behind you unless it is not: a phone on **v1.41.
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## Your export can now tell a cut-off reply from a refusal, and a backup keeps what the ledger saw
+
+**A silent chat has two causes that look identical in the text, and only one of them is your card.** A
+reply that stopped because the reply budget ran out ends mid-sentence with nothing after it — and the
+foot of the export read that as *"the model never proposed anything"*. From this version
+*Chat → ⋮ → Export transcript → For publishing (.md)* says which of the two it was: when a reply
+carries the app's record of stopping at the limit, the file prints how many did and points at **max
+reply tokens** instead of at your card, and it holds back the sentence blaming the card. A chat where
+the model genuinely asked for nothing still says so plainly. Five rounds of these exports were spent on
+exactly this difference, and the file had been guessing.
+
+**The `.json` backup is a full account of the chat now, not just its prose.** *Backup (.json) — for
+Horde Studio* used to write three facts out: whether a proposal on a reply was applied or dismissed,
+whether a reply ended with a progress block the app could not read, and why the model stopped. That is
+why a chat restored from a file read as a chat where nothing was ever offered, and why nobody could
+tell you whether a silent run was a token limit or a model that declined to score the fight. All three
+travel now, and the importer restores them without letting a hand-edited file move a number — a
+restored proposal is a record of what happened, not something you can apply a second time.
+
+**Nothing about progression changed, and no card needs re-typing.** The block the model writes, the cap
+on it and the level the app derives are exactly as they shipped in v1.48.14; this is about what the
+files can prove afterwards.
 
 ## A proposal written without its tags is a proposal now, and the ask says more
 

@@ -1,5 +1,47 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.15, 2026-11-30 — the files can finally answer the last question, and they were the reason it went unanswered for six rounds
+
+**Round 6 said the opposite of round 5, and the app is not the variable any more.** Two fresh chats, same
+card, one per placement, seven turns each, exported in both formats from Drive:
+*End of the sheet* — 15 rows · 7 turns · 8 replies, and **one award**: `+15 XP "Cleared three green orcs
+at the quarry gate"`, sheet at `level 1 · 15 XP · 5 to go`. *After the history* — 15 rows · 7 turns · 8
+replies, **zero** offers, `level 1 · 0 XP`, and the foot correctly says *No reply here ever offered a
+change*. The phone's own `.md` feet and `check/realchat-export.js` over the `.json` agree line for line,
+so this is the shipped build talking, not the sandbox. §13's correction therefore over-reached: one pair
+earned at the tail, the next pair earned at the sheet, so **distance is not the lever** and what is left
+is the model's own threshold. The scoreable turns were there in the silent chat too — three goblins
+routed, a serpent pinned to a pillar by a thrown blade — and nothing was offered.
+
+**And the `.json` could not tell me whether that was truncation, because the backup never carried the
+answer.** `msg.finishReason` is written by the pipeline (`app.js`, `if (fin) msg.finishReason = fin;`) and
+`rpgUpdateUnread` beside it, but the download whitelist maps rows through a fixed field list — role,
+text, createdAt, image, caption, autonomous, `rpgStatusProposal` **only while pending**, continuity,
+`rpgAward` — so a backup silently asserted "0 discarded blocks" for every chat that ever existed, and
+said nothing at all about the token limit. `check/realchat-export.js` rebuilt rows through the same list,
+which is how the blind spot survived being measured repeatedly: the tool mirrored the bug.
+
+**So the file carries what the app saw.** The backup map adds `rpgProposalState` (the state, whatever it
+is), `rpgUpdateUnread` and `finishReason` (clamped to 24 chars); the importer restores all three, and a
+non-pending state comes back as a record only — `{ state, reason: '', changes: [] }` — which
+`reviewRpgStatusProposal` refuses to act on and `API.rpgLedger` ignores in favour of `rpgAward`, so a
+restored chat cannot re-apply an approval or mint XP from a hand-edited file.
+
+**And the export stops accusing a card for the model's budget.** `rpgLedgerNotes` counts
+`m.finishReason === 'length'` as `out.truncated`; `rpgLedgerLines` prints *N replies end at the model's
+token limit (finish_reason "length") … Raise max reply tokens before this chat's card is blamed for the
+silence* **in place of** the never-proposed sentence, not beside it. Verified on the round-6 silent chat
+with two rows marked `length`: the false accusation disappears, the number appears; unmarked, the file
+says what it said before. `tests/transcript-rpg-test.js` pins all of it (71 assertions, 0 failed) plus
+the whitelist and the restore by source, and six new mutants in `tools/mutation-check.py` each drop one
+field or one clause and die.
+
+**What is left standing.** The card earns at both distances; the rate is the model's. If the next run
+shows `finish_reason: "length"` on the silent turns, this release is the answer and the fix is a number
+in **Settings**, not a sentence in a prompt. If it shows `stop` with the ask intact, the lever that
+remains is the reward scale the card states at the cue — §13's outcome (c) — and no further wording in
+`rpgStatusPrompt` is going to move it.
+
 ## v1.48.14, 2026-11-30 — the reply that answered, and the parser that could not see it
 
 **Round 5 was the first measurement that found an answer, and it was in the bytes all along.** The two

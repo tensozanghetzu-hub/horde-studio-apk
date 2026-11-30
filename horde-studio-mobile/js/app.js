@@ -1997,7 +1997,18 @@
               continuityProposal: m.continuityProposal && m.continuityProposal.state === 'pending' ? m.continuityProposal : null,
               /* the log goes with the reply that earned it, or a restored chat's
                  total would be re-derived from an empty history and fall to 0 */
-              rpgAward: m.rpgAward || null };
+              rpgAward: m.rpgAward || null,
+              /* v1.48.15: the three facts a diagnosis runs on, none of which used to
+                 survive the file. A graded proposal travels only while it is pending, so
+                 an approved or dismissed offer disappears; `finishReason` was never
+                 written at all, which is why no backup could answer "was that reply cut
+                 off by the token limit"; and dropping `rpgUpdateUnread` made EVERY
+                 exported chat read as "0 unread", whatever the chat had actually done.
+                 A player sends this file because the app cannot be looked at — so the
+                 file has to carry what the app saw. */
+              rpgProposalState: m.rpgStatusProposal ? String(m.rpgStatusProposal.state || '') : null,
+              rpgUpdateUnread: m.rpgUpdateUnread === true ? true : null,
+              finishReason: m.finishReason ? String(m.finishReason).slice(0, 24) : null };
           })
         };
         UI.download(((c && c.name) || 'chat') + '-' + (s.title || 'chat') + '.hordechat.json',
@@ -2056,6 +2067,16 @@
            live rows go through, so a hand-edited backup cannot mint a million XP
            or paste a paragraph into the sheet. */
         rpgAward: API.rpgAwardIn ? API.rpgAwardIn(m.rpgAward, null) : null,
+        /* Read-only record of what the row went through. `reviewRpgStatusProposal`
+           refuses anything that is not pending, and the ledger recomputes from
+           `rpgAward`, so a state-only stub can inform a counter and cannot move a
+           number — while without it, a restored chat's sheet claims nothing was ever
+           offered in a chat that offered plenty. */
+        rpgStatusProposal: safeImportedRpgProposal(m.rpgStatusProposal) ||
+          ((m.rpgProposalState === 'applied' || m.rpgProposalState === 'dismissed')
+            ? { state: m.rpgProposalState, reason: '', changes: [] } : null),
+        rpgUpdateUnread: m.rpgUpdateUnread === true,
+        finishReason: /^[a-z_]{1,24}$/.test(String(m.finishReason || '')) ? String(m.finishReason) : null,
         createdAt: m.createdAt || Date.now()
       };
     });
@@ -2789,7 +2810,8 @@
         (v.curve ? ' \u00b7 level ' + API.rpgStanding(total, v.rule).level : '');
     });
     var out = { on: on, view: v, ledger: ledger, byId: byId, awards: (ledger.entries || []).length,
-      pending: 0, dismissed: 0, quiet: 0, offered: 0, bars: 0, leaks: 0, unread: 0, unwrapped: 0 };
+      pending: 0, dismissed: 0, quiet: 0, offered: 0, bars: 0, leaks: 0, unread: 0, unwrapped: 0,
+      truncated: 0 };
     rows.forEach(function (m) {
       if (!m) return;
       var p = m.rpgStatusProposal;
@@ -2831,6 +2853,10 @@
           'was put in front of you \u2014 the model asked, the app could not parse it';
       }
       if (m.role !== 'user') {
+        /* The one thing a stored reply cannot show in its own text: a reply cut off at
+           the token limit ends mid-sentence and looks exactly like a reply that chose not
+           to propose. The row knows, because the pipeline wrote the reason down. */
+        if (m.finishReason === 'length') out.truncated++;
         if (/<rpg_update/i.test(m.text || '')) out.leaks++;
         if (/\[(?:level|exp|xp)[:\s]/i.test(m.text || '')) out.bars++;
       }
@@ -2898,9 +2924,17 @@
       lines.push((v.status && v.status.suggestionsEnabled === false)
         ? 'Status suggestions are switched off for this chat, so no review card could appear ' +
           'even if the model asked. Nothing was offered and nothing was logged.'
-        : 'No reply here ever offered a change: the model never proposed anything, so there ' +
-          'was nothing to approve and the ledger could not move. The card has to be shown the ' +
-          '<rpg_update> block, not only told not to print its own numbers.');
+        : notes.truncated
+          /* Never blame a card for a silence the token limit may have caused. The reply
+             ends where the budget ended, the block was never reached, and the file says
+             so instead of swearing the model declined to ask. */
+          ? notes.truncated + ' repl' + (notes.truncated === 1 ? 'y ends' : 'ies end') +
+            ' at the model\'s token limit (finish_reason "length"), so a proposal may have ' +
+            'been cut off before it was written rather than withheld. Raise max reply tokens ' +
+            'before this chat\'s card is blamed for the silence.'
+          : 'No reply here ever offered a change: the model never proposed anything, so there ' +
+            'was nothing to approve and the ledger could not move. The card has to be shown the ' +
+            '<rpg_update> block, not only told not to print its own numbers.');
     }
     if (notes.unread) {
       /* The one case the offer count cannot see, said before anyone reads "never

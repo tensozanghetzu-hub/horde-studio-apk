@@ -159,6 +159,17 @@ function build(status, opts) {
       return Object.assign({}, m, { text: m.text + '\n\n' + BARE });
     });
   }
+  if (opts.truncated) {
+    /* v1.48.15: `finishReason` is the only evidence a row keeps of a reply that
+       ended because the budget ended. It never reached this file before, because
+       neither did the backup carry it — which is the bug this block pins. */
+    var leftCut = typeof opts.truncated === 'number' ? opts.truncated : 0;
+    msgs = msgs.map(function (m) {
+      if (m.role === 'user' || leftCut <= 0) return m;
+      leftCut--;
+      return Object.assign({}, m, { finishReason: 'length' });
+    });
+  }
   if (opts.noBorn) delete session.createdAt;
   var w = world(session, msgs);
   var parts = w.App.transcriptParts(w.session, { id: 'c1', name: 'Solo Leveling RPG' }, w.msgs);
@@ -499,6 +510,58 @@ ok('a chat that lost its tracking still reports an unread payload',
   'the section used to be dropped as "nothing here"');
 ok('a story that only ends in prose is not counted as a payload',
   !has('no <rpg_update> around it', build(CURVE({ xp: 0 }), {}).md), 'the six fixture rows end in sentences');
+
+/* ---- v1.48.15: a reply that ended at the token limit is not a model that declined ---- */
+var cut = build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false, truncated: 2 });
+var cutLines = cut.parts.rpgLines.join('\n');
+ok('replies that ended at the limit are counted and named in the foot',
+  has('2 replies end at the model\'s token limit (finish_reason "length")', cutLines), cutLines);
+ok('…and the file does not also swear the model never asked',
+  !has('No reply here ever offered a change', cut.md), cutLines);
+ok('…and it points at the number to change, not at the card',
+  has('Raise max reply tokens', cutLines) && !has('not only told not to print its own numbers', cutLines), cutLines);
+ok('one reply agrees with its verb',
+  has('1 reply ends at the model\'s token limit',
+    build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false, truncated: 1 }).parts.rpgLines.join('\n')),
+  'the count is read out of the same line the player reads');
+ok('a chat with no truncation is not told about a limit',
+  !has('token limit', build(CURVE({ xp: 0 }), { noProposals: true, keepAwards: false }).md),
+  'the never-proposed sentence stays where the bytes support it');
+/* The backup is the only file a player can send, so the fields the diagnosis runs
+   on have to be in it — and be restored by the importer, or a restored chat
+   forgets that anything was ever put up. */
+var appSrc = require('fs').readFileSync(path.join(__dirname, '..', 'horde-studio-mobile', 'js', 'app.js'), 'utf8');
+ok('the backup carries the proposal state, the unread flag and the finish reason',
+  appSrc.includes("rpgProposalState: m.rpgStatusProposal") &&
+    appSrc.includes("rpgUpdateUnread: m.rpgUpdateUnread === true ? true : null") &&
+    appSrc.includes("finishReason: m.finishReason ? String(m.finishReason)"), appSrc.slice(0, 0));
+/* Scoped to the importer, because the writer spells nearly the same field and a
+   whole-file search was satisfied by the export line while the import line was
+   deleted — a pin that passes on the neighbouring line is not a pin. */
+var impAt = appSrc.indexOf('data.messages.filter(');
+var impEnd = appSrc.indexOf('return Store.putSession(s)', impAt);
+var importer = impAt >= 0 && impEnd > impAt ? appSrc.slice(impAt, impEnd) : '';
+ok('…and the import restores all three, inside the importer itself',
+  importer.length > 200 &&
+    importer.includes("rpgUpdateUnread: m.rpgUpdateUnread === true,") &&
+    importer.includes("finishReason: /^[a-z_]{1,24}$/.test(String(m.finishReason || ''))") &&
+    importer.includes("m.rpgProposalState === 'applied' || m.rpgProposalState === 'dismissed'"),
+  importer.slice(0, 60));
+ok('…and a file that is not pending cannot come back applyable',
+  importer.includes('safeImportedRpgProposal(m.rpgStatusProposal)') &&
+    importer.includes("state: m.rpgProposalState, reason: '', changes: []"), '');
+ok('the restored award is still clamped by the same door the live rows use',
+  importer.includes('API.rpgAwardIn'), '');
+ok('a restored state-only proposal cannot be re-applied',
+  (function () {
+    var stub = { state: 'dismissed', reason: '', changes: [] };
+    var w = world({ id: 's1', charId: 'c1', title: 'T', createdAt: 1,
+      rpgStatus: CURVE({ xp: 0 }) }, [{ id: 'm1', sessionId: 's1', role: 'assistant',
+      createdAt: 1, text: 'Quiet.', rpgStatusProposal: stub }]);
+    var lines = w.App.transcriptParts(w.session, { id: 'c1', name: 'N' }, w.msgs).rpgLines.join('\n');
+    return has('1 dismissed here (not offered again)', lines) &&
+      has('the proposal here was dismissed', w.App.transcriptParts(w.session, { id: 'c1', name: 'N' }, w.msgs).turns.map(function (t) { return t.note; }).join('|'));
+  })(), 'a stub with no changes informs the counters and nothing else');
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
