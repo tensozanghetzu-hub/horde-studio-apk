@@ -18,11 +18,11 @@ before the reply is stored, so your tap left no trace in the only text it reads.
 accepted every proposal so far looked to the model exactly like a chat where accepting never happens.
 
 From this version the request carries both halves of your answer. What the model now reads, beside the
-refusals:
+refusals, is one line built from your own log:
 
-`APPROVED BY THE PLAYER in this chat: one of your proposals was accepted — the most recent was +15 XP
-“Cleared three green orcs at the quarry gate” · turn 13. A yes here is not a promise about the next one:
-score this event on the scale the stated rules give it, and never copy a past amount.`
+```
+APPROVED BY THE PLAYER in this chat: one of your proposals was accepted — the most recent was +15 XP “Cleared three green orcs at the quarry gate” · turn 13. A yes here is not a promise about the next one: score this event on the scale the stated rules give it, and never copy a past amount.
+```
 
 The count, the total and the wording of the latest one come off your own log, so a chat you exported and
 restored tells it the same way as one you never left — and a proposal you approved that changed a skill
