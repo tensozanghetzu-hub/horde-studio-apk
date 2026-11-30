@@ -1,5 +1,21 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.18 — the ask stopped making the award wait for the end of the reply
+
+Round 9 of the ledger chat (uploads/CARD-FIXES-rpg-ledger.md §21) is the first round played on the widened
+reader, and the first where the app had nothing to do wrong: five replies, `{` zero times in every one, no
+`EXP`/`reward`/`System window` wording, all `stop`. The card never mentions the block either (0 occurrences
+in `description`, `scenario`, `post_history_instructions`, `mes_example` of the card as imported), so the
+only instruction the model is given about the payload is the app's own ask — and that ask said **end the
+reply with** it. A reply that keeps narrating after the kill cannot obey a sentence like that without
+putting the number somewhere the scene no longer wants it, so it obeys the shape and pays nothing.
+
+The ask now asks for the paragraph, not the position: *"put one machine-readable proposal in that same
+reply, as its own paragraph, set down right after the moment it settles or at the end: either is read."*
+Two assertions in `tests/rpg-status-test.js` hold both halves (the new wording present, the old wording
+gone), and `tools/mutation-check.py` gained a mutant that puts the old sentence back — 162 entries now.
+Nothing else changed: no new trigger, no cap movement, no auto-apply, and `CARDS.md`'s author paragraph
+carries the same "when, not where" rule so a card that fixes it in prose says the same thing.
 ## v1.48.17, 2026-11-30 — the reader was anchored to the tail, and three rounds of exports said so
 
 **§16 of `uploads/CARD-FIXES-rpg-ledger.md` was wrong, and §19 measured how.** The census that cleared

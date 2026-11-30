@@ -1,12 +1,41 @@
-**Nothing to install.** v1.48.17 is signed with the same key as v1.42.0 through v1.48.16, and it reads
-a progress proposal from anywhere in a reply instead of only from the end of one, so **Settings → App
-updates → Check for update** brings it (the app also applies it by itself on the next start). The APK is
-attached for a phone that has never had Horde Studio on it.
+**Nothing to install.** v1.48.18 is signed with the same key as v1.42.0 through v1.48.17, and it changes
+one sentence of what the app asks the model for when a turn settles something: the proposal no longer has
+to wait for the end of the reply. Take it through **Settings → App updates → Check for update** (the app
+also applies it by itself on the next start). The APK is attached for a phone that has never had Horde
+Studio on it.
 
 The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## A reward no longer has to survive to the end of the reply
+
+**Your play decided this one, not a bug report.** v1.48.17 taught the app to read a progress proposal
+from anywhere in a reply. Then you played five more turns of the same chat — baiting a serpent out of a
+flooded ravine, taking its eye, finishing it in the water — and **nothing came up**. Not because the
+reader missed it: those five replies contain the character `{` **zero times**, in all of them. The model
+wrote no proposal at all, so there was nothing for any reader to find.
+
+**What the app was asking for, and how that reads.** The line the model is given has said, since
+v1.48.14: *when the scene settles something the rules score, **end the reply with** one machine-readable
+proposal.* Taken literally — which is how a model takes things — that makes the award contingent on
+reaching the last line of a reply. A reply that keeps narrating after the kill ("the serpent goes slack,
+the gate's pull sharpens, you turn back toward the exit") never reaches a line where the sentence is
+obeyed. v1.48.18 asks for the paragraph instead of the position: **put one machine-readable proposal in
+that same reply, as its own paragraph, set down right after the moment it settles or at the end — either
+is read.** The reader has accepted both shapes since v1.48.17; the ask was the last thing still pushing
+the number to the back of a reply that runs out first.
+
+**Nothing else moved.** No rule about *what* may be proposed, no cap, no auto-apply: a proposal is still
+only a card, and the ledger still changes on your tap and never before it. The card is still where the
+reward scale belongs, and `CARDS.md` now says so in the same words (the "when, not where" line).
+
+**If your ledger is behind your story**, this release does not quietly fix it, and that is deliberate:
+re-reading stored replies makes them visible in the export, not payable — one chat's own recap claimed
+65 XP earned while its ledger held 15, and re-offering every missed row there would have paid 80,
+because the model asked twice for the same three orcs. Move the number yourself in the status sheet's XP
+field, or add the card line and let the next fight settle it properly.
 
 ## A score the model wrote in the middle of a reply is a proposal now, not scenery
 

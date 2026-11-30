@@ -158,6 +158,11 @@ assert(!/Omit the tag entirely when there is no well-supported change/.test(ask)
 assert(/propose the smallest the stated rules support\.$/.test(ask), 'it closes on the reason to speak');
 assert(ask.indexOf('Omit the block only when') < ask.length - 60, 'the opt-out is stated before that, not last');
 assert(/never on a scale you invent/.test(ask), 'the anti-invention guard survives the rewrite');
+assert(/in that same reply, as its own paragraph/.test(ask) &&
+       /right after the moment it settles or at the end: either is read/.test(ask),
+  'the ask asks for the paragraph, not for the end of the reply (round 9: five fight replies, no payload)');
+assert(!/end the reply with one machine-readable proposal/.test(ask),
+  'position may not be the price of a reward: a reply that keeps narrating must still pay');
 assert(/costs the player one tap to refuse/.test(ask) && /no later reply can re-score/.test(ask),
   'both halves of the trade are stated: a wrong offer is cheap, a missing one is not recoverable');
 assert(/do not offer a change the player has already refused/.test(ask),
