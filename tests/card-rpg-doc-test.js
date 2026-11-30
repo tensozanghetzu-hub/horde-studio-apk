@@ -82,7 +82,11 @@ rows.forEach(function (r) {
   });
 });
 
-var parseBody = apiSrc.slice(apiSrc.indexOf('function parseRpgUpdate'), apiSrc.indexOf('function stripRpgUpdate'));
+/* The whole reading side, not one function: v1.48.14 moved the field grammar into
+   `rpgChangesFrom` so the tagged block and a wrapper-less trailing payload are
+   validated by the same lines, and a slice named after one of those functions
+   would have quietly covered none of them. */
+var parseBody = apiSrc.slice(apiSrc.indexOf('function rpgChangesFrom'), apiSrc.indexOf('function stripRpgUpdate'));
 var fromSource = {};
 /* Every comparison against the field name, written either way round: the parser
    copies `c.field` into a local, so today the source says `field === 'xp'` and no

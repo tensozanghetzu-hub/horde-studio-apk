@@ -2789,7 +2789,7 @@
         (v.curve ? ' \u00b7 level ' + API.rpgStanding(total, v.rule).level : '');
     });
     var out = { on: on, view: v, ledger: ledger, byId: byId, awards: (ledger.entries || []).length,
-      pending: 0, dismissed: 0, quiet: 0, offered: 0, bars: 0, leaks: 0, unread: 0 };
+      pending: 0, dismissed: 0, quiet: 0, offered: 0, bars: 0, leaks: 0, unread: 0, unwrapped: 0 };
     rows.forEach(function (m) {
       if (!m) return;
       var p = m.rpgStatusProposal;
@@ -2811,6 +2811,17 @@
            untouched. */
         out.quiet++;
         if (!byId[m.id]) byId[m.id] = 'a change was applied here; it moved no XP, so there is nothing to log';
+      }
+      /* v1.48.14: the shape the two 30/11 exports proved. A reply that ENDS in a
+         readable payload with no wrapper around it is not a chat where "the model
+         never proposed anything" — the model proposed and the app was looking for
+         tags. Counted off the stored text, because that is where those bytes are
+         still sitting, and only when no proposal was recorded beside them. */
+      if (m.role !== 'user' && !p && !m.rpgUpdateUnread && API.rpgBareTail &&
+          API.rpgBareTail(m.text || '')) {
+        out.unwrapped++;
+        if (!byId[m.id]) byId[m.id] = 'the proposal here was written without its ' +
+          '<rpg_update> tags, so nothing was read and the JSON stayed in the scene';
       }
       if (m.rpgUpdateUnread) {
         /* Set when the reply carried a block the parser refused. Read off the row,
@@ -2835,7 +2846,7 @@
          reading it. Tracking off *with* something on the rows is different — that
          is a chat that had a ledger and lost it, and it has to say which. */
       if (!(notes.awards || notes.pending || notes.dismissed || notes.quiet || notes.leaks ||
-        notes.offered || notes.unread)) return [];
+        notes.offered || notes.unread || notes.unwrapped)) return [];
       /* Two facts, in the file's own voice: whether an approval survived on the
          rows, and whether the model had been proposing anything at all. A chat that
          lost its tracking mid-run is not one that never had any, and the older
@@ -2872,7 +2883,18 @@
        chat the player did read and refused, so a dismissal is reported as the answer it
        is; a logged award says the same thing, and it can arrive with no proposal beside
        it when a chat is imported or hand-edited. */
-    if (!notes.offered && !notes.awards && !notes.quiet && !notes.unread) {
+    if (notes.unwrapped) {
+      /* The accusation the exports of 30/11 would have got wrong: two chats scored
+         0 offered, 0 approved, 0 unread and read as a card that never asked, while
+         one of them ends with the proposal sitting in the open. Say which it is
+         before anything says "never proposed". */
+      lines.push(notes.unwrapped + ' repl' + (notes.unwrapped === 1 ? 'y ends' : 'ies end') +
+        ' with the ledger payload and no <rpg_update> around it: the model did ask, the app ' +
+        'found no block to read, so the number stayed in the story and the ledger stayed where ' +
+        'it was. A trailing payload is read with or without its tags now; a reply written ' +
+        'before that keeps the number in the prose, and the XP field in the sheet is the way to move it.');
+    }
+    if (!notes.offered && !notes.awards && !notes.quiet && !notes.unread && !notes.unwrapped) {
       lines.push((v.status && v.status.suggestionsEnabled === false)
         ? 'Status suggestions are switched off for this chat, so no review card could appear ' +
           'even if the model asked. Nothing was offered and nothing was logged.'

@@ -1,12 +1,46 @@
-**Nothing to install.** v1.48.13 is signed with the same key as v1.42.0 through v1.48.12, and it fixes
-something the app was doing to your character cards, so **Settings → App updates → Check for update** brings
-it (the app also applies it by itself on the next start). The APK is attached for a phone that has never had
-Horde Studio on it.
+**Nothing to install.** v1.48.14 is signed with the same key as v1.42.0 through v1.48.13, and it
+makes the progress ledger read the answer a model actually gives, so **Settings → App updates →
+Check for update** brings it (the app also applies it by itself on the next start). The APK is
+attached for a phone that has never had Horde Studio on it.
 
 The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## A proposal written without its tags is a proposal now, and the ask says more
+
+**The block the model is asked to write is `<rpg_update>{"reason":…,"changes":[…]}</rpg_update>`,
+and two chats played on v1.48.13 showed what happens when only half of that arrives.** One of them
+ended its last reply with exactly the right object —
+
+`{"reason":"Slaying three green orcs in the D-rank gate","changes":[{"field":"xp","op":"add","value":15}]}`
+
+— written with no `<rpg_update>` around it, because the model finished the sentence and dropped the
+wrapper. Nothing could find it. The ledger stayed at `0 XP` while the number sat at the bottom of a
+fight scene as raw JSON, which is the one thing your card was written to keep out of the prose.
+
+**A reply that ends on that object is read now.** The approval card appears the same as it always
+did, and **Apply** logs the XP the same way, under the same cap. Story text that merely contains a
+brace is left alone: the tail has to parse as the block's JSON, carry only fields the ledger
+accepts, and be the last thing in the reply. Nothing about your card needs re-typing.
+
+**The instruction the model reads was rewritten around the two ways this failed.** It used to open
+with *when a concrete event clearly warrants a status change* and close with *omit the tag entirely
+when there is no well-supported change* — a permission to stay silent as the last thing read, after
+a condition every model was left to interpret. It now names the scoreable turns (an opponent
+killed, wounded, captured or routing you; a gate, dungeon, raid or quest cleared, lost or
+abandoned; an item, skill, attribute or ally gained or lost; a threshold your rules name), states
+that the tags are the block and bare JSON is not, keeps every limit it had, and ends on why
+speaking is the cheaper mistake: a wrong proposal costs you one tap to refuse, a turn left
+unproposed is a turn no later reply can re-score.
+
+**The export accuses the right party.** *Chat → ⋮ → Export transcript → For publishing (.md)*
+printed *"No reply here ever offered a change: the model never proposed anything"* about the chat
+above, and that sentence was false — the model proposed and the app was searching for a tag. A
+reply that ends in a payload the app could not read is now counted and named as that, the note
+appears under the reply that did it, and a chat where the model genuinely never asked still says
+so. The four cases a flat ledger can be are in `CARDS.md`.
 
 ## If your card talks about the progress block, the model can now read that sentence
 

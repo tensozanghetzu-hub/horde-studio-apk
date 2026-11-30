@@ -1,5 +1,54 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.14, 2026-11-30 — the reply that answered, and the parser that could not see it
+
+**Round 5 was the first measurement that found an answer, and it was in the bytes all along.** The two
+chats played on v1.48.13 with the tag-preserving card export (`Solo Leveling RPG`, 51,865 B,
+`79a88542f9db587d…`) were read straight from their `.hordechat.json` rather than from a card PNG:
+*The Awakening Center Hunt* (note at **End of the sheet**) is 9 rows / 4 turns / 5 replies, and
+*Blu enters the D-rank gate* (note at **After the history**) is 11 rows / 5 turns / 6 replies. Both
+report `0` blocks offered, `0` approved, `0` unread, `0` printed bars, `0` leaked tags, and both
+sheets read `level 1 · 0 XP · curve 20 max:40 · suggestions on · declined []`. Rebuilding each chat
+through the shipped builder confirms v1.48.13 did its job: the card's paragraph arrives at **1559 of
+1559 characters** with **9** `rpg_update` tokens in the prompt and `mangling=0`, sitting **1561 bytes**
+before the reply cue at *After the history* and **8528** before it at *End of the sheet*.
+
+**Then the last row of the *After the history* chat was printed in full.** It ends with
+
+`{"reason":"Slaying three green orcs in the D-rank gate","changes":[{"field":"xp","op":"add","value":15}]}`
+
+and the whole reply contains **no `<` character at all** (positions of `<`: `[]`, length 437). The model
+read the ask, produced the object the ask describes, kept `level` out of it, and stayed inside the
+`max:40` cap — and dropped the wrapper. `parseRpgUpdate` only ever searched inside `<rpg_update…>…
+</rpg_update>`, so nothing was recorded, no review card appeared, and the JSON stayed in the story. The
+*End of the sheet* chat has no such row: there the model never engaged with the block at all, which is
+what the trailing *omit the tag entirely when there is no well-supported change* asks for.
+
+**So two things were wrong, and both are in this app.** `parseRpgUpdate` now falls back to a trailing
+payload: `rpgBareUpdate` (api.js, above `parseRpgUpdate`) accepts a fenced or bare object only when it
+is the last thing in the reply, parses whole, and yields changes `rpgChangesFrom` accepts — the same
+function the tagged path uses, so the two shapes cannot drift apart. `stripRpgUpdate` and
+`hideRpgUpdate` remove what was read, which is what keeps raw JSON out of the scene, and
+`rpgUpdateUnread` counts a tail that looks like a payload and was not readable, so the export cannot
+call that silence. `rpgBareTail` is exported for `rpgLedgerNotes`, which counts `notes.unwrapped` per
+row and makes `rpgLedgerLines` say *the model did ask, the app found no block to read* instead of
+*the model never proposed anything*.
+
+**And the ask was rebuilt around both failures** (`api.js`, the `suggestionsEnabled` branch of
+`rpgStatusPrompt`, now opening *Name the change instead of narrating it*): triggers named instead of
+implied, the wrapper declared to be part of the block, the anti-invention guard and the refused-list
+guard kept intact, the opt-out moved off the last position, and the sentence it closes on being the
+one that says a wrong proposal costs the player one tap while an unproposed turn cannot be re-scored.
+The old closer — *Omit the tag entirely when there is no well-supported change* — is pinned dead by
+`tests/rpg-status-test.js`, and eight new mutants in `tools/mutation-check.py` die for the rest
+(139 breaks, none surviving).
+
+**What this does not claim.** Two qualifying replies across two chats is a real signal about the parser
+and about the ask, not a rate. 15 XP for three orcs was one model's number; the app still does not
+score anything, it only reads what is written. Whether the rewrite of the ask changes the *End of the
+sheet* silence is the next thing to measure, on this build, on the same card: `0 offered` there with
+`0` raw payloads in the text would mean the distance is the problem and the wording is not.
+
 ## v1.48.13, 2026-11-29 — a card's own tag names survive the trip to the model
 
 **Three rounds of card edits bought nothing, and the reason is in this app, not in the card.** Every card

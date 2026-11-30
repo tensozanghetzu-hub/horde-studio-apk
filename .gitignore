@@ -83,3 +83,6 @@ research/
 /draconica-malfoy-*.json
 *.card.json
 *.card.png
+
+# Drive files Arena staged for this session — the player\u2019s own transcripts, never published
+google_drive/

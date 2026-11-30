@@ -351,13 +351,16 @@ app's — which is what a card that demands its own status block produces. If a 
 A chat that never turned the ledger on gets no block at all, because an export that comments on every
 system it does not use stops being read.
 
-**A flat ledger now says which flat it is.** Three different situations used to read as the same
-silence, and only one of them is a card problem: the model never proposed anything, the player has a
-proposal sitting unreviewed, or status suggestions are switched off for that chat so no review card
-could have appeared. The block counts the offers it saw and names the case, so *0 XP after thirty
-turns* is no longer a mystery to paste at someone. If the file says no reply ever offered a change,
-the card is not being shown the block or is not using it — which is the paragraph above, not a bug
-below it.
+**A flat ledger now says which flat it is.** Five different situations used to read as the same
+silence, and only one of them is a card problem: the model never proposed anything; the player has a
+proposal sitting unreviewed; status suggestions are switched off for that chat so no review card
+could have appeared; a reply ended with a block whose JSON the app could not read; or — the case
+v1.48.14 exists for — the model wrote the payload and left the `<rpg_update>` tags off it, so the
+number landed in the story instead of the ledger. The block counts each one and names the one it saw,
+so *0 XP after thirty turns* is no longer a mystery to paste at someone. If the file says no reply
+ever offered a change, the card is not being shown the block or is not using it, which is the
+paragraph above and not a bug below it. If it says a reply ends with the payload and no tags around
+it, the card is fine and the model was one bracket short.
 
 **One class, on purpose.** The ledger is one XP pool with one derived level — no tracks, no
 multiclass, no subclass — because a derived level is only checkable if there is exactly one total it

@@ -1435,15 +1435,12 @@
 
   /* ---------------- per-chat player RPG ledger ---------------- */
   var RPG_UPDATE_RE = /<rpg_update\b[^>]*>([\s\S]*?)<\/rpg_update\s*>/gi;
+  var RPG_BLOCK_MAX = 8000;
 
-  function parseRpgUpdate(text) {
-    var source = String(text || ''), match = null, m;
-    RPG_UPDATE_RE.lastIndex = 0;
-    while ((m = RPG_UPDATE_RE.exec(source))) match = m;
-    if (!match || match[1].length > 8000) return null;
-    var raw;
-    try { raw = JSON.parse(match[1].trim()); } catch (e) { return null; }
-    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.changes) || !raw.changes.length || raw.changes.length > 20) return null;
+  /* Which changes a proposal may carry, in one place. Both shapes below — the
+     tagged block and the wrapper-less tail — read this, because a rule written
+     twice is a rule that drifts out of agreement with itself. */
+  function rpgChangesFrom(raw) {
     var changes = [];
     raw.changes.forEach(function (c) {
       if (!c || typeof c !== 'object') return;
@@ -1469,12 +1466,72 @@
         if (item) changes.push({ field: field, op: op, value: item });
       }
     });
+    return changes;
+  }
+
+  function parseRpgBlock(inner) {
+    if (typeof inner !== 'string' || inner.length > RPG_BLOCK_MAX) return null;
+    var raw;
+    try { raw = JSON.parse(inner.trim()); } catch (e) { return null; }
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.changes) || !raw.changes.length || raw.changes.length > 20) return null;
+    var changes = rpgChangesFrom(raw);
     if (!changes.length) return null;
     return { reason: String(raw.reason || 'A story event may warrant a status change.').trim().slice(0, 400), changes: changes };
   }
 
+  /* v1.48.14 — the payload that arrives with no wrapper.
+     Two exports from 30/11 proved this is a shape models actually produce: a
+     reply that ended the fight closed with
+     `{"reason":"Slaying three green orcs in the D-rank gate","changes":[{"field":"xp","op":"add","value":15}]}`
+     — the right object, the right field names, 15 inside the turn cap, `level`
+     left alone — and not one `<` anywhere in the reply, because the tags were
+     never written. The ledger stayed at 0 approved and the player read raw JSON
+     at the bottom of a scene. So the object is read on its own terms now: only
+     when it is the last thing in the reply, only when it parses whole, and only
+     when it carries changes a proposal can be built from. Story prose that
+     happens to hold a brace fails the parse and stays in the story untouched. */
+  function rpgBareUpdate(text) {
+    var t = String(text || '');
+    if (!t || t.length > 40000) return null;
+    var fence = /```[ \t]*(?:json)?[ \t]*\r?\n([\s\S]*?)[ \t\r\n]*```[ \t\r\n]*$/i.exec(t);
+    if (fence && fence[1].indexOf('"changes"') !== -1) {
+      var fenced = parseRpgBlock(fence[1]);
+      if (fenced) return { at: fence.index, proposal: fenced };
+    }
+    var tail = t.replace(/[ \t\r\n]+$/, '');
+    if (tail.charAt(tail.length - 1) !== '}') return null;
+    if (!/"changes"\s*:/.test(tail) || !/"op"\s*:/.test(tail)) return null;
+    for (var open = tail.lastIndexOf('{'), tries = 0; open >= 0 && tries < 16; tries++) {
+      var cand = tail.slice(open);
+      if (cand.length <= RPG_BLOCK_MAX) {
+        var p = parseRpgBlock(cand);
+        if (p) return { at: open, proposal: p };
+      }
+      if (open === 0) break;
+      open = tail.lastIndexOf('{', open - 1);
+    }
+    return null;
+  }
+
+  function parseRpgUpdate(text) {
+    var source = String(text || ''), match = null, m;
+    RPG_UPDATE_RE.lastIndex = 0;
+    while ((m = RPG_UPDATE_RE.exec(source))) match = m;
+    /* A tagged block that exists is the answer, even when it is unreadable: the
+       reply tried and failed, which is a different thing from this shape. */
+    if (match) return parseRpgBlock(match[1]);
+    var bare = rpgBareUpdate(source);
+    return bare ? bare.proposal : null;
+  }
+
   function stripRpgUpdate(text) {
-    return String(text || '').replace(/<rpg_update\b[^>]*>[\s\S]*?(?:<\/rpg_update\s*>|$)/gi, '').trim();
+    var t = String(text || '');
+    var stripped = t.replace(/<rpg_update\b[^>]*>[\s\S]*?(?:<\/rpg_update\s*>|$)/gi, '');
+    if (stripped === t) {
+      var bare = rpgBareUpdate(t);
+      if (bare) stripped = t.slice(0, bare.at);
+    }
+    return stripped.trim();
   }
 
   /* Did the reply PUT A BLOCK UP — as distinct from whether it could be read?
@@ -1484,12 +1541,28 @@
      opposite — a card that never asks, versus a model that asked and was not
      parsed — and a player can only be told which if somebody counted it here. */
   function rpgUpdateUnread(text) {
-    return !parseRpgUpdate(text) && /<rpg_update\b/i.test(String(text || ''));
+    var t = String(text || '');
+    if (parseRpgUpdate(t)) return false;
+    if (/<rpg_update\b/i.test(t)) return true;
+    /* The wrapper-less shape is counted too: a reply that ends in something
+       shaped like a proposal the app could not build has to reach the player, or
+       the ledger reports "the model never proposed" about a model that did. */
+    return /"changes"\s*:/.test(t) && /"op"\s*:/.test(t) &&
+      tailEndsInBrace(t);
+  }
+
+  function tailEndsInBrace(t) {
+    return /\}[ \t\r\n]*$/.test(t);
   }
 
   function hideRpgUpdate(text) {
     var t = String(text || ''), m = /<rpg_update\b/i.exec(t);
-    return m ? t.slice(0, m.index).replace(/\s+$/, '') : t;
+    var at = m ? m.index : -1;
+    if (!m) {
+      var bare = rpgBareUpdate(t);
+      if (bare) at = bare.at;
+    }
+    return at === -1 ? t : t.slice(0, at).replace(/\s+$/, '');
   }
 
   /* ---- v1.48.7: who does the arithmetic.
@@ -1962,7 +2035,14 @@
     if (Array.isArray(st.notes) && st.notes.length) lines.push('Player notes: ' + JSON.stringify(st.notes));
     lines.push('Do not silently change this ledger. Do not invent rewards, losses, items, skill changes, or level-ups. Only propose a change supported by events explicitly established in this conversation and by the stated game rules.');
     if (st.suggestionsEnabled !== false) {
-      lines.push('When a concrete event clearly warrants a status change, append one machine-readable proposal after the narrative (and after any <state> block): <rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>. Never put story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve it; never claim it was applied, and do not offer a change the player has already refused. Omit the tag entirely when there is no well-supported change.');
+      /* v1.48.14: the ask used to open with a condition, carry the mechanics, and
+         CLOSE on permission to stay silent — and a replay of two chats on 1.48.13
+         showed what that costs: at End of the sheet the model never touched the
+         block, and at After the history it wrote the payload but left off the tags.
+         So the trigger is named instead of implied, the wrapper is part of the ask,
+         and the last sentence is the reason to speak, not the excuse to withhold. */
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — end the reply with one machine-readable proposal. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>. JSON written without its tags is not a proposal: it lands as raw text inside the scene and the ledger never moves. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+        + 'A wrong proposal costs the player one tap to refuse. A turn left unproposed is a turn no later reply can re-score, so when the scene settled something, say how much. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');
     }
@@ -5210,6 +5290,7 @@
     rpgStatusPrompt: rpgStatusPrompt, parseRpgUpdate: parseRpgUpdate,
     rpgUpdateUnread: rpgUpdateUnread,
     stripRpgUpdate: stripRpgUpdate, hideRpgUpdate: hideRpgUpdate,
+    rpgBareTail: rpgBareUpdate,
     /* v1.48.7: the RPG rules live here so the ceiling the model is told and the
        ceiling the app enforces are the same read of the same object. */
     rpgRule: rpgRule, rpgRuleText: rpgRuleText, rpgCost: rpgCost, rpgStanding: rpgStanding,

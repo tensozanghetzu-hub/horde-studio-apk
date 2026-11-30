@@ -105,6 +105,10 @@ function rows(opts) {
   ].concat(opts.leak ? [{ id: 'm7', sessionId: 's1', role: 'assistant', createdAt: 7, text: 'Raw: <rpg_update>{"reason":"x","changes":[{"field":"xp","op":"add","value":1}]}</rpg_update>' }] : []);
 }
 
+/* The payload a model writes when it reads the ask and forgets the wrapper — reply
+   [10] of "Blu enters the D-rank gate", copied out of the export at byte level. */
+const BARE = '{"reason":"Slaying three green orcs in the D-rank gate","changes":[{"field":"xp","op":"add","value":15}]}';
+
 function build(status, opts) {
   opts = opts || {};
   /* Which rows the ledger can see at all:
@@ -142,6 +146,17 @@ function build(status, opts) {
       if (left <= 0) return m;
       left--;
       return Object.assign({}, m, { rpgUpdateUnread: true });
+    });
+  }
+  if (opts.unwrapped) {
+    /* v1.48.14: rows a build that looked only for tags wrote. The payload is in the
+       text, with no flag and no proposal beside it, because nothing read it — which
+       is exactly how the 30/11 chat came to be filed under "never proposed". */
+    var leftRaw = typeof opts.unwrapped === 'number' ? opts.unwrapped : 0;
+    msgs = msgs.map(function (m) {
+      if (m.role === 'user' || leftRaw <= 0) return m;
+      leftRaw--;
+      return Object.assign({}, m, { text: m.text + '\n\n' + BARE });
     });
   }
   if (opts.noBorn) delete session.createdAt;
@@ -461,6 +476,29 @@ ok('a session with no recorded start drops the clause instead of inventing one',
     && /^_Exported .+ messages_$/.test(orphan.md.split('\n')[2])
     && /^# Exported .+ messages$/.test(orphan.txt.split('\n')[1]),
   JSON.stringify([orphan.md.split('\n')[2], orphan.txt.split('\n')[1]]));
+
+/* ---- v1.48.14: a payload at the end of a reply with no wrapper around it.
+   Both chats of 30/11 scored 0 offered, 0 approved, 0 unread. One of them earned
+   that; the other ends with the proposal sitting in the open and the export
+   swearing the model never proposed anything. A count that cannot tell those two
+   apart is the last thing this ledger needs, so it tells them apart here. */
+var bareChat = build(CURVE({ xp: 0 }), { unwrapped: 1 });
+var bLines = bareChat.parts.rpgLines.join('\n');
+ok('a wrapper-less payload is counted as a proposal that was not read',
+  has('1 reply ends with the ledger payload and no <rpg_update> around it', bLines), bLines);
+ok('…and the export stops swearing the model never asked',
+  !has('No reply here ever offered a change', bareChat.md), bLines);
+ok('…and the reply that did it says so under itself',
+  has('written without its <rpg_update> tags', bareChat.md), bLines);
+ok('…and it says what changed and where the number lives now',
+  has('A trailing payload is read with or without its tags now', bLines) &&
+    has('the XP field in the sheet is the way to move it', bLines), bLines);
+ok('a chat that lost its tracking still reports an unread payload',
+  has('RPG tracking: off', build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
+    { noProposals: true, keepAwards: false, unwrapped: 1 }).md),
+  'the section used to be dropped as "nothing here"');
+ok('a story that only ends in prose is not counted as a payload',
+  !has('no <rpg_update> around it', build(CURVE({ xp: 0 }), {}).md), 'the six fixture rows end in sentences');
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

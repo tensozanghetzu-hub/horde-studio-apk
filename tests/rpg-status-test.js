@@ -54,6 +54,67 @@ assert.strictEqual(API.parseRpgUpdate('<rpg_update>{bad}</rpg_update>'), null);
 assert.strictEqual(API.parseRpgUpdate('<rpg_update>{"changes":[{"field":"xp","op":"set","value":-1}]}</rpg_update>'), null);
 assert.strictEqual(API.parseRpgUpdate('<rpg_update>{"changes":[{"field":"admin","op":"set","value":"x"}]}</rpg_update>'), null);
 
+/* ---- v1.48.14: the payload that arrives with no wrapper.
+   The golden case is reply [10] of "Blu enters the D-rank gate", copied out of
+   the export at byte level: the chat ran on v1.48.13 with the note placed After
+   the history, and the model answered the last turn with exactly that object —
+   the right field names, 15 inside the turn cap, `level` left alone — and not
+   one `<` anywhere in the reply. The app recorded 0 offered, 0 approved, 0
+   unread, and the player read raw JSON at the bottom of a fight scene. */
+const bare = 'You wipe the dagger on your thigh. The gate hums behind you, still open.\n\n{"reason":"Slaying three green orcs in the D-rank gate","changes":[{"field":"xp","op":"add","value":15}]}';
+const bareParsed = API.parseRpgUpdate(bare);
+assert(bareParsed, 'a trailing payload is a proposal even with no <rpg_update> around it');
+assert.strictEqual(bareParsed.changes[0].value, 15);
+assert.strictEqual(bareParsed.reason, 'Slaying three green orcs in the D-rank gate');
+assert.strictEqual(API.stripRpgUpdate(bare), 'You wipe the dagger on your thigh. The gate hums behind you, still open.',
+  'the story keeps its last line and loses the JSON');
+assert.strictEqual(API.hideRpgUpdate(bare), API.stripRpgUpdate(bare), 'the live view hides it too');
+assert.strictEqual(API.rpgUpdateUnread(bare), false, 'a payload the app read is not an unread one');
+/* A payload is only a payload at the very end, and only if it is one. */
+assert.strictEqual(API.parseRpgUpdate('He said {hello} and left.'), null, 'braces in prose stay prose');
+assert.strictEqual(API.rpgUpdateUnread('He said {hello} and left.'), false);
+assert.strictEqual(API.parseRpgUpdate('a {"reason":"q","changes":[{"field":"xp","op":"add","value":3}]} then the wind blew.'), null,
+  'a payload followed by prose is prose: the reply has to end on it');
+assert.strictEqual(API.parseRpgUpdate('{"reason":"x","changes":[{"field":"admin","op":"set","value":1}]}'), null,
+  'the field rules are the same for both shapes');
+assert.strictEqual(API.rpgUpdateUnread('story\n{"reason":"x","changes":[{"field":"admin","op":"set","value":1}]}'), true,
+  'a payload that looks like one and fails them is reported, not swallowed');
+assert.strictEqual(API.stripRpgUpdate('story\n{"reason":"x","changes":[{"field":"admin","op":"set","value":1}]}'),
+  'story\n{"reason":"x","changes":[{"field":"admin","op":"set","value":1}]}',
+  'text the app is not sure about is never deleted');
+assert.strictEqual(API.parseRpgUpdate('story\n```json\n{"reason":"f","changes":[{"field":"xp","op":"add","value":7}]}\n```').changes[0].value, 7,
+  'a fenced payload is the same proposal');
+assert.strictEqual(API.parseRpgUpdate('<rpg_update>{"reason":"r","changes":[{"field":"xp","op":"add","value":5}]}</rpg_update>').changes[0].value, 5,
+  'the tagged shape still wins');
+assert.strictEqual(API.parseRpgUpdate('story\n<rpg_update>{"reason":"x"'), null, 'a truncated tag is still unreadable');
+assert.strictEqual(API.rpgUpdateUnread('story\n<rpg_update>{"reason":"x"'), true, 'and still counted');
+
+/* ---- and the shape of the ask, on the rule the card actually ships with ---- */
+const ask = API.rpgStatusPrompt({
+  rpgStatus: { enabled: true, level: '1', xp: 0, rule: '20 XP per level max:40', suggestionsEnabled: true }
+}).split('\n').filter(function (l) { return /Name the change instead/.test(l); })[0];
+assert(ask, 'the ask is still in the prompt');
+assert(/killed, wounded, captured or routing you/.test(ask), 'the triggers are named, not implied');
+assert(/gate, dungeon, raid or quest/.test(ask) && /item, skill, attribute or ally/.test(ask),
+  'the ordinary scoreable events are all listed');
+assert(/the tags are the block/.test(ask) && /JSON written without its tags is not a proposal/.test(ask),
+  'the ask says the wrapper is what makes it a proposal');
+assert(!/Omit the tag entirely when there is no well-supported change/.test(ask),
+  'the ask no longer closes on a bare permission to stay silent');
+assert(/propose the smallest the stated rules support\.$/.test(ask), 'it closes on the reason to speak');
+assert(ask.indexOf('Omit the block only when') < ask.length - 60, 'the opt-out is stated before that, not last');
+assert(/never on a scale you invent/.test(ask), 'the anti-invention guard survives the rewrite');
+assert(/costs the player one tap to refuse/.test(ask) && /no later reply can re-score/.test(ask),
+  'both halves of the trade are stated: a wrong offer is cheap, a missing one is not recoverable');
+assert(/do not offer a change the player has already refused/.test(ask),
+  'the refused list is still honoured by the ask that replaced this one');
+assert(/<rpg_update>\{/.test(ask), 'and the example reaches the model with its tag name intact');
+assert(/at most 40 XP/.test(ask) && /computed by the app from the curve/.test(ask),
+  'the cap and the derived level clauses still ride along');
+assert(!/Name the change instead/.test(API.rpgStatusPrompt({
+  rpgStatus: { enabled: true, level: '1', xp: 0, rule: '20 XP per level', suggestionsEnabled: false }
+})), 'a chat with suggestions off is not asked to propose at all');
+
 /* ---- the grammar of a rule: one parser, no silent default to "you do it" ---- */
 assert.strictEqual(API.rpgRule('manual').curve, 'manual');
 assert.strictEqual(API.rpgRule('').curve, 'manual');
