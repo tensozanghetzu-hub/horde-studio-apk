@@ -37,9 +37,16 @@ The guard that was supposed to catch it already had the right sentence and no wa
 *"Do not retell, replay or reword anything already in this chat. Continue from the last message and let something
 happen that has not happened yet."*). What it actually tests is
 `App.repeatScore` (`app.js:1451`): five-word shingle **containment of the whole reply**, against the **last five
-replies**, retrying at **0.55**. Measured on these rows, that gate saw 0.658 on row 87 — and 0.429, 0.434,
-0.411, 0.409 on rows 89, 96, 98, 99. A model that re-runs three beats inside 2.7 kB of new prose is
-*mostly* new by that definition; and a beat lifted from row 65 is 33 replies back, outside its window entirely.
+replies**, retrying at **0.55**. Run against these rows out of the shipped `app.js` — not reimplemented — the
+gate **never fired on this chat once**: 0.037 on row 87, 0.011 on row 89, 0.434 on row 96, 0.411 on row 98,
+0.409 on row 99, and the highest anywhere in the range is 0.434. Widening only the window to twelve priors
+lifts 87 to 0.658 and 89 to 0.429 and *still* clears nothing, which is why this release changes the rule and
+the window together. A model that re-runs three beats inside 2.7 kB of new prose is *mostly* new by
+containment, and the beat lifted from row 65 is 22 rows back, outside five priors entirely.
+**(Stated as measured, because the number I first read out this round was wrong:** 0.658 for row 87 is that
+function against **twelve** priors, and the shipped call site passes five. The paragraph above had that
+mistake until the generator recomputed both columns; the §26 table keeps both so nobody has to trust which
+window a number came from.)
 
 Two changes, both about what the model is shown. (1) `joinCutTurns(history)` in `api.js`, applied in `buildChat`
 and `buildPrompt` before the window is computed: an assistant row cut at the cap and the assistant row that
@@ -65,6 +72,8 @@ clean because it is display-shaped, not because they were skipped). `CARDS.md` g
 consequence: a ritual sentence of 12+ words pasted every turn is now indistinguishable from a loop, so keep it
 short or vary it, and do not write a "do not repeat yourself" paragraph to fight this — that order already
 exists and is not what fails.
+
+- **Ship state:** published, not staged. `1c2d21e..8801aba` on `main` (8801aba, 16d06ff), `HEAD == origin/main` while this was written, so the tree the entry describes is the tree that shipped. CI #286 *Publish APK release* and #292 *pages build and deployment* are both `completed / success`; release `v1.48.22` carries two assets at `605674` bytes; the channel answers `apk 1.48.22 / code 226 / webRev 2428ad811f3f / 25 files`. The card brief's **§26** is generated from these same files by `uploads/card-fixes/add-round13-loop.py`, which refuses to write the section unless the published release asset, the channel copy and the built APK are one byte-identical file \u2014 so a re-run cannot leave a stale claim behind.
 The `.md` half of the pair carries no author's note either (its only sections are the ledger and the memory),
 so the round-11 note's current text stays unverified — the fix does not rest on it, because it changes what is
 shown rather than what is commanded. And the player-side lever is named exactly: the **Reroll** chip under the

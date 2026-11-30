@@ -40,10 +40,12 @@ and row 99 shows it compounding, because the row that exists to repair a cut rep
 **The app has had an anti-repeat rule since v1.39.27, and it already said the right thing**: *"do not replay a
 scene that already happened earlier in the chat"*. What it lacks is a way to measure that. What it actually
 checks is how much of a reply is *lifted whole* from one of the last **five** replies, retrying at **55%**.
-On your chat that measures 65.8% on row 87 — which is why the guard is not useless — and **42.9%, 43.4%,
-41.1% and 40.9% on rows 89, 96, 98 and 99**, every one of them under the bar. A reply that re-runs three
-scene beats inside 2.7 kB of otherwise-new prose is *mostly new* by that definition, and a beat copied from
-row 65 is 33 replies back, outside the window it looks at at all.
+On your chat it never fired at all: 3.7% on row 87, 1.1% on row 89, 43.4% on row 96, 41.1% on row 98, 40.9%
+on row 99 — the highest score anywhere in that range against the five replies it consults. A reply that
+re-runs three scene beats inside 2.7 kB of otherwise-new prose is *mostly new* by that definition, and the
+beat copied from row 65 is 22 rows back, outside five priors entirely. Widening only the window would not
+have fixed it either: at twelve priors row 87 reaches 65.8% and row 89 42.9%, and the bar is 55%, so the
+rule and the window both had to change.
 
 **So there are two changes, and both are about what you show the model.** A cut reply and the reply that
 resumes it are now sent as **one turn** — joined mid-sentence, where the seam is. Nothing on your phone
