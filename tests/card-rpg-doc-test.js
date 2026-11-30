@@ -231,5 +231,39 @@ ok('…and tells the author where the number goes instead',
   /creator_notes/.test(curveSec.slice(curveSec.indexOf('hs_rpg.level_curve') - 200,
     curveSec.indexOf('hs_rpg.level_curve') + 600)),
   'no redirect to creator_notes');
+var relNotes = fs.readFileSync(path.join(ROOT, 'RELEASE-NOTES.md'), 'utf8');
+console.log('\nthe export path the docs name is a path the app has');
+var viewsSrc = fs.readFileSync(path.join(JS, 'views.js'), 'utf8');
+var readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+
+/* v1.48.13: three docs told a player "⋮ → Export → Markdown". No such item exists. The chat
+   menu opens a sheet headed "Export transcript", and its second option reads "For publishing
+   (.md)". The player wrote to ask where the Markdown option was — the only way this class of
+   bug surfaces: the sentence reads perfectly and the app disagrees with it. Menu labels are
+   built by concatenation all over these files, so the pin is "every word of the path appears
+   in the shipped source", applied to the whole chain rather than to a harvested label set. */
+var src = appSrc + viewsSrc;
+['Export transcript', 'For publishing (.md)', 'For reading (.txt)', 'Backup (.json)'].forEach(function (l) {
+  ok('the export sheet really offers “' + l + '”', src.indexOf(l) !== -1, l + ' is not in the app');
+});
+var cited = [];
+[cards, relNotes, readme].forEach(function (doc) {
+  var re = /\u22ee → ([^\n*`]{2,120}?)(?=\.\s|\.$|\n|\*)/g, m;
+  while ((m = re.exec(doc))) cited.push(m[1].trim());
+});
+ok('the docs cite menu paths at all (a vacuous pass is worse than none)',
+  cited.length >= 3, cited.length + ': ' + cited.join(' | '));
+var dead = [];
+cited.forEach(function (chain) {
+  chain.split('\u2192').forEach(function (seg) {
+    seg = seg.replace(/\*\*/g, '').replace(/`/g, '').trim();
+    if (seg.length > 2 && src.indexOf(seg) === -1) dead.push(chain + '  ✕ ' + seg);
+  });
+});
+ok('every “⋮ →” path in a doc is made of labels this app shows', dead.length === 0, dead.join(' | '));
+ok('and the dead label stays dead: no doc sends anyone to “Export → Markdown”',
+  !/Export → Markdown/.test(cards + relNotes + readme), 'the invented path is back');
+
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

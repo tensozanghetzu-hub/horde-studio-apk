@@ -69,7 +69,8 @@ testing a card fix, start the new run after updating — that is the run whose f
 question.
 
 **Thirty-second check.** Turn RPG status on, play a turn that clearly earns something, and open the chat's
-menu → Export → Markdown. If the foot of the file names a block that could not be read, the answer was the
+menu → **Export transcript** → **For publishing (.md)**. If the foot of the file names a block that could
+not be read, the answer was the
 model's formatting, not the card's rules.
 
 **Nothing to install.** v1.48.11 is signed with the same key as v1.42.0 through v1.48.10, and it changes
@@ -100,7 +101,8 @@ level bar ends up frozen at 1, inflated past its cap, or quietly reset.
 there. If the card's own notes ask you to type something specific, type that; where the card's hidden field
 and the sheet disagree, **the sheet wins**, always. And if a card has been printing its own level line while
 the sheet reads 0 XP, that is the card asking to be rewritten, not the app miscounting: the block at the
-foot of **menu → Export → Markdown** now says which of the two it is — nothing offered, or offered and not
+foot of **menu → Export transcript → For publishing (.md)** now says which of the two it is — nothing
+offered, or offered and not
 reviewed yet.
 
 **Nothing to install.** v1.48.10 is signed with the same key as v1.42.0 through v1.48.9, and both

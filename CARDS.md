@@ -340,7 +340,8 @@ to read them: the reply pipeline reads one tag, `<rpg_update>`, and nothing else
 your prose or in your own JSON are simply part of the sentence. Do not claim a change was applied
 either; the prompt forbids it and the player has the counter-evidence in their own sheet.
 
-**When a run misbehaves, the export says so.** *Chat → ⋮ → Export → Markdown* (or `.txt`) puts a
+**When a run misbehaves, the export says so.** *Chat → ⋮ → Export transcript → For publishing (.md)*
+(or *For reading (.txt)*) puts a
 `## RPG ledger` block at the foot of the file: the curve and cap the chat was actually running on, how
 many approved changes are logged, how many proposals are still unreviewed, and two lines that settle
 most card questions without guessing. If the replies print a `[Level:`-style line of their own while the
