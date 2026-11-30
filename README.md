@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.21
+# Horde Studio — Mobile (Android) · v1.48.22
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,13 +6,14 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.21](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.22](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-> **v1.48.21 needs no reinstall at all: Settings → App updates is the update.** A request that asks the model
-> to end a scored turn with a status block now carries an example of that block, written by the app instead of
-> remembered by the model, and the interface it lives in is a download.
+> **v1.48.22 needs no reinstall at all: Settings → App updates is the update.** A reply that replays a scene
+> the chat already told is now recognised as a failed generation — the sentence it copied is named, and a reply
+> cut in half by your token cap is shown to the model as one turn instead of two — and the interface it lives in
+> is a download.
 > The app loads its
 > interface from the overlay that download swaps in, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.
@@ -384,6 +385,16 @@ worker where a reply should end. Two things go wrong, and both are now handled:
 Settings → Generation → **Finish cut-off replies** turns the second half off if you'd
 rather see exactly what the model produced and hit **Continue** yourself. It costs
 nothing when a provider already stops cleanly (one pass, then it stops).
+
+That switch used to have a story cost, and **v1.48.22** removes it. An auto-joined reply
+stays one row; a **Continue** lands in a second one (v1.39.28, so the cut bubble is never
+rewritten). The model was then shown a turn ending *"…and a"* and a separate turn starting
+*"translucent window flickers into view"* — an action that never finished reads as an action
+that has not happened, so it happens again. A cut reply and the reply that resumes it are now
+sent as **one turn**, whichever way you got it. Nothing on screen changes: both bubbles stay
+exactly as they are, and the app still says *"the model hit your 400-token limit"* under the
+cut one. If replies are being cut in your chats, raising **Max reply length** is the direct
+answer (tap the number on Settings → Generation; 768 is roughly 500 words).
 
 ## Features
 
@@ -2528,7 +2539,7 @@ There is no proprietary tooling: plain JS, plain bash, Node, and your GitHub acc
   see invariants, and `keystore-backup/` for where its only copy is kept), and
   `signing-identity.txt`, which is in git because it holds only the *fingerprint*
   and is what `build.sh` checks every build against.
-- `tests/` — the Node test battery (144 suites at v1.48.21; the whole sweep runs in
+- `tests/` — the Node test battery (145 suites at v1.48.22; the whole sweep runs in
   about 40 seconds one file at a time) plus 2 Playwright suites that additionally need
   `playwright-core`. **`TESTING.md` is the rule for what may be added to it**, and
   `tools/mutation-check.py` is the tool that proves what is there works.

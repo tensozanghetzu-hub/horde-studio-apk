@@ -1,7 +1,81 @@
-**Nothing to install.** v1.48.21 is signed with the same key as v1.42.0 through v1.48.20, and it is the
-first release in this thread that stops telling the model what to write and shows it one thing instead. Take
-it through **Settings → App updates → Check for update** (the app also applies it by itself on the next
+**Nothing to install.** v1.48.22 is signed with the same key as v1.42.0 through v1.48.21, and it is the
+release that stops the app from showing the model a sentence that never finished. Take it through
+**Settings → App updates → Check for update** (the app also applies it by itself on the next
 start). The APK is attached for a phone that has never had Horde Studio on it.
+
+## The scene plays again, and the reason is a comma in the wrong place
+
+**You are not imagining it, and it is not the ledger.** Your export grew from 85 rows to 99 and the first 85
+are byte-for-byte what you sent last time, so this is the same chat, not a rebuilt one — and the reward half
+of last release worked: **level 5 / 85 XP is now level 9 / 170 XP**, with three awards settled after row 53
+(+20 at 87, +30 at 94, +35 at 96, every one of them `applied`, none needing a `{` rescue). What went wrong is
+the prose: the pedestal room is entered **four times** (rows 65, 87, 96, 99), the obsidian serpent dies in
+rows 61, 94 and 98, and **65 sentences of 40+ characters appear word-for-word in two or more replies**. Across
+the 51 assistant replies: `dagger` 73 times, `black sand` 24, `antler` 20, `serpent` 19, `pedestal` 5.
+
+**Read the last rows with their byte counts, because they are the whole story.**
+
+| row | | bytes | how it ended | what it is |
+|---|---|---|---|---|
+| 86 | you | 9 | `I walk in` | |
+| 87 | it | 931 | stop | pedestal room, copied from row 65 |
+| 88 | you | 9 | `I take it` | |
+| 89 | it | **2700** | **cut** | ends *"A soft chime sounds in your mind, and a"* |
+| 90 | it | 616 | stop | starts *"translucent window flickers into view…"* — **47 s later** |
+| 91–95 | | | | `I heqd that way`, `I move`, `I continue` (6–15 bytes each) |
+| 96 | it | 1405 | stop | pedestal room **again**, 14 s after row 94 |
+| 97 | you | 9 | `I take it` | byte-identical to row 88 |
+| 98 | it | **2709** | **cut** | row 89's scene replayed — 2 lines verbatim from it, 17 beats in all |
+| 99 | it | **2735** | **cut** | the continuation of a cut reply, **cut itself**, pedestal again |
+
+**Three of your nine replies stopped mid-sentence, and every one of the others stopped cleanly.** That is not
+the model choosing to end there: it is **Max reply length** — Settings → Generation, 400 tokens by default —
+running out in the middle of a thought. And row 90 and row 99 are what **Continue** does since v1.39.28: it
+never rewrites your cut bubble, it adds a new one. Correct for your reading experience, and the model pays
+for it. The next request sees an assistant turn whose action *never finished* followed by a separate turn that
+starts lowercase mid-clause — and an unfinished action in a transcript reads as an action that has not
+happened yet. So it happens again. That is your loop: not a card forgetting, a **comma in the wrong place**,
+and row 99 shows it compounding, because the row that exists to repair a cut reply is itself cut.
+
+**The app has had an anti-repeat rule since v1.39.27, and it already said the right thing**: *"do not replay a
+scene that already happened earlier in the chat"*. What it lacks is a way to measure that. What it actually
+checks is how much of a reply is *lifted whole* from one of the last **five** replies, retrying at **55%**.
+On your chat that measures 65.8% on row 87 — which is why the guard is not useless — and **42.9%, 43.4%,
+41.1% and 40.9% on rows 89, 96, 98 and 99**, every one of them under the bar. A reply that re-runs three
+scene beats inside 2.7 kB of otherwise-new prose is *mostly new* by that definition, and a beat copied from
+row 65 is 33 replies back, outside the window it looks at at all.
+
+**So there are two changes, and both are about what you show the model.** A cut reply and the reply that
+resumes it are now sent as **one turn** — joined mid-sentence, where the seam is. Nothing on your phone
+changes: both bubbles stay, the "↳ continued from the reply above" note stays, and **Finish cut-off replies**
+keeps doing what it did. And the repeat check now works at **sentence** scale over the last **twelve** replies:
+a sentence of twelve or more words that appears verbatim in a reply you already read is a copied beat, **two
+of them** are a failed generation, and the retry is told *which line* — "the sentence you took from an earlier
+reply, which is already in the transcript and needs no second telling: *…"*. Under that rule your rows 87, 89,
+96, 98 and 99 (17 copied beats, measured against the last twelve replies, two of them straight from row 89)
+would all have been rewritten, while rows 92 and 94 — which share a line only because your card asks for the
+status chime — are left alone, and the chime line is exempt from the count entirely. **One** copied sentence is
+marked but not retried, because one line can be an echo the story wants; marking means your reply footer says
+*"repeats 3 sentences from earlier in this chat"* next to the token-limit notice that is already there. Nothing is deleted and nothing is edited without you.
+
+**Two things you can do without this release, and one you should not.** Raise **Max reply length** to 768
+(about 500 words on the app's own estimate) so long replies stop being cut at all — that is the direct answer
+to the cause above. Raise **Repetition guard** (Settings → Generation, `frequency_penalty`, 0.3 by default)
+toward 0.5 while a loop is hot; its hint already says it is the fix for signature phrases repeating. What does
+*not* help is editing the repeated text out: neither file you sent carries the card's post-history
+note (the JSON has no note field; the markdown holds only the ledger and the memory sections), so what your
+instructions say today is unverified here — and adding a thirteenth "do not repeat yourself" sentence to them
+is what the last four releases kept losing against. Say **"no"** to a loop instead: use the **Reroll** chip under the reply (the `+📝` beside it rerolls with a
+steering note) — a reroll gets a stronger order *and* extra sampling heat, and it replaces the bubble instead
+of adding one. **Continue** is what started this.
+
+**One thing I could not prove from your file, said plainly.** Auto-recall is not stored in an export, so I
+cannot tell whether you have it on. If you do: its search query is your message **plus the previous reply**,
+and for a 9-byte *"I take it"* that means it is searching almost entirely with the last reply's own words —
+which fetches back the very scene it just replayed. Worth a look at Settings → Memory; nothing else in the
+export supports a loop, and this time it genuinely isn't memory: `sceneCast`, `scenePresent` and
+`chatLorebook` are all empty, and your 11 live facts are clean, non-duplicated, and 5 of them retired at
+exactly the right row.
 
 The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**

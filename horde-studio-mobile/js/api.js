@@ -2296,6 +2296,135 @@
       'If this reply settles something the rules score, close it with that line. If it settled nothing, write no block.';
   }
 
+  /* v1.48.22: a reply cut at the token cap leaves a beat unresolved, and the row that
+   * finishes it is stored as its own turn. The model is then shown "…and a" as the end
+   * of a turn and a new turn beginning "translucent window flickers" — and an unfinished
+   * action in the transcript is an action that has not happened yet. Round 13 is that
+   * shape twice over: rows 89 and 98 both end mid-sentence on `finishReason: length`,
+   * and the reply the player typed "I take it" a second time re-performed the first one
+   * almost line for line. So when a request is built, a cut assistant turn and the
+   * assistant turn that continues it are presented as ONE turn. Storage is not touched —
+   * the bubbles the player reads stay as they were, and v1.39.28 keeps its meaning. */
+  function joinCutTurns(history) {
+    var list = history || [];
+    if (list.length < 2) return list;
+    /* Two ways a row is known to continue the one before it, in order of trust.
+     * `continuationOf` is what v1.39.28 writes when Continue lands in its own bubble, and
+     * it is exact — it works even on a cut whose finishReason was never recorded, and it
+     * refuses to glue a row that belongs to some other turn. Adjacency is the fallback for
+     * chats that predate the marker and for imports, where the export keeps the shape and
+     * drops the ids: a cut row followed by another assistant row is a resumed turn. The
+     * fallback is deliberately narrow, because consecutive assistant rows mean other,
+     * legitimate things in this app: a burst scene delivers one reply as several bubbles
+     * (app.js:5236) and a group chat gives each its own speaker, and gluing either would
+     * invent a turn the player never read. */
+    var bodyOf = function (r) { return String(r.text != null ? r.text : (r.content != null ? r.content : '')); };
+    var canFollow = function (cut, nxt) {
+      if (nxt.continuationOf) return nxt.continuationOf === cut.id;
+      if (cut.finishReason !== 'length') return false;
+      if (nxt.burst || cut.burst) return false;
+      if ((cut.speakerId || '') !== (nxt.speakerId || '')) return false;
+      return true;
+    };
+    var out = [], merged = 0;
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      var next = list[i + 1];
+      var cutHere = m && m.role === 'assistant' && (m.finishReason === 'length' ||
+        (next && next.role === 'assistant' && next.continuationOf === m.id));
+      if (!cutHere || !next || next.role !== 'assistant') { out.push(m); continue; }
+      /* Join with a space, not a line break: a continuation starts mid-sentence, and a
+         burst part is the same paragraph delivered in instalments. Keep running while the
+         text is still unfinished — round 13 has a scene cut twice (rows 98 and 99, the
+         second cut thirty-five seconds into the fix for the first). */
+      var asContent = m.text == null && m.content != null;
+      var text = bodyOf(m).replace(/\s+$/, ''), fr = m.finishReason, j = i, took = 0;
+      while (j + 1 < list.length && list[j + 1] && list[j + 1].role === 'assistant' && canFollow(list[j], list[j + 1])) {
+        var add = bodyOf(list[j + 1]).replace(/^\s+/, '');
+        text = text ? text + ' ' + add : add;
+        if (list[j + 1].finishReason) fr = list[j + 1].finishReason;
+        took++; j++;
+        /* stop as soon as the text is whole again — but read the row first: a
+           continuation can be the LAST row in the chat, and indexing past the end
+           to ask it a question throws inside every request that follows it */
+        var ahead = list[j + 1];
+        if (fr !== 'length' && !(ahead && ahead.continuationOf)) break;
+      }
+      if (!took) { out.push(m); continue; }
+      var joined = { role: 'assistant' };
+      if (asContent) joined.content = text; else joined.text = text;
+      if (fr) joined.finishReason = fr;
+      /* the fields the rest of the request builder reads off a row, carried over from the
+         turn that started the scene: nothing downstream should see a speaker vanish */
+      if (m.speakerId) joined.speakerId = m.speakerId;
+      if (m.speakerName) joined.speakerName = m.speakerName;
+      if (m.createdAt !== undefined) joined.createdAt = m.createdAt;
+      if (m.created !== undefined) joined.created = m.created;
+      if (m.id) joined.id = m.id;
+      out.push(joined); merged++; i = j;
+    }
+    joinCutTurns.merged = merged;
+    return merged ? out : list;
+  }
+
+  /* A long run of an earlier reply, word for word, inside this one. The containment
+   * score in app.js measures how much of a WHOLE reply is lifted, which is the right
+   * question for a model that re-sends the same 2 kB and the wrong question for one
+   * that re-runs a scene beat inside otherwise new prose: round 13's repeats score
+   * 0.20 to 0.41 there, under a 0.55 gate, while 65 sentences are shared verbatim
+   * across the file. So a beat is counted on its own, at sentence scale.
+   *
+   * One exemption, and it is semantic rather than a count. A card that asks for a
+   * status display gets the same sentence every turn - that chat opens with "a soft
+   * chime sounds in your mind" ten times - and that repetition is the card being
+   * obeyed, not a loop. Judging it by "how many recent replies carry it" was the
+   * first version here and it is unmeasurable in both directions: three priors
+   * sharing a line is a majority, so the rule exempted the very sentences it was
+   * written to catch. What a display line IS, the app already knows - it masks
+   * ledger-shaped lines out of history for the same reason - so ask that. */
+  var BEAT_DISPLAY = /(?:translucent|status|magic) window|chime sounds|\blevel\b\s*\d|\b\d+\s*(?:xp|exp)\b|(?:xp|exp)\s*(?:total|needed|to (?:go|advance|reach))|app-managed ledger/i;
+  function repeatedBeats(text, prevTexts) {
+    /* Split on the punctuation, THEN fold it away: the first version here lowered and
+     * stripped in one step, which deleted every full stop before the split could see it,
+     * turned each reply into one long "sentence", and matched nothing, ever. Measured on
+     * the export that is why the first run reported 0 beats on rows whose prose is
+     * word-for-word identical — a check that cannot fire is worse than no check, because
+     * it looks like a clean bill of health. */
+    var squash = function (t) { return String(t || '').replace(/\s+/g, ' ').trim(); };
+    var clean = function (t) {
+      return squash(t).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    };
+    var sentences = function (t) {
+      return squash(t).split(/(?<=[.!?])["'\u201d\)\]]?\s+/).map(clean)
+        .filter(function (x) { return x.split(' ').length >= 12; });
+    };
+    var priors = (prevTexts || []).filter(function (x) { return x && String(x).length > 40; });
+    var fresh = [], exempt = 0;
+    if (!priors.length) return { beats: fresh, exempt: exempt, priors: 0 };
+    var docs = priors.map(clean);
+    sentences(text).forEach(function (line) {
+      var inN = 0;
+      for (var i = 0; i < docs.length; i++) { if (docs[i].indexOf(line) !== -1) inN++; }
+      if (!inN) return;
+      if (BEAT_DISPLAY.test(line)) { exempt++; return; }
+      fresh.push({ text: line, inN: inN });
+    });
+    return { beats: fresh, exempt: exempt, priors: docs.length };
+  }
+
+  /* Where the two thresholds live, decided in one place so they can be tested without a
+   * browser and cannot disagree between the retry and the chip it leaves behind. A reply
+   * is a repeat when the whole of it is largely lifted (the 0.55 the guard has always
+   * used) or when two or more scene beats are: one shared line can be an echo the story
+   * wants, so that marks the reply without spending a generation on it. Display-shaped
+   * lines never count either way — see BEAT_DISPLAY. */
+  var LOOP_CONTAINMENT = 0.55;     /* how much of a reply may be lifted whole before it is a failure */
+  function loopAssessment(score, beats, exempt) {
+    var n = (beats || []).length;
+    return { retry: score >= LOOP_CONTAINMENT || n >= 2, mark: n, exempt: exempt || 0,
+             first: n ? String(beats[0].text || '').slice(0, 180) : '' };
+  }
+
   function rpgStatusPrompt(session, rows) {
     var raw = session && session.rpgStatus;
     if (!raw || raw.enabled !== true) return '';
@@ -2845,6 +2974,7 @@
   /** Build the payload for an OpenAI-compatible endpoint. */
   function buildChat(character, session, history, s, note, finalNote) {
     var stats = {};
+    history = joinCutTurns(history);
     /* v1.39.111: one window for the whole request. Lore, the transcript and
        the style lock all read `win`; nothing opens its own. */
     var win = requestWindow(history, s);
@@ -3098,6 +3228,7 @@
   }
 
   function buildPrompt(character, session, history, s, note, budgetTokens, finalNote) {
+    history = joinCutTurns(history);
     /* v1.39.111: the prompt format reads the same one window as the chat
        format, so the two cannot disagree about what is recent. */
     var win = requestWindow(history, s);
@@ -5658,6 +5789,10 @@
     systemTextOf: systemTextOf, postHistoryMode: postHistoryMode,
     rpgMemoryRule: rpgMemoryRule,
     rpgExampleNote: rpgExampleNote,
+    joinCutTurns: joinCutTurns,
+    repeatedBeats: repeatedBeats,
+    loopAssessment: loopAssessment,
+    LOOP_CONTAINMENT: LOOP_CONTAINMENT,
     rpgReasonIsTemplate: rpgReasonIsTemplate,
     rpgEchoMask: rpgEchoMask,
     cardPromptMode: cardPromptMode,

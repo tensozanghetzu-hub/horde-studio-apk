@@ -1,5 +1,113 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.22 — a cut reply is shown as one turn, and a copied sentence is measured
+
+Round 13 (`uploads/round13/`, 99 rows — the same chat as round 12 continued: rows 1–85 are byte-identical to
+that export). The complaint was not the ledger, and the ledger confirms it: level 5 / 85 XP has moved to
+**level 9 / 170 XP / next 180** with three new `applied` awards (row 87 +20, 94 +30, 96 +35), so v1.48.21's
+example works and stays out of it. What the player described was the prose — *"It keeps replaying the same
+scenes. The black dagger. The antler monster and its minions. The serpent"* — and the file says so harder than
+any impression does: **65 sentences over 40 characters appear verbatim in two or more replies**; the pedestal
+room is entered four times (rows 65, 87, 96, 99) with the same two sentences; the obsidian serpent dies in
+rows 61, 94 and 98 and is paid for twice; rows 88 and 97 are the **same 9-byte input** (`I take it`) and rows
+89 and 98 are the **same reply** (Jaccard 0.38 on 4-gram token sets, `dagger` ×8 vs ×9).
+
+The mechanism, from the rows and their timestamps rather than from a story. **Rows 89, 98 and 99 end with
+`finishReason: "length"` at 2700 / 2709 / 2735 bytes while every other reply in the range is 931–1807 bytes
+with `"stop"`** — the cap is `Max reply length`, default **400 tokens** (`store.js:67`), and it cuts mid-
+sentence. Row 89 ends *"A soft chime sounds in your mind, and a"*; row 90 begins *"translucent window flickers
+into view…"* **47 seconds later**, with no user row between them (row 98 → row 99 is the same shape 35 s
+apart). That pair is a manual Continue, which v1.39.28 deliberately puts in its **own** row, so what the model
+is next shown is an assistant turn whose action never finished followed by a separate turn that starts
+lowercase mid-clause — and an unfinished action in a transcript is an action that has not happened yet, so it
+happens again. Row 99 is the compounding: the row that exists to finish a cut reply **is itself cut**, and it
+re-enters the pedestal chamber a fourth time. Ruled out with data, because each was a plausible story:
+`sceneCast`, `scenePresent` and `chatLorebook` are all `[]` (no lore amplification); the 11 live facts have max
+pairwise content-word Jaccard < 0.30 and 5 were correctly retired at `to=89`; no level/XP fact is injected at
+all (v1.48.19's filter, `api.js:1448` — the line that reads
+`return !/\blevel\b\s*\d|\b\d+\s*(?:XP|EXP)\b|...`, and the stale `XP: 15` narration exists only at rows 15/19/27/47/49/53;
+and the 40-row window is **not yet overflowing** at these cuts (33–40 transcript rows sent), so this is not
+history falling off the end. Auto-recall is not exported, so whether `recallOn` is on for this player is
+unproven here — but note that `recallFor` (`api.js:2917`) builds its query as
+`lastUser + ' ' + (lastReply || '')`, which for a 9-byte
+*"I take it"* is mostly the previous reply's own words: a loop that fetches the scene it just replayed.
+
+The guard that was supposed to catch it already had the right sentence and no way to measure it (`app.js:3485` in the reroll path:
+*"do not replay a scene that already happened earlier in the chat"*, and `app.js:3589` for every reply:
+*"Do not retell, replay or reword anything already in this chat. Continue from the last message and let something
+happen that has not happened yet."*). What it actually tests is
+`App.repeatScore` (`app.js:1451`): five-word shingle **containment of the whole reply**, against the **last five
+replies**, retrying at **0.55**. Measured on these rows, that gate saw 0.658 on row 87 — and 0.429, 0.434,
+0.411, 0.409 on rows 89, 96, 98, 99. A model that re-runs three beats inside 2.7 kB of new prose is
+*mostly* new by that definition; and a beat lifted from row 65 is 33 replies back, outside its window entirely.
+
+Two changes, both about what the model is shown. (1) `joinCutTurns(history)` in `api.js`, applied in `buildChat`
+and `buildPrompt` before the window is computed: an assistant row cut at the cap and the assistant row that
+resumes it are presented as **one turn**, joined with a space because the seam is mid-sentence. Storage is
+untouched — the bubbles the player read stay two, "Finish cut-off replies" is unaffected, and the fold never
+invents a turn: `continuationOf` is honoured when present (the exact marker `app.js:3408` writes, trusted even
+when `finishReason` was never recorded, and refused when it points at another row), and the adjacency fallback
+is narrowed to exclude burst parts (`app.js:5237` gives one reply several bubbles) and mismatched
+`speakerId` (a group scene must not be glued). Chains fold too — a scene cut twice arrives as one turn — and
+the merged row carries `createdAt`/`created`/`id`/`speakerName` forward so nothing downstream sees a speaker
+vanish. On this chat: 99 rows → 97, and the **dangling seam count in the built request goes 1 → 0** for the
+requests at rows 91 and 99. (2) `repeatedBeats(text, prevTexts)` + `loopAssessment(score, beats, exempt)`: a
+beat is a sentence of **12+ words appearing verbatim** in a prior reply, matched against the last **12**
+replies (`beatPriors` in app.js), and `loopAssessment` is the one place both thresholds live so the retry and
+the chip cannot drift — retry at **2+ beats**, mark at 1. Judged on the real rows: 87, 89, 96, 98, 99 fire (98 carries 17
+beats against the twelve priors, 2 of them verbatim from 89); 92, 94 and 81 produce nothing, and 92/94 each
+exempt exactly the chime line — that discrimination is the whole point of the change. Motif totals across the
+51 assistant replies, for the record: `dagger` 73, `black sand` 24, `antler` 20, `serpent` 19, `pedestal` 5.
+Across the whole chat the rule is quiet: of **48** assistant replies with three or more priors, **5 retry and
+1 is marked**, and those six are rows 87, 89, 90, 96, 98, 99 — exactly the range the player complained about;
+the other 42 produce nothing, including rows 81/83/85 which each carry the ten-times chime sentence (they are
+clean because it is display-shaped, not because they were skipped). `CARDS.md` gained the author-facing
+consequence: a ritual sentence of 12+ words pasted every turn is now indistinguishable from a loop, so keep it
+short or vary it, and do not write a "do not repeat yourself" paragraph to fight this — that order already
+exists and is not what fails.
+The `.md` half of the pair carries no author's note either (its only sections are the ledger and the memory),
+so the round-11 note's current text stays unverified — the fix does not rest on it, because it changes what is
+shown rather than what is commanded. And the player-side lever is named exactly: the **Reroll** chip under the
+reply, `views.js:3465`, with `+📝` beside it for a steering note. One exemption, and it is **semantic, not
+a count**: `BEAT_DISPLAY` skips lines shaped like a status readout, because this chat opens ten replies with
+*"a soft chime sounds in your mind, and a translucent window flickers into view before your eyes"* — that is the
+card being obeyed. My first version exempted anything shared by ≥half the priors, which is unmeasurable in both
+directions (three priors sharing a line is a majority, so it exempted the very sentences it was written to
+catch); the shape test is the same judgement the ledger mask already makes, so it cannot need a second opinion.
+The player is told rather than left to wonder: `Views.replyFooter` gains *"repeats N sentences from earlier in
+this chat"*, next to the truncation line that already names the cap.
+
+Two of my own bugs, found only by measuring, both pinned now. (a) The exemption bug above, which reported **0
+beats on rows 96 and 98 whose prose is word-for-word identical**. (b) I normalised away punctuation *before*
+splitting on it, so every reply became one long "sentence" that could match nothing — a check that cannot fire
+is worse than no check because it reads as a clean bill of health. Also my first run of the reference-count
+probe mixed user rows into the priors (off-by-one) and every "no repeats found" it printed was an artefact; and
+`joinCutTurns` indexed one row past the end to ask it a question, which **threw inside every request** for a
+chat whose last row is a continuation — the new suite catches it in `lastIsTail`.
+
+New suite `tests/loop-beats-test.js` (7 tests, `node:test` + `vm`, no browser): the fold (one turn, input array
+byte-identical, `merged` counted, same array back when nothing folds, chains, `{role,content}` rows, the two
+shapes it must not merge, the marker in both directions), both builders (nothing ends on a severed clause; the
+prompt shape fuses under one speaker label), the sentence split (a beat is a sentence not a reply; a newline is
+a boundary), the exemption, `loopAssessment`'s thresholds and its 180-char cap, and a source check that app.js
+asks the rule instead of restating it. `tools/mutation-check.py` gained **6** entries (**194**, and the full run is
+194 killed / 0 survived / 0 anchors lost): the fold switched off, beats matched against text that was never
+split, the display line charged as a repeat, one shared sentence spending two generations, the fused turn
+still reporting the cut it repaired, and the sentence-length floor raised past every sentence in the fixture.
+Battery after the stamp and the channel rebuild: **146 files, 0 FAIL lines — 144 ran and passed here, 2
+skipped** (`typing-test.js`, `update-test.js`, which print `SKIP … playwright-core is not installed`; a green
+sweep is not those two being green, and saying so is the difference between a battery and a guess).
+`version-consistency-test.js` goes red the moment `api.js` or `app.js` changes — it compares the channel APK's
+embedded bytes with the source — and is made green again only by the stamp + build + `build-channel.py`, which
+is the point of it: 28 passed, 0 failed after the build. One flake worth recording rather than burying: the
+harness's baseline gate reported `export-md-test.js` failing once and refused to run; 13 standalone runs and 3
+under load afterwards are all 44/0, and that suite reads only the export path in `api.js`/`app.js`, so it is a
+`timeout 90` under contention, not this change. `loopAssessment`'s optional call came out of it too: four
+suites stub `API` with a partial object (`sendfail`, `msgtail`, `rerollswap`, `wakelock`), and my first version
+threw `API.loopAssessment is not a function` inside the reply handler for them — 24 assertions red, all fixed
+by calling it the way this file calls every helper, with the degraded path reading `API.LOOP_CONTAINMENT`
+rather than a second `0.55` typed into app.js.
+
 ## v1.48.21 — the request carries a worked example of the block it asks for
 
 Round 12 (uploads/round12/, 85 rows): the masking is done — `XP: 15` survives only on rows 15/19/27/47/49/53,
@@ -21,7 +129,7 @@ proposal whose `reason` is still the placeholder `brief reason` — an echoed te
 same judgement `rpgEchoMask` makes about a stale figure — compared by folded exact equality, never substring,
 so "No brief reason to wait" still pays. New suite `tests/rpg-example-test.js` (7 tests) asserts placement in
 the last 640 chars, one-per-request, both shapes, the off states, spec/example byte-identity read back out of
-the request, and the echo guard; The battery is 144 files, 142 green here, 0 failing (`rpg-status-test.js` is one of the three that then
+the request, and the echo guard, and that the note text is the card's own name rather than a literal written into a test. The battery is 144 files, 142 green here, 0 failing (`rpg-status-test.js` is one of the three that then
 stopped being vacuous). `tools/mutation-check.py` gained 8 entries (188 total), one of which — the
 example shuffled to the front of the tail — survived the first version of the suite and is what made the
 position check explicit. Two shipped test bugs found on the way: `rpg-status-test.js` asserted tail-vs-sheet

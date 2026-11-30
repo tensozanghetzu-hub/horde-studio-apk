@@ -35,6 +35,43 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.22: a beat copied from an earlier reply, and a cut reply shown as one turn ----
+    ("the fold is turned off, so a cut turn dangles again",
+     'api.js',
+     "      if (!took) { out.push(m); continue; }",
+     "      if (false) { out.push(m); continue; }",
+     ['loop-beats-test.js']),
+
+    ("a beat matched against the unsplit reply, so it can never be found",
+     'api.js',
+     "    var priors = (prevTexts || []).filter(function (x) { return x && String(x).length > 40; });",
+     "    var priors = (prevTexts || []).filter(function (x) { return x && String(x).length > 40 && false; });",
+     ['loop-beats-test.js']),
+
+    ("the display line the card asked for charged as a repeat",
+     'api.js',
+     "      if (BEAT_DISPLAY.test(line)) { exempt++; return; }",
+     "      if (false) { exempt++; return; }",
+     ['loop-beats-test.js']),
+
+    ("one shared sentence spends two generations",
+     'api.js',
+     "    return { retry: score >= LOOP_CONTAINMENT || n >= 2, mark: n, exempt: exempt || 0,",
+     "    return { retry: score >= LOOP_CONTAINMENT || n >= 1, mark: n, exempt: exempt || 0,",
+     ['loop-beats-test.js']),
+
+    ("the fused turn keeps reporting the cut it repaired",
+     'api.js',
+     "        if (list[j + 1].finishReason) fr = list[j + 1].finishReason;",
+     "        if (false) fr = list[j + 1].finishReason;",
+     ['loop-beats-test.js']),
+
+    ("no sentence is long enough to be a beat, so nothing is ever found",
+     'api.js',
+     "        .filter(function (x) { return x.split(' ').length >= 12; });",
+     "        .filter(function (x) { return x.split(' ').length >= 99999; });",
+     ['loop-beats-test.js']),
+
     # ---- v1.47.0: card `use_regex`, behind the player's switch ---------------
     ("a card can approve itself (regex gate dropped)",
      'api.js',

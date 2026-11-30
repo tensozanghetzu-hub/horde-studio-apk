@@ -343,6 +343,20 @@ placeholder be the whole answer: a reply whose `reason` is still the literal `br
 template rather than a settlement, and it is dropped, so the card should keep telling the model to name what
 happened.
 
+**A recurring line of your own is now measurable, so make it short or make it vary.** Since v1.48.22 the app
+compares each reply against the twelve before it, at sentence scale: a run of **twelve or more words** that
+appears verbatim in an earlier reply is a copied beat, two of them get the reply rewritten (with the copied
+line quoted back), one is recorded in the reply's footer. This exists because a model that loops does not
+usually copy a reply — it re-performs a scene inside new prose, and whole-reply similarity never noticed. Two
+things this means for a card. A ritual sentence you *want* repeated — a greeting, a catchphrase, the line your
+status display opens with — should be kept under twelve words, or written to vary; a long one you paste every
+turn is indistinguishable from a loop by anything that reads the transcript, and the exemption is for
+ledger-shaped lines (`Level: 7`, `XP: 145`, a status window), not for prose. And do not add a "do not repeat
+yourself" paragraph to `post_history_instructions` to fight a loop: that order is already in the request, in
+stronger form, and it is not what fails. When a chat genuinely replays itself the cause is usually a reply cut
+in half by the player's **Max reply length**, which leaves a beat unfinished and the next reply finishes it a
+second time — nothing your instructions can outvote.
+
 | Field in `changes[]` | Ops | Value the app keeps | Kept when |
 |---|---|---|---|
 | `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then clamped to the turn's cap, which every `xp` row in the turn shares |

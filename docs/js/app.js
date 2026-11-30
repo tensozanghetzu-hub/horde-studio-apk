@@ -3576,6 +3576,13 @@
       return m.role === 'assistant' && m.text && (!target || m.id !== target.id);
     }).slice(-5).map(function (m) { return m.text; });
 
+    /* Beat matching looks further back than the score does. A whole-reply copy shows up
+       in the last few replies; a re-performed scene beat in round 13 was lifted from row
+       65, thirty replies earlier, and the file carried 65 sentences repeated verbatim. */
+    var beatPriors = (st.messages || []).filter(function (m) {
+      return m.role === 'assistant' && m.text && (!target || m.id !== target.id);
+    }).slice(-12).map(function (m) { return m.text; });
+
     /* Once a few replies exist, say plainly that the scene must move. This is
        what stops the loop before it starts; the retry above catches the rest. */
     if (!rerollSeam && priorReplies.length >= 3) {
@@ -3613,9 +3620,14 @@
       }
     }
 
-    var loopTries = 0, bestText = '', bestScore = 2;
+    var loopTries = 0, bestText = '', bestScore = 2, loopBeat = '';
     function generateOnce() {
-      var extra = opts.continueFor ? null : (loopTries ? LOOP_ORDER : null);
+      /* An order not to repeat is worth more when it quotes the thing repeated: the model
+         cannot tell, from "do not replay any beat above", which of forty rows it means. */
+      var extra = opts.continueFor ? null : (loopTries
+        ? LOOP_ORDER + (loopBeat ? '\nThe sentence you took from an earlier reply, which is already '
+            + 'in the transcript and needs no second telling:\n\u201c' + loopBeat + '\u201d' : '')
+        : null);
       return API.generate({
       settings: (loopTries ? Object.assign({}, charSettings, {
         temperature: Math.min(1.25, Math.round(((parseFloat(charSettings.temperature) || 0.85) + 0.12 * loopTries) * 100) / 100)
@@ -3651,10 +3663,31 @@
       }).then(function (text) {
         text = (text || '').trim();
         var score = priorReplies.length ? App.repeatScore(text, priorReplies) : 0;
-        if (score < bestScore) { bestScore = score; bestText = text; }
+        /* A continuation is *asked* to run on from the cut sentence, so scoring its
+           overlap would retry the one thing it is for; and a plain Continue never
+           re-enters this branch, because it carries no LOOP_ORDER to re-issue. */
+        var found = (!opts.continueFor && beatPriors.length && API.repeatedBeats)
+          ? API.repeatedBeats(text, beatPriors) : { beats: [], exempt: 0 };
+        /* Called optionally, the way this file calls every API helper: a caller that
+           supplies a partial API (the world run, a test harness) keeps the containment
+           gate it always had instead of throwing inside the reply handler. */
+        var verdict = API.loopAssessment ? API.loopAssessment(score, found.beats, found.exempt)
+          : { retry: score >= (API.LOOP_CONTAINMENT || 0), mark: 0, exempt: 0, first: '' };
+        /* the loser of a retry race is judged on the same rule, so a take with two
+           recycled beats never wins against one with none just because it ran first */
+        var eff = score + (verdict.mark ? 0.5 : 0);
+        if (eff < bestScore) { bestScore = eff; bestText = text; }
         /* A near-copy of an earlier reply is a failed generation, not a
-           creative choice: spend up to two more passes before showing it. */
-        if (score >= 0.55 && loopTries < 2 && text) {
+           creative choice: spend up to two more passes before showing it.
+           v1.48.22: one long sentence, word for word, is the same failure at a
+           smaller scale — 0.55 containment could never see it, which is why
+           round 13 replayed the pedestal, the serpent and the eye verbatim. */
+        /* Two beats to spend a retry, one to say so afterwards: a single shared line can
+           be an echo the story wants (a catchphrase thrown back), and burning two extra
+           generations on that is worse than the chip. Every reply this chat actually
+           looped on carries three or more. */
+        if (verdict.retry && loopTries < 2 && text) {
+          loopBeat = verdict.first;
           loopTries++;
           msg._stream = '';
           App.genSet('That reply repeated an earlier one — writing a different one…');
@@ -3673,6 +3706,14 @@
       App.genStop();
       var fin = API.lastFinish ? API.lastFinish() : null;
       if (fin) msg.finishReason = fin;
+      /* Recorded on the reply, shown as a chip: a retried loop that still repeats is
+         the player's information, not a thing to keep re-asking the model for. */
+      if (API.repeatedBeats && API.loopAssessment && !opts.continueFor) {
+        var rb = API.repeatedBeats(text, beatPriors);
+        var mark = API.loopAssessment(0, rb.beats, rb.exempt).mark;
+        if (mark) msg.repeatBeats = mark; else delete msg.repeatBeats;
+        if (mark) loopTries = 0, loopBeat = '';   /* consumed: a reroll starts clean */
+      }
       var statusProposal = API.parseRpgUpdate ? API.parseRpgUpdate(text) : null;
       var continuityProposal = API.parseContinuityUpdate ? API.parseContinuityUpdate(text) : null;
       /* "Never emitted a block" and "emitted one we could not read" want opposite

@@ -3376,15 +3376,24 @@
       cut = !/[.!?\u2026"\u201d\u2019)\]]\s*$/.test(String(body).trim());
     }
     if (!cut) return words + ' \u00b7 complete';
+    /* v1.48.22: a reply that re-performs an earlier beat is said here, in the same voice
+       as the cap above it, because the two arrive together — a cut reply leaves the beat
+       unresolved and the next one retells it. Nothing is edited and nothing is blamed:
+       the chip counts what was lifted and leaves the call to the player. */
+    var rep = '';
+    if (m.repeatBeats) {
+      rep = ' \u00b7 repeats ' + m.repeatBeats + ' sentence' + (m.repeatBeats > 1 ? 's' : '') +
+        ' from earlier in this chat';
+    }
     if (m.finishReason === 'length') {
       var cap = (s && s.maxTokens) || API.DEFAULT_MAX_TOKENS;
       return words + ' \u00b7 the model hit your ' + cap + '-token limit, so it stopped mid-thought ' +
-        '\u00b7 Continue finishes it';
+        '\u00b7 Continue finishes it' + rep;
     }
     if (m.finishReason === 'stop') {
-      return words + ' \u00b7 the model chose to stop before finishing';
+      return words + ' \u00b7 the model chose to stop before finishing' + rep;
     }
-    return words + ' \u00b7 it stopped mid-sentence; Continue finishes it';
+    return words + ' \u00b7 it stopped mid-sentence; Continue finishes it' + rep;
   }
   Views.replyFooter = replyFooter;
 
