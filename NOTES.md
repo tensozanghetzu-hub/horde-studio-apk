@@ -1,5 +1,23 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.20 — the elision is silent, and the ledger's numbers are written into the card
+
+Round 11 (uploads/round11/): the masking in v1.48.19 worked — replaying the export through the shipped build
+shows 0 stale `XP: 15` figures reaching the model, and `Blu is Level 1 with 15 XP` was retired at message 71
+(`to: 71`) with no replacement level fact written. But rows 61 and 71 contain the *marker sentence*
+v1.48.19 left in the window's place, reproduced verbatim as the model's own prose, and neither carries a
+payload (`{` appears zero times in all nine replies from row 55 on, several of which settle a kill). A
+paragraph in the assistant's voice is a template whatever it says. So: `rpgEchoMask` now elides silently (no
+replacement text; a recital-only paragraph disappears, a mixed one keeps its prose), it also recognises the
+v1.48.19 marker as app residue so existing chats stop feeding it back, and the reason for the gap moved into
+the block itself — where it reads as an order and not as the next line of the scene. New in the same release:
+`rpgMacros` expands `{{rpg.level}}`, `{{rpg.xp}}`, `{{rpg.next}}`, `{{rpg.toNext}}` and `{{rpg.rule}}` from
+the live `rpgView` in `postHistoryText` (tail and sheet) and in `directiveBlock`'s `progression` line, so a
+card can state the figures without asking the model to remember them; with the sheet off each resolves to the
+empty string, and the 600-char directive cap is still measured on the card's own text before expansion. Tests:
+`rpgEchoMask` asserts the marker is gone from the prompt and that the input rows are byte-identical
+afterwards, `rpgMacros` asserts both placements, the off-state, an unknown key, and truncation;
+`tools/mutation-check.py` gained 8 entries (180 total). `CARDS.md` gained the macro paragraph.
 ## v1.48.19 — an echoed status window is masked out of what the model reads
 
 Round 10 of the ledger chat (§22): the reward loop worked — 4 proposals, all applied, 0 to 85 XP, level 5 —

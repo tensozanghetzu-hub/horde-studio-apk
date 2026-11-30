@@ -290,6 +290,15 @@ the model has to reconcile, and the app wins the argument while the model writes
 Give the card the *judgement* ("an ambush survived is worth more than a rumour repeated") and leave
 it the *numbers*.
 
+**If your card shows the numbers, let the app write them.** Five macros are expanded in
+`progression` and in `post_history_instructions` on every request, from the same ledger the sheet displays:
+`{{rpg.level}}`, `{{rpg.xp}}`, `{{rpg.next}}` (the threshold total), `{{rpg.toNext}}` (what is left this
+level) and `{{rpg.rule}}` (the curve in words). A card that says *"the window reads Level {{rpg.level}},
+XP {{rpg.xp}}, next at {{rpg.next}} total"* can never be a turn out of date, because the sentence the model
+reads is rebuilt each turn rather than recalled. With tracking off there is no ledger to read and every one
+of them resolves to **nothing** — not to a stale figure, not to a brace — so put your display line under
+that condition ("if these come through empty, write no window at all") and the absence reads as what it is.
+
 **A window the model wrote is not the window it is given.** A card that asks for a status display in
 the prose gets one, and since v1.48.19 the app takes the *stale* copies out of what the model reads: an
 earlier reply's lines that recite the ledger (`Level:`, `XP:`, the threshold arithmetic) are masked in the

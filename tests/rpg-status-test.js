@@ -181,7 +181,7 @@ const ECHO = 'A chime sounds in your mind, and a translucent window flickers int
   'The tunnel ahead slopes downward.';
 const masked = API.rpgEchoMask(ECHO, { rpgStatus: { enabled: true } });
 assert(!/^PLAYER RPG STATUS/m.test(masked), 'the copied window is not shown to the model again');
-assert(/An earlier reply reproduced the status window here/.test(masked), 'its place is marked with the reason');
+assert(masked.indexOf('[An earlier reply') === -1, 'and nothing is left in its place to copy: the elision is silent');
 assert(/The tunnel ahead slopes downward./.test(masked) && /A chime sounds in your mind/.test(masked),
   'the story under it stays: masking is about the ledger, not censorship of the scene');
 assert.strictEqual(API.rpgEchoMask(ECHO, { rpgStatus: { enabled: false } }), ECHO,
@@ -230,9 +230,9 @@ const maskHistory = [{ role: 'user', text: 'the corridor opens' },
   { role: 'assistant', text: ECHO, rpgProposalState: 'applied', rpgAward: { xp: 30, from: 15, at: 46, label: '+30 XP', reason: 'cleared the gate' } }];
 const maskChat = API.buildChat(maskChar, maskSession, maskHistory, maskSettings, '').map(function (m) { return m.content; }).join('\n\n');
 const maskPrompt = API.buildPrompt(maskChar, maskSession, maskHistory, maskSettings, '');
-assert(!/\nLevel: 1\n/.test(maskChat) && /An earlier reply reproduced the status window/.test(maskChat),
-  'the chat format sends no stale window');
-assert(!/\nLevel: 1\n/.test(maskPrompt) && /An earlier reply reproduced the status window/.test(maskPrompt),
+assert(!/\nLevel: 1\n/.test(maskChat) && maskChat.indexOf('An earlier reply') === -1,
+  'the chat format sends no stale window and no note about it');
+assert(!/\nLevel: 1\n/.test(maskPrompt) && maskPrompt.indexOf('An earlier reply') === -1,
   'the prompt format sends no stale window either');
 assert(/Level: 5/.test(maskChat) && /XP: 85/.test(maskChat), 'and the live block is what remains standing');
 /* The rows are handed over by reference — `requestWindow` slices the array, not the
@@ -243,7 +243,16 @@ assert.strictEqual(maskHistory[1].text, ECHO, 'the stored reply keeps its window
 assert.strictEqual(maskHistory[0].role, 'user', 'and no row is added, dropped or reordered on the way out');
 
 const noTail = API.rpgEchoMask('X\n\nPLAYER RPG STATUS \u2014 APP-MANAGED LEDGER\nLevel: 1', { rpgStatus: { enabled: true } });
-assert(/^X\n\n\[An earlier[^\]]*\]$/.test(noTail), 'a window ending the reply becomes the marker and nothing else: ' + JSON.stringify(noTail));
+assert(noTail === 'X', 'a window ending the reply simply stops being there: ' + JSON.stringify(noTail));
+/* v1.48.20: the marker v1.48.19 left behind is now itself app residue, and round 11's
+   rows 61 and 71 prove a model will copy it as prose. It goes, whole paragraph and all. */
+const R11 = 'The serpent goes still.\n\n[An earlier reply reproduced the status window here. Those were that ' +
+  'turn\u2019s numbers, and the total has moved since; the PLAYER RPG STATUS block in this request is the one ' +
+  'that is true now, so quote that and do not write a window from memory.]\n\nBeyond the trench, sand.';
+const r11 = API.rpgEchoMask(R11, { rpgStatus: { enabled: true } });
+assert(r11.indexOf('An earlier reply') === -1, 'the 1.48.19 marker is not offered back to the model');
+assert(/The serpent goes still/.test(r11) && /Beyond the trench/.test(r11), 'the scene on both sides of it stays');
+assert(API.rpgEchoMask(R11, { rpgStatus: { enabled: false } }) === R11, 'and only while a ledger is being kept');
 
 /* ---- v1.48.19: the block outranks the copy, and the ledger owns its numbers ---- */
 const SHEET = { enabled: true, level: '5', xp: 85, xpBase: 0, xpToNext: 100, suggestionsEnabled: true,
@@ -267,10 +276,16 @@ assert(!/SINCE YOUR LAST REPLY/.test(noAward), 'nothing approved since the last 
 const sameTotal = API.rpgStatusPrompt({ rpgStatus: Object.assign({}, SHEET, { xp: 65, level: '4', xpToNext: 80 }) },
   [rowWith({ rpgAward: { xp: 0, from: 65, label: '+0 XP' } })]);
 assert(!/SINCE YOUR LAST REPLY/.test(sameTotal), 'an approval that moved no XP leaves the maths alone');
-assert(/A status window that appears in an earlier reply is a copy of an older block/.test(withDrift),
+assert(/Your own earlier replies are not a source/.test(withDrift),
   'the block says outright that the transcript version is stale');
 assert(/the numbers in this block are the only ones true as of this request/.test(withDrift),
   'and which of the two to believe');
+assert(/Those lines are removed from the history sent to[\s\S]{0,30}so nothing there is yours to repeat/.test(withDrift),
+  'v1.48.20: the elision is described HERE, once, instead of in a paragraph the model would copy');
+assert(withDrift.indexOf('An earlier reply') === -1,
+  'and the block does not quote the marker sentence it is replacing');
+assert(/quote them in a window only if this reply earned one/.test(withDrift),
+  'a window is still allowed when the turn earned it: the card asks for one');
 
 /* the memory half: no ledger numbers in durable facts, and no stale copy in the prompt */
 assert(/write NO fact that states/.test(API.rpgMemoryRule({ rpgStatus: { enabled: true } })),
@@ -292,6 +307,51 @@ assert(!/Blu is Level 1 with 15 XP/.test(sheetOn),
 const sheetOff = API._charSheet({ name: 'Solo Leveling RPG', persona: '', scenario: '' },
   { userName: 'Blu' }, { facts: MEM.facts }, [], 0, {});
 assert(/Blu is Level 1 with 15 XP/.test(sheetOff), 'without a ledger nothing may be hidden from the memory');
+
+/* ---- v1.48.20: the card can print a live number instead of recalling one ---- */
+const MAC = 'Show the window: Level {{rpg.level}}, XP {{rpg.xp}} of {{rpg.next}}, {{rpg.toNext}} to go. Rule: {{rpg.rule}}.';
+const filled = API.rpgMacros(MAC, { rpgStatus: Object.assign({}, SHEET, { rule: SHEET.rule }) });
+assert(/Level 5, XP 85 of 100, 15 to go/.test(filled), filled);
+assert(/20 XP per level/.test(filled), 'the rule sentence rides along: ' + filled);
+assert(filled.indexOf('{{rpg.') === -1, 'no brace survives into the prompt');
+assert(API.rpgMacros(MAC, { rpgStatus: Object.assign({}, SHEET, { enabled: false }) }) ===
+  'Show the window: Level , XP  of ,  to go. Rule: .',
+  'with the sheet off every one resolves to nothing, never to a stale figure');
+assert(API.rpgMacros(MAC, {}) === 'Show the window: Level , XP  of ,  to go. Rule: .', 'and so does no session at all');
+assert(API.rpgMacros('no macros here', { rpgStatus: SHEET }) === 'no macros here', 'a note without them is not rebuilt');
+assert(API.rpgMacros('{{rpg.bogus}}', { rpgStatus: SHEET }) === '', 'an unknown key resolves to nothing, not to braces');
+/* and it reaches the note through the one path that renders it, in both placements */
+const macroChar = { name: 'Solo Leveling RPG', description: '', persona: '', first_mes: '', mes_example: '',
+  postHistory: MAC, postHistoryPosition: 'tail' };
+const inTail = API.buildChat(macroChar, { rpgStatus: SHEET }, [{ role: 'user', text: 'go on' }],
+  { userName: 'Blu', systemPrompt: '', styleLock: false }, '').map(function (m) { return m.content; }).join('\n\n');
+assert(/Level 5, XP 85 of 100, 15 to go/.test(inTail), 'the tail placement expands them');
+const inSheet = API.buildChat(Object.assign({}, macroChar, { postHistoryPosition: 'sheet' }), { rpgStatus: SHEET },
+  [{ role: 'user', text: 'go on' }], { userName: 'Blu', systemPrompt: '', styleLock: false }, '')
+  .map(function (m) { return m.content; }).join('\n\n');
+assert(/Level 5, XP 85 of 100, 15 to go/.test(inSheet), 'and so does the sheet placement — one renderer, two homes');
+/* `progression` is a directive line, a different path through the sheet, and an author
+   who put the figures there is entitled to the same expansion. */
+const dirSheet = API._charSheet({ name: 'Solo Leveling RPG', persona: '', scenario: '',
+  directives: { progression: 'The window reads Level {{rpg.level}}, XP {{rpg.xp}}, next at {{rpg.next}} total, {{rpg.toNext}} to go. Curve: {{rpg.rule}}.' } },
+  { userName: 'Blu' }, { rpgStatus: SHEET }, [], 0, {});
+assert(/Level 5, XP 85, next at 100 total, 15 to go\. Curve: 20 XP per level\./.test(dirSheet),
+  'the ledger macros expand in a directive line too');
+assert(!/\{\{rpg\./.test(dirSheet), 'and no brace reaches the model from a directive');
+/* The 600-character cap is measured on the card's own words, so the figures the app
+   substitutes can never push an author's sentence over the line they wrote. */
+const long = 'x'.repeat(599);
+const capSheet = API._charSheet({ name: 'X', persona: '', scenario: '',
+  directives: { progression: long + ' Level {{rpg.level}}' } }, { userName: 'Blu' }, { rpgStatus: SHEET }, [], 0, {});
+assert(capSheet.indexOf('truncated by Horde at 600') !== -1, 'the cut still happens at 600 of the card\u2019s text');
+assert(/ Level 5(?:\s|\n|$|\[truncated)/.test(capSheet) || capSheet.indexOf('{{rpg.level}}') === -1,
+  'and the macro that survived the cut is still expanded, not left as braces');
+assert(capSheet.indexOf('{{rpg.') === -1, 'no brace survives a truncation either');
+
+assert(API.buildChat(Object.assign({}, macroChar, { postHistoryPosition: 'sheet' }), {},
+  [{ role: 'user', text: 'go on' }], { userName: 'Blu', systemPrompt: '', styleLock: false }, '')
+  .map(function (m) { return m.content; }).join('\n\n').indexOf('{{rpg.') === -1,
+  'with no ledger the braces are gone from the request either way');
 
 /* ---- the grammar of a rule: one parser, no silent default to "you do it" ---- */
 assert.strictEqual(API.rpgRule('manual').curve, 'manual');

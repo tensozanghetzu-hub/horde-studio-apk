@@ -108,9 +108,37 @@
     var m = String((char && char.postHistoryPlacement) || '');
     return m === 'tail' || m === 'off' ? m : 'sheet';
   }
-  function postHistoryText(char, s) {
+  function postHistoryText(char, s, session) {
     var raw = String((char && char.postHistory) || '').trim();
-    return raw ? macros(plainText(raw), char, s) : '';
+    return raw ? rpgMacros(macros(plainText(raw), char, s), session) : '';
+  }
+
+  /* v1.48.20: the one way a card can show a live number without the model having to
+   * remember one. Round 10 showed the model copying its own last window instead of the
+   * block it was handed; round 11 showed it copying the app's note about that. Both are
+   * the same mistake — a figure recalled from the transcript — so the figure now arrives
+   * already written: `{{rpg.level}}`, `{{rpg.xp}}`, `{{rpg.next}}`, `{{rpg.toNext}}` and
+   * `{{rpg.rule}}` are substituted in the card's own instruction on every request, from
+   * the same view the sheet displays. A card that asks for "Level: {{rpg.level}}" cannot
+   * be quoting yesterday's level, because the sentence it is reading was rewritten tonight.
+   * With tracking off there is no ledger to read, so each one resolves to nothing rather
+   * than to a stale figure or a brace — a card's fallback line about an absent block then
+   * has something to fall back on. */
+  function rpgMacros(text, session) {
+    var t = String(text || '');
+    if (t.indexOf('{{rpg.') === -1) return t;
+    var raw = session && session.rpgStatus;
+    var v = raw && raw.enabled === true ? rpgView(raw) : null;
+    var fill = function (key) {
+      if (!v) return '';
+      if (key === 'level') return String(v.status.level || '1');
+      if (key === 'xp') return String(v.xp);
+      if (key === 'next') return String(v.nextAt);
+      if (key === 'tonext' || key === 'toNext') return String(v.toNext);
+      if (key === 'rule') return v.text || '';
+      return '';
+    };
+    return t.replace(/\{\{\s*rpg\.([A-Za-z]+)\s*\}\}/g, function (all, key) { return fill(key.toLowerCase()); });
   }
 
   function macros(text, char, s) {
@@ -1308,7 +1336,7 @@
      transcript out of the request. 600 characters per field is about 150 tokens -
      more than most cards want and far less than most players paste. */
   var DIRECTIVE_CHARS = 600;
-  function directiveBlock(char, s) {
+  function directiveBlock(char, s, session) {
     var d = (char && char.directives) || {};
     var lines = [];
     DIRECTIVES.forEach(function (pair) {
@@ -1319,7 +1347,11 @@
       /* expanded like every other piece of card-authored text, so an author can
          write {{char}}/{{user}} here and does not have to know which fields this
          app runs macros through */
-      lines.push(pair[1] + ': ' + macros(txt, char, s) + (cut ? ' [truncated by Horde at ' + DIRECTIVE_CHARS + ' characters]' : ''));
+      /* the ledger macros are expanded after the cap is applied to the author's own words, so a
+       * card never loses its sentence to numbers it did not write, and never gains 600 characters
+       * of figures it did. */
+      lines.push(pair[1] + ': ' + rpgMacros(macros(txt, char, s), session) +
+        (cut ? ' [truncated by Horde at ' + DIRECTIVE_CHARS + ' characters]' : ''));
     });
     return lines.length ? 'CARD INSTRUCTIONS FOR HORDE STUDIO:\n' + lines.join('\n') : '';
   }
@@ -1426,7 +1458,7 @@
     if (sceneNote && scenePlacement === 'memory') parts.push('Scene note: ' + sceneNote);
     var continuity = continuityPrompt(session);
     if (continuity) parts.push(continuity);
-    var post = postHistoryMode(char) === 'sheet' ? postHistoryText(char, s) : '';
+    var post = postHistoryMode(char) === 'sheet' ? postHistoryText(char, s, session) : '';
     if (post) parts.push(post);
     if (sceneNote && scenePlacement !== 'character' && scenePlacement !== 'memory') parts.push('Scene note: ' + sceneNote);
     if (groups.after.length) {
@@ -1434,7 +1466,7 @@
         return '- ' + macros(plainText(e.content), char, s);
       }).join('\n'));
     }
-    var dirs = directiveBlock(char, s);
+    var dirs = directiveBlock(char, s, session);
     /* Labelled rather than appended bare: the sheet is a list of things the
        model is told, and an instruction with no heading is the kind of line a
        model reads as fiction. It sits last inside the sheet, above the examples
@@ -2187,42 +2219,44 @@
       'would notice it, and read this block for the numbers.';
   }
 
-  var RPG_STATUS_HEAD = 'PLAYER RPG STATUS \u2014 APP-MANAGED LEDGER';
-  /* Which lines of a copied window are ledger recital: the header the app injected, the
-   * two numbers, the arithmetic line, and the fields the block owns. A payload is NOT
-   * one of them — a reply's proposal is part of what the model said and why, and the
-   * reader has its own rules for it — and neither is story prose, so both stay. */
-  var LEDGER_LINE_RE = /^\s*(PLAYER RPG STATUS|Level:?\s*\d+\s*$|Level:\s*\d|XP:\s*\d|Level \d+ needs \d+ XP|XP target for next level|Attributes:|Skills:|Inventory:|Player notes:|REFUSED BY THE PLAYER|APPROVED BY THE PLAYER|SINCE YOUR LAST REPLY|Do not silently change)/i;
-  var MASK_NOTE = '[An earlier reply reproduced the status window here. Those were that turn\u2019s numbers, and the total has moved since; the PLAYER RPG STATUS block in this request is the one that is true now, so quote that and do not write a window from memory.]';
-
   /* v1.48.19: the transcript is a stronger teacher than the prompt. Round 10's chat
-   * shows a model copying its own first status window for thirty-eight messages: rows
-   * 14, 18, 26, 46, 48 and 52 all print `Level: 1 · XP: 15` verbatim, and the ledger
-   * left that number at row 46 (level 3 by row 48, level 4 by row 52). The block in
-   * this request said so, and the copy won. So an echoed window is taken out of what
-   * the model is shown, and its place is marked with the reason. The stored reply is
-   * NOT rewritten — the player keeps the scene as it was written — and the card's own
-   * instruction (quote the numbers from the block) is satisfied by the live block,
-   * which is the only window a masked transcript leaves standing. */
+   * shows a model copying its own first status window for thirty-eight messages, so the
+   * recital is taken out of what it is shown. The stored reply is never rewritten: this
+   * is an edit to the request, not to the chat, and an export still shows the window.
+   * v1.48.20 changed the SHAPE of the edit, because round 11 came back with a new
+   * artifact: rows 61 and 71 hold the explanatory sentence v1.48.19 set down in place of
+   * the window, word for word, written by the model as its own prose. A paragraph that
+   * tells the model what used to be there is still a paragraph in the model's voice, and
+   * it copies that too. So the elision is silent now — nothing is left to imitate — and
+   * it eats the 1.48.19 marker as well, so the chats that already hold one stop feeding
+   * it back. The reason for the gap is said once, in the block, where it reads as an
+   * order rather than as the next line of the scene. */
+  var RPG_STATUS_HEAD = 'PLAYER RPG STATUS \u2014 APP-MANAGED LEDGER';
+  /* Which lines are ledger recital: the header the app injected, the two numbers, the
+   * arithmetic, and the fields the block owns. A payload is NOT one of them — a reply's
+   * proposal is part of what the model said and why, and the reader has its own rules for
+   * it — and neither is story prose, so both stay. The v1.48.19 marker is app text that a
+   * model once mistook for its own, so it goes too. */
+  var LEDGER_LINE_RE = /^\s*(PLAYER RPG STATUS|Level:?\s*\d+\s*$|Level:\s*\d|XP:\s*\d|Level \d+ needs \d+ XP|XP target for next level|Attributes:|Skills:|Inventory:|Player notes:|REFUSED BY THE PLAYER|APPROVED BY THE PLAYER|SINCE YOUR LAST REPLY|Do not silently change|\[An earlier reply reproduced the status window)/i;
+
   function rpgEchoMask(text, session) {
     var t = String(text || '');
     if (!(session && session.rpgStatus && session.rpgStatus.enabled === true)) return t;
-    if (t.indexOf('PLAYER RPG STATUS') === -1) return t;
-    var at = t.search(/^PLAYER RPG STATUS[^\n]*$/m);
-    if (at < 0) return t;
-    /* One block line at a time, never "the paragraph and whatever follows it": the
-       rows this chat keeps are the pre-v1.48.14 ones, where an echoed window sat
-       directly above a payload, and a whole-paragraph cut would have deleted the
-       proposal from the transcript while the reply still showed it to the player. */
-    var lineEnd = t.indexOf('\n', at);
-    var body = lineEnd < 0 ? t.slice(at) : t.slice(at, t.indexOf('\n\n', at) < 0 ? t.length : t.indexOf('\n\n', at));
-    var kept = body.split('\n').filter(function (line) { return !LEDGER_LINE_RE.test(line); });
-    var head = t.slice(0, at).replace(/[ \t\r\n]+$/, '');
-    var tail = t.slice(at + body.length).replace(/^[ \t\r\n]+/, '');
-    var mid = kept.join('\n').trim();
-    return (head ? head + '\n\n' : '') + MASK_NOTE + (mid ? '\n' + mid : '') + (tail ? '\n\n' + tail : '');
+    if (t.indexOf('PLAYER RPG STATUS') === -1 && t.indexOf('[An earlier reply reproduced') === -1) return t;
+    var out = [];
+    t.split(/\n{2,}/).forEach(function (para) {
+      if (!/^\s*PLAYER RPG STATUS/m.test(para) && para.indexOf('[An earlier reply reproduced') === -1) {
+        out.push(para);
+        return;
+      }
+      /* One paragraph at a time, and only its recital lines: the rows this chat keeps are
+       * the pre-v1.48.14 ones, where an echoed window sat directly above a payload, and a
+       * whole-paragraph cut would have deleted a proposal the reader still has to see. */
+      var kept = para.split('\n').filter(function (line) { return !LEDGER_LINE_RE.test(line); }).join('\n').trim();
+      if (kept) out.push(kept);
+    });
+    return out.join('\n\n').trim();
   }
-
 
   function rpgStatusPrompt(session, rows) {
     var raw = session && session.rpgStatus;
@@ -2235,7 +2269,7 @@
       'Level: ' + String(st.level || '1'),
       'XP: ' + String(Math.max(0, Number(st.xp) || 0))
     ];
-    if (v.curve) lines.push('Level ' + v.level + ' needs ' + lim.cost + ' XP to advance; the next threshold is ' + lim.nextAt + ' total, so ' + lim.toNext + ' to go. Curve: ' + v.text + '. The level and its threshold are computed by the app: never state, set or restate a level or a target of your own. A status window that appears in an earlier reply is a copy of an older block, and copies go stale: the numbers in this block are the only ones true as of this request, so quote these and never the transcript.');
+    if (v.curve) lines.push('Level ' + v.level + ' needs ' + lim.cost + ' XP to advance; the next threshold is ' + lim.nextAt + ' total, so ' + lim.toNext + ' to go. Curve: ' + v.text + '. The level and its threshold are computed by the app: never state, set or restate a level or a target of your own. Your own earlier replies are not a source: a window quoted there is a copy of whatever block that turn was given, and it goes stale the moment the player taps. Those lines are removed from the history sent to you, so nothing there is yours to repeat — the numbers in this block are the only ones true as of this request. Quote these, and quote them in a window only if this reply earned one.');
     else if (st.xpToNext !== null && st.xpToNext !== undefined && st.xpToNext !== '') lines.push('XP target for next level: ' + String(st.xpToNext));
     var drift = rpgDriftLine(rows, v);
     if (drift) lines.push(drift);
@@ -2878,7 +2912,7 @@
        app's continuation/reroll note, so it cannot be read as the last order in
        the request - that stays the app's, and it is the one that has to survive
        a reroll. */
-    var tailPost = postHistoryMode(character) === 'tail' ? postHistoryText(character, s) : '';
+    var tailPost = postHistoryMode(character) === 'tail' ? postHistoryText(character, s, session) : '';
     /* recall sits FIRST in the tail — it is evidence, and the style lock and the
        app's own instruction are orders; the last thing read is the one obeyed. */
     var recalled = recallFor(history, win, character, session, s);
@@ -3064,7 +3098,7 @@
         /* v1.39.99: finalNote is read here too, so a state reminder supplied
            by a world run lands after the transcript and immediately before
            the cue to answer — the same position the chat format gives it. */
-        postHistoryMode(character) === 'tail' ? postHistoryText(character, s) : '',
+        postHistoryMode(character) === 'tail' ? postHistoryText(character, s, session) : '',
         finalNote || '', styleLock(win.messages), character.name + ':'].filter(Boolean).join('\n\n');
     };
     /* head holds the character sheet and the life snapshot — trim history, never that */
@@ -5580,7 +5614,7 @@
     rpgMemoryRule: rpgMemoryRule,
     rpgEchoMask: rpgEchoMask,
     cardPromptMode: cardPromptMode,
-    postHistoryText: postHistoryText,
+    postHistoryText: postHistoryText, rpgMacros: rpgMacros,
     /* item 5: which macros a card asks for that this app will not resolve */
     unresolvedMacros: unresolvedMacros,
     /* item 6: the authoring fields, in the order the sheet prints them */

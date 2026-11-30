@@ -1,13 +1,66 @@
-**Nothing to install.** v1.48.19 is signed with the same key as v1.42.0 through v1.48.18, and it changes
-what the model is *shown* of its own past replies: a status window it copied out of an older turn is no
-longer offered back to it. Take it through **Settings → App updates → Check for update** (the app also
-applies it by itself on the next start). The APK is attached for a phone that has never had Horde Studio
-on it.
+**Nothing to install.** v1.48.20 is signed with the same key as v1.42.0 through v1.48.19, and it takes the
+last thing a model could still copy out of its own past — and replaces it with a number the app writes in.
+Take it through **Settings → App updates → Check for update** (the app also applies it by itself on the next
+start). The APK is attached for a phone that has never had Horde Studio on it.
 
 The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## The note the app left in the transcript became the next thing the model copied
+
+**Round 11 of the same chat, played on v1.48.19.** The ledger was still correct — 71 rows, level 5, 85 XP,
+four applied awards, `stop` everywhere — and the stale `Level: 1 / XP: 15` window was gone: replaying your
+file through the shipped build shows **0** stale figures reaching the model on the turns that wrote rows 61,
+63, 67 and 71. The fix worked. What it left behind did not.
+
+**Rows 61 and 71 read like this.** *A soft chime sounds in your mind, and a translucent window flickers into
+view.* Then, as its own paragraph, in the model's own voice:
+
+> [An earlier reply reproduced the status window here. Those were that turn's numbers, and the total has
+> moved since; the PLAYER RPG STATUS block in this request is the one that is true now, so quote that and do
+> not write a window from memory.]
+
+That is v1.48.19's explanatory marker, **quoted out of the history and written as prose** — the exact
+failure the marker was there to prevent, wearing a different sentence. The model stopped copying the numbers
+by copying the note about the numbers. And in both rows, as in the seven fight-ending replies around them
+(`{` zero times in every one), no proposal was written at all: the paragraph that had carried the window was
+now carrying an explanation instead of a reward.
+
+**So v1.48.20 stops the transcript saying anything at all.** `rpgEchoMask` still takes the ledger's own
+lines out of an assistant's earlier replies — and now it leaves **nothing** in their place: no bracketed
+sentence, no gap-filler, no prose in the model's voice to fall into. If a paragraph held only recital, the
+paragraph goes; if it held prose as well, the prose stays. The marker v1.48.19 left in *your* chat is
+recognised as app residue and elided too, so the six rows you already have stop being fed back to the model.
+Why the gap exists is said once, where an order belongs rather than in the scene:
+
+> `Your own earlier replies are not a source: a window quoted there is a copy of whatever block that turn was
+> given, and it goes stale the moment the player taps. Those lines are removed from the history sent to you,
+> so nothing there is yours to repeat — the numbers in this block are the only ones true as of this request.
+> Quote these, and quote them in a window only if this reply earned one.`
+
+**And your card can stop asking the model to remember.** Five macros are now expanded from the live ledger
+in `post_history_instructions` and in the `progression` directive, on every request: `{{rpg.level}}`,
+`{{rpg.xp}}`, `{{rpg.next}}`, `{{rpg.toNext}}` and `{{rpg.rule}}`. A card that reads *"the window shows Level
+{{rpg.level}}, XP {{rpg.xp}}, next at {{rpg.next}} total"* cannot be a turn out of date, because the
+sentence is rebuilt from the sheet each turn instead of recalled from the transcript. With tracking off there
+is no ledger to read and each one resolves to **nothing** — never to a stale figure, never to a brace — which
+is what a card's "if the block is absent, write no level line" clause needs to be true. The 600-character cap
+on a directive line is still measured on *your* words, so the app's digits can neither push your sentence off
+the line nor take the space you meant for prose.
+
+**Measured.** Your round-11 file, replayed through the build this release ships: the four requests above
+carry **0** stale figures, **0** marker paragraphs and the live `Level: 5` / `XP: 85` block, and the rows
+handed to the builder come back byte-identical — the chat on disk still shows the marker in rows 61 and 71,
+because masking is a prompt edit and this app does not rewrite what a character already said. 143 suites
+green; `tools/mutation-check.py` at 180 entries (8 new, one for each load-bearing sentence above) with 0
+survived.
+
+**What is still yours.** Nothing has paid out since row 53, and nothing will until a reply puts a proposal
+in — the app reads it from anywhere in the reply and asks you to tap, and it will never write the number
+itself. If row 73 also comes back with no payload, that is the next thing to fix, and the honest instrument
+for it is your card's own scale, not another sentence from us.
 
 ## A level the app had already moved was being read back off the story
 
