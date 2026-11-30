@@ -290,8 +290,13 @@ the model has to reconcile, and the app wins the argument while the model writes
 Give the card the *judgement* ("an ambush survived is worth more than a rumour repeated") and leave
 it the *numbers*.
 
-**Propose in `<rpg_update>`, and only there.** One block, after the narrative and after any `<state>`
-block, JSON inside, `reason` plus `changes` — and story prose never goes in the tag:
+**Propose in `<rpg_update>`, and only there.** One block, JSON inside, `reason` plus `changes`, and
+story prose never goes in the tag. Put it after the narrative and after any `<state>` block — that is
+the shape the example below uses, and the shape a reader expects — but it no longer has to *end* the
+reply: since v1.48.17 a block standing on its own between blank lines is read wherever it sits. What a
+scored event needs is the block existing at all. A reply that narrates the kill and stops there leaves
+the player nothing to tap, and a card that keeps the reward clause waiting for the end of a reply
+that never gets there is a card that pays out never:
 
 ```
 The bridge holds. Sera drags you back by the collar, and the Guild clerk writes a line
@@ -370,6 +375,13 @@ If it names a reply that carries the payload with no tags around it, that reply 
 the read reached its shape — at the end of a reply before v1.48.14, anywhere in one before v1.48.17:
 the card is fine, and the number sits in the prose only because nothing rewrites a stored reply — the
 XP field in the status sheet is where you put it in.
+
+If nothing was ever named, the fix is a line in the card, and it should say *when*, not *where*:
+
+```
+When an event with a stated reward ends — a clear, a kill you were hired for, a threshold crossed —
+write the `<rpg_update>` block in that same reply, even if the scene keeps going after it.
+```
 
 **One class, on purpose.** The ledger is one XP pool with one derived level — no tracks, no
 multiclass, no subclass — because a derived level is only checkable if there is exactly one total it
