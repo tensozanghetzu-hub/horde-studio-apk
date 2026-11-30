@@ -2013,7 +2013,54 @@
     return { status: next, dropped: dropped, label: rpgDeclinedLabel(changes), award: award };
   }
 
-  function rpgStatusPrompt(session) {
+  /** v1.48.16: the answer the model could never see. Its own tag is stripped from the
+   * reply before the reply is stored, so an approval leaves no trace in the transcript
+   * either — only the `rpgAward` the ledger reads. A card shown refusals and never
+   * approvals learns that asking costs it something, which is the wrong lesson to draw
+   * from a chat where everything put up so far was applied. The latest change is
+   * described with the same formatter the export prints, so the two cannot tell the
+   * story differently, and the state is read off the proposal when one is still on the
+   * row and off `rpgProposalState` when it is not, because a chat that was imported
+   * carries only the latter and a chat edited by hand can carry only the award. */
+  function rpgApprovedLine(rows) {
+    var list = rows || [];
+    var entries = rpgAwardList(list);
+    var applied = 0, quiet = 0;
+    list.forEach(function (m) {
+      if (!m) return;
+      var state = (m.rpgStatusProposal && m.rpgStatusProposal.state) || m.rpgProposalState || '';
+      if (state !== 'applied') return;
+      applied++;
+      if (!m.rpgAward) quiet++;
+    });
+    var n = Math.max(applied, entries.length);
+    if (!n) return '';
+    var one = n === 1;
+    var sum = entries.reduce(function (k, e) { return k + e.xp; }, 0);
+    var last = entries[entries.length - 1];
+    var what = last ? (rpgAwardText(last) || ((last.xp >= 0 ? '+' : '') + last.xp + ' XP')) : '';
+    var line = 'APPROVED BY THE PLAYER in this chat: ' + (one ? 'one' : String(n)) +
+      ' of your proposals ' + (one ? 'was' : 'were') + ' accepted';
+    if (!one && entries.length) line += ', ' + (sum >= 0 ? '+' : '') + sum + ' XP in total';
+    if (what) line += ' \u2014 the most recent was ' + what;
+    line += '.';
+    /* An approval that moved no XP is the shape where the model asked, the player said
+       yes, and the ledger still reads the same number. Left unsaid, the only reading
+       available to the model is that the tap did nothing. */
+    if (quiet) {
+      var who = n === 1 ? 'It was accepted'
+        : quiet === n ? 'All of them were accepted'
+        : (quiet === 1 ? 'One of them was accepted' : String(quiet) + ' of them were accepted');
+      var shown = entries.length ? 'the total above cannot show ' + (quiet === 1 ? 'it' : 'them')
+        : 'no number above reflects ' + (quiet === 1 ? 'it' : 'them');
+      line += ' ' + who + ' for something other than XP, so ' + shown + '.';
+    }
+    line += ' A yes here is not a promise about the next one: score this event on the scale the ' +
+      'stated rules give it, and never copy a past amount.';
+    return line;
+  }
+
+  function rpgStatusPrompt(session, rows) {
     var raw = session && session.rpgStatus;
     if (!raw || raw.enabled !== true) return '';
     var v = rpgView(raw);
@@ -2029,6 +2076,11 @@
     /* The refusals the model cannot otherwise see: its tag is stripped from the
        reply before the reply is stored, so a dismissal leaves no trace. */
     if (Array.isArray(st.declined) && st.declined.length) lines.push('REFUSED BY THE PLAYER, do not offer again in this chat: ' + st.declined.map(function (d) { return d.label; }).join('; '));
+    /* The other half of the player's answer, counted off the rows the request is about
+       to send rather than off the session: an approval lives on the reply that earned
+       it, and that reply is what `rows` holds here (v1.48.16). */
+    var approved = rpgApprovedLine(rows);
+    if (approved) lines.push(approved);
     if (st.attributes && Object.keys(st.attributes).length) lines.push('Attributes: ' + JSON.stringify(st.attributes));
     if (Array.isArray(st.skills) && st.skills.length) lines.push('Skills: ' + JSON.stringify(st.skills));
     if (Array.isArray(st.inventory) && st.inventory.length) lines.push('Inventory: ' + JSON.stringify(st.inventory));
@@ -2552,7 +2604,7 @@
     system += '\n' + macros(OOC_RULE, character, s);
     var sheet = charSheet(character, s, session, recent, assistantTurns, loreOpts(character, s), stats);
     if (sheet) system += '\n\n' + sheet;
-    var rpg = rpgStatusPrompt(session);
+    var rpg = rpgStatusPrompt(session, history);
     if (rpg) system += '\n\n' + rpg;
     if (note) system += '\n\n' + note;
     var sceneCast = sceneCastPrompt(session, s.userName);
@@ -2800,7 +2852,7 @@
     var stats = {};
     var head = macros(systemTextOf(character, s), character, s) +
       '\n\n' + charSheet(character, s, session, recent, assistantTurns, loreOpts(character, s), stats);
-    var rpg = rpgStatusPrompt(session);
+    var rpg = rpgStatusPrompt(session, history);
     if (rpg) head += '\n\n' + rpg;
     if (note) head += '\n\n' + note;
     head += '\n\n' + macros(OOC_RULE, character, s);
@@ -5297,6 +5349,7 @@
     rpgLimits: rpgLimits, rpgView: rpgView, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
     rpgAwardList: rpgAwardList, rpgAwardSum: rpgAwardSum, rpgAwardIn: rpgAwardIn, rpgLedger: rpgLedger,
     rpgAwardOf: rpgAwardOf, rpgAwardText: rpgAwardText,
+    rpgApprovedLine: rpgApprovedLine,
     rpgApplyUpdate: rpgApplyUpdate, rpgStatusDefaults: rpgStatusDefaults,
     rpgChangeLabel: rpgChangeLabel, rpgDeclinedLabel: rpgDeclinedLabel,
     emptyContinuity: emptyContinuity, normalizeContinuity: normalizeContinuity,

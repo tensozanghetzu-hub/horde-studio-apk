@@ -335,7 +335,10 @@ reply that earned it* (`msg.rpgAward` carries `xp` — the amount that was actua
 the curve and the cap — `from`, the total before it, `at`, the turn index, `label`, the change's own
 short name, `reason`, `speaker`, and `cut`, what the cap refused). So the `reason` is the one line of
 your prose that survives into the player's *Progress log* — write it as the event, not as a rules
-citation. And never write `rpgAward`, `rpgStatus`, `xpBase` or `declined` in a reply expecting the app
+citation. And since v1.48.16 it survives into your own prompt too: the next request carries
+`APPROVED BY THE PLAYER in this chat: …` beside the refusals, naming how many of your proposals were
+accepted and what the latest one gave. It is an answer, not a licence — the same line says to score
+each event on the stated scale and never to copy a past amount. And never write `rpgAward`, `rpgStatus`, `xpBase` or `declined` in a reply expecting the app
 to read them: the reply pipeline reads one tag, `<rpg_update>`, and nothing else, so those names in
 your prose or in your own JSON are simply part of the sentence. Do not claim a change was applied
 either; the prompt forbids it and the player has the counter-evidence in their own sheet.

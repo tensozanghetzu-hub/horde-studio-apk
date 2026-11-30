@@ -1,5 +1,5 @@
-**Nothing to install.** v1.48.15 is signed with the same key as v1.42.0 through v1.48.14, and it
-makes an exported chat tell the truth about why a reply stopped, so **Settings → App updates →
+**Nothing to install.** v1.48.16 is signed with the same key as v1.42.0 through v1.48.15, and it
+tells the model which of your approvals it was keeping to itself, so **Settings → App updates →
 Check for update** brings it (the app also applies it by itself on the next start). The APK is
 attached for a phone that has never had Horde Studio on it.
 
@@ -7,6 +7,29 @@ The one-time exception is still behind you unless it is not: a phone on **v1.41.
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## The model is now told which proposals you approved, not only which ones you refused
+
+**Your ledger has two answers and the model could only ever see one of them.** When you *dismiss* a
+proposal, the next request carries it as `REFUSED BY THE PLAYER, do not offer again in this chat: …`,
+which is why a card that keeps asking for the same +30 XP is a card that was not listening. When you
+*apply* one, the model was told nothing at all: the `<rpg_update>` block is stripped out of the reply
+before the reply is stored, so your tap left no trace in the only text it reads. A chat where you had
+accepted every proposal so far looked to the model exactly like a chat where accepting never happens.
+
+From this version the request carries both halves of your answer. What the model now reads, beside the
+refusals:
+
+`APPROVED BY THE PLAYER in this chat: one of your proposals was accepted — the most recent was +15 XP
+“Cleared three green orcs at the quarry gate” · turn 13. A yes here is not a promise about the next one:
+score this event on the scale the stated rules give it, and never copy a past amount.`
+
+The count, the total and the wording of the latest one come off your own log, so a chat you exported and
+restored tells it the same way as one you never left — and a proposal you approved that changed a skill
+rather than XP is named as that, instead of looking like nothing happened. What it does not do: an
+approval stays an answer to one question, never a scale, which is why the sentence says so out loud;
+and it says nothing about your level or your cap, which stay computed and yours. Nothing to set, nothing
+to re-type on a card, and no progress is moved.
 
 ## Your export can now tell a cut-off reply from a refusal, and a backup keeps what the ledger saw
 

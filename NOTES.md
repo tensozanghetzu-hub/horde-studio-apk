@@ -1,5 +1,34 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.16, 2026-11-30 — the prompt's missing half: an approval the model never heard about
+
+**Round 7 killed the truncation theory with a field this release exists to carry.** Zero-play
+re-exports of the two round-6 chats, plus the continued chat, give **23 generated replies and 0 of
+them `finish_reason: "length"`** (474–1,018 characters, mean 690, every one ending on terminal
+punctuation). `uploads/CARD-FIXES-rpg-ledger.md` §16 and §17 are the census. So the silence in the
+chats we have files for is the model's own choice, and the only measured asymmetry left is the one
+§16 named: `rpgStatusPrompt` hands the model `REFUSED BY THE PLAYER, do not offer again in this chat: …`
+and has never once told it that `+15 XP` was approved on turn 12 of the same chat.
+
+**This release says the second half.** `rpgApprovedLine(rows)` walks the rows the request is being built
+from and counts accepted proposals, describing the most recent one with `rpgAwardText` — the same
+formatter the export's *Progress log* uses — so the file and the prompt cannot tell the story
+differently. `rpgStatusPrompt(session, rows)` is called with `history` from both builders
+(`buildChat`, `buildPrompt`); the state is read from `rpgStatusProposal.state` when the row still has
+the object and from `rpgProposalState` when it does not, which is what a restored backup looks like, and
+from `rpgAward` alone when a file was hand-edited. A proposal that was applied and moved no XP —
+`out.quiet` in the export — is named as such rather than being folded into an XP total that cannot show
+it.
+
+**Bounded, because it is model-visible text.** Every field comes back through `rpgAwardIn`, so a
+900-character reason is cut to the 200 the log keeps and a newline smuggled into a `label` cannot start
+a line of its own: the prompt gains exactly one line, hostile row or not. And the sentence itself is
+written to close the door it opens — *a yes here is not a promise about the next one … never copy a past
+amount* — and says nothing about `level` or the per-turn cap, which `tests/rpg-status-test.js` asserts
+by rejecting any line that mentions either. Eight new mutants in `tools/mutation-check.py` drop the call,
+loosen `'applied'` to accept a pending row, remove either of the two state sources, remove the quiet
+count, hand-roll the wording, bypass `rpgAwardList`, or revert one builder — each dies.
+
 ## v1.48.15, 2026-11-30 — the files can finally answer the last question, and they were the reason it went unanswered for six rounds
 
 **Round 6 said the opposite of round 5, and the app is not the variable any more.** Two fresh chats, same
