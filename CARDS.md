@@ -298,11 +298,14 @@ XP {{rpg.xp}}, next at {{rpg.next}} total"* can never be a turn out of date, bec
 reads is rebuilt each turn rather than recalled. With tracking off there is no ledger to read and every one
 of them resolves to **nothing** — not to a stale figure, not to a brace — so put your display line under
 that condition ("if these come through empty, write no window at all") and the absence reads as what it is.
+The 600-character cap on a directive line is measured on *your* words before the figures are substituted, so
+an app-supplied number can neither push your sentence off the line nor take space you meant for prose.
 
 **A window the model wrote is not the window it is given.** A card that asks for a status display in
 the prose gets one, and since v1.48.19 the app takes the *stale* copies out of what the model reads: an
-earlier reply's lines that recite the ledger (`Level:`, `XP:`, the threshold arithmetic) are masked in the
-transcript, with a note that the block in this request is the one that is true now. Only the recital is
+earlier reply's lines that recite the ledger (`Level:`, `XP:`, the threshold arithmetic) are masked out of the
+transcript it is shown, silently: v1.48.19 left a bracketed sentence in the gap, and round 11 came back with
+the model quoting *that* as prose, so from v1.48.20 nothing is left there to copy. Only the recital is
 masked — a proposal in the same paragraph stays, and the chat on disk keeps every word as written, so an
 export still shows what the model actually printed. What that means for you: do not have the card quote a
 number forward from a previous reply, and do not put a starting level anywhere in it. Ask for the window
