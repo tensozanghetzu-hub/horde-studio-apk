@@ -1,12 +1,77 @@
-**Nothing to install.** v1.48.20 is signed with the same key as v1.42.0 through v1.48.19, and it takes the
-last thing a model could still copy out of its own past — and replaces it with a number the app writes in.
-Take it through **Settings → App updates → Check for update** (the app also applies it by itself on the next
+**Nothing to install.** v1.48.21 is signed with the same key as v1.42.0 through v1.48.20, and it is the
+first release in this thread that stops telling the model what to write and shows it one thing instead. Take
+it through **Settings → App updates → Check for update** (the app also applies it by itself on the next
 start). The APK is attached for a phone that has never had Horde Studio on it.
 
 The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## Twelve rounds of asking for a block, in a chat that had never seen one
+
+**Round 12 came back clean and empty, and the two facts are not connected.** The masking half worked: your
+file holds `XP: 15` on rows 15, 19, 27, 47, 49 and 53 — all of them turns from before v1.48.19 — and in
+none of the seven replies this round added; replaying rows 1–84 through the request builder this release
+ships sends **0** stale window lines and **0** marker residue. What did not come back was the reward. Rows
+55 → 85 are sixteen assistant replies and not one carries a proposal: `rpgStatusProposal` is null on every
+row, `rpgProposalState` reads `applied` on exactly 13, 47, 49 and 53, `declined` is empty, and no row is
+flagged unread. So the ledger is right and frozen — **level 5, 85 XP, next threshold 100, 15 to go** —
+and nothing you do in the story can move it.
+
+**The cause is the app's own tidiness.** A block is read out of a reply and then taken out of it before the
+reply is stored, which is what keeps raw JSON off your screen. The consequence is that the model is ordered
+to write a shape that **this chat has never once shown it**: not one of your 85 rows contains `<rpg_update>`.
+The only fossils are rows 15, 19 and 27 — bare JSON, written before v1.48.14 started stripping — and they
+slide out of the 40-row window at reply 69, after which the ask competes with forty rows of prose in which
+nothing ever ends this way. **Said precisely, because the neat version of this story is wrong:** replies
+51, 53, 55, 57, 59, 61, 63, 65 and 67 each still had those fossils on screen and proposed nothing, so an
+example in the history is not *sufficient* — untagged JSON in the middle of a paragraph is a poor teacher of
+a tagged block. What is no longer arguable is that from 69 on there was nothing to learn from at all, and
+every sentence we have added since has been competing with that.
+
+**So the request now ends with one worked example.** Both shapes, after the transcript, before the app's
+last word:
+
+> `A scored turn of this conversation ends like this:`
+> `<rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>`
+> `That is the shape, not the size: name the deed in your own words and scale the number to it, never copy`
+> `the 10. You will not find an example of it in the history above: a block is taken out of a reply once it`
+> `has been read, so an empty transcript is what success looks like here, not proof that the block is`
+> `unwanted. If this reply settles something the rules score, close it with that line. If it settled`
+> `nothing, write no block.`
+
+Three things are in that paragraph on purpose. The example is *byte-identical* to the block in the app's own
+format sentence — both are built from one constant now, and a test fails if they are ever two strings, so a
+request cannot show a field spelled two ways. It uses the sheet's placeholder wording (`brief reason`)
+rather than inventing plausible prose a model could lift as content. And it says out loud why the transcript
+is empty, because bare absence is read as *nobody here does this*, which is the opposite of the instruction.
+
+**And a copied example is not an award.** A reply whose `reason` is still the literal `brief reason` has
+filled in nothing, so it is dropped — same judgement v1.48.20 made about a stale figure: an echo of text the
+app supplied is never content. The comparison is exact after folding case and whitespace, never a substring,
+so a real line like *No brief reason to wait* still pays out. With **Status suggestions** switched off, or
+tracking off, no example is added: a card that does not want offers does not get one.
+
+**Also fixed, in the tests rather than the app.** Two shipped assertions were written against
+`postHistoryPosition`, and the field is `postHistoryPlacement` — so the "tail versus sheet" check was
+comparing a sheet with itself, and passed vacuously for every release since the key was invented. The tail
+guard in `nowbrief-test.js` was a regex over two adjacent elements; it broke the moment this release put
+anything between them, and is now a position check inside the tail array, which survives any future element.
+
+**Measured.** The Node battery is 144 files, 142 run in this sandbox and **0 failed** (the two Playwright
+suites need a browser), including a new `tests/rpg-example-test.js`; `tools/mutation-check.py` at
+188 entries, 8 of them new for the sentences above, **0 survived**. Verified against this export, not just a
+synthetic chat: on rows 1–84 of your file the example lands within the last 640 characters of the request,
+as the only `<rpg_update>` the app adds, alongside a clean **Level 5** window.
+
+**What is still yours, and what this release does not promise.** Nothing has paid out since row 53 and this
+cannot be verified without your next reply. If row 87 also comes back with no block, the next lever is not a
+fifth sentence from us — the ask is now competing with 40 rows of prose and *with* an example, which is as
+close to fair as a prompt gets; what is left is the size of that window and your card's own scale. The
+instrument is unchanged either way: an export's new rows will show `rpgProposalState` if the app read
+something, and `rpgUpdateUnread` if it read a block you never saw.
+
 
 ## The note the app left in the transcript became the next thing the model copied
 

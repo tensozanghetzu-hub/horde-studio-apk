@@ -322,11 +322,11 @@ assert(API.rpgMacros('no macros here', { rpgStatus: SHEET }) === 'no macros here
 assert(API.rpgMacros('{{rpg.bogus}}', { rpgStatus: SHEET }) === '', 'an unknown key resolves to nothing, not to braces');
 /* and it reaches the note through the one path that renders it, in both placements */
 const macroChar = { name: 'Solo Leveling RPG', description: '', persona: '', first_mes: '', mes_example: '',
-  postHistory: MAC, postHistoryPosition: 'tail' };
+  postHistory: MAC, postHistoryPlacement: 'tail' };
 const inTail = API.buildChat(macroChar, { rpgStatus: SHEET }, [{ role: 'user', text: 'go on' }],
   { userName: 'Blu', systemPrompt: '', styleLock: false }, '').map(function (m) { return m.content; }).join('\n\n');
 assert(/Level 5, XP 85 of 100, 15 to go/.test(inTail), 'the tail placement expands them');
-const inSheet = API.buildChat(Object.assign({}, macroChar, { postHistoryPosition: 'sheet' }), { rpgStatus: SHEET },
+const inSheet = API.buildChat(Object.assign({}, macroChar, { postHistoryPlacement: 'sheet' }), { rpgStatus: SHEET },
   [{ role: 'user', text: 'go on' }], { userName: 'Blu', systemPrompt: '', styleLock: false }, '')
   .map(function (m) { return m.content; }).join('\n\n');
 assert(/Level 5, XP 85 of 100, 15 to go/.test(inSheet), 'and so does the sheet placement — one renderer, two homes');
@@ -348,7 +348,7 @@ assert(/ Level 5(?:\s|\n|$|\[truncated)/.test(capSheet) || capSheet.indexOf('{{r
   'and the macro that survived the cut is still expanded, not left as braces');
 assert(capSheet.indexOf('{{rpg.') === -1, 'no brace survives a truncation either');
 
-assert(API.buildChat(Object.assign({}, macroChar, { postHistoryPosition: 'sheet' }), {},
+assert(API.buildChat(Object.assign({}, macroChar, { postHistoryPlacement: 'sheet' }), {},
   [{ role: 'user', text: 'go on' }], { userName: 'Blu', systemPrompt: '', styleLock: false }, '')
   .map(function (m) { return m.content; }).join('\n\n').indexOf('{{rpg.') === -1,
   'with no ledger the braces are gone from the request either way');

@@ -330,6 +330,19 @@ against your name without being asked.
 ]}</rpg_update>
 ```
 
+**The example the app supplies, and why you should not write one.** Since v1.48.21 every request ends
+with a single worked block — `<rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>` —
+appended by the app from the same constant that builds its own sentence about the format, so the two can
+never disagree. It is there because the app's own bookkeeping removes the reason it could otherwise be
+learned from: a block is stripped out of a reply as soon as it has been read, so *no* chat history contains
+an example of the shape, however well it has been played, and an instruction with no example has to compete
+with forty rows of prose that never end that way. Two things follow. Do not add your own example block to
+`post_history_instructions` to reinforce it: the app's is the one that matches the reader, and a second one
+in a different shape is a second authority — the same mistake as hard-coding a level. And do not let the
+placeholder be the whole answer: a reply whose `reason` is still the literal `brief reason` is an unfilled
+template rather than a settlement, and it is dropped, so the card should keep telling the model to name what
+happened.
+
 | Field in `changes[]` | Ops | Value the app keeps | Kept when |
 |---|---|---|---|
 | `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then clamped to the turn's cap, which every `xp` row in the turn shares |

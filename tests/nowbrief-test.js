@@ -181,7 +181,15 @@ ok('a prompt-format provider joins it after the transcript',
   joinAt !== -1 && noteAt !== -1 && noteAt > joinAt, joinAt + ' / ' + noteAt);
 ok('a chat-format provider appends it as a trailing system turn',
   tailAt !== -1 && /if \(tail\) msgs\.push\(\{ role: 'system', content: tail \}\)/.test(api));
-ok('...and the note is still part of that tail', /styleLock\(win\.messages\), (tailPost, )?finalNote/.test(api));
+/* v1.48.21 grew the tail again (the ledger's worked example sits before the app's final note), and
+   a regex over adjacent elements breaks on every one of those additions while meaning the same
+   thing each time. So read the array and compare positions: the lock, then the card, then the
+   app's note — last of them still being what the model is left holding. */
+var tailArr = api.slice(tailAt, api.indexOf('].filter(Boolean)', tailAt));
+var lockAt = tailArr.indexOf('styleLock(win.messages)'), noteInTail = tailArr.indexOf('finalNote');
+ok('...and the note is still part of that tail',
+  lockAt !== -1 && noteInTail > lockAt,
+  'note after the lock inside the tail array (lock ' + lockAt + ', note ' + noteInTail + ')');
 ok('...and recalled passages sit before every instruction in it, not after',
   /var tail = \[recalled && recalled\.text, styleLock\(win\.messages\)/.test(api));
 

@@ -1,5 +1,34 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.21 — the request carries a worked example of the block it asks for
+
+Round 12 (uploads/round12/, 85 rows): the masking is done — `XP: 15` survives only on rows 15/19/27/47/49/53,
+all of them pre-v1.48.19 turns, in none of the seven new replies, and a replay of rows 1–84 through the
+shipped builder sends 0 stale window lines and 0 marker residue. The reward loop is what stopped: rows 55→85
+are 16 assistant replies with no proposal on any of them (`rpgStatusProposal` null everywhere,
+`rpgProposalState` `applied` on 13/47/49/53 only, `declined` empty), so the ledger sits correct and frozen at
+level 5 / 85 XP / next 100. The reason is the app's own bookkeeping: `app.js` strips a block out of a reply
+before the reply is stored, so `any <rpg_update> in any row` is false across all 85 — the model is told to
+write a shape its transcript has never once contained. (Stated precisely because the tidy version is wrong:
+replies 51–67 each still had rows 15/19/27 — bare pre-strip JSON — inside the 40-row window and proposed
+nothing, so history is not sufficient; from reply 69 there is not even that.) Fix: `rpgExampleNote(session)`
+appends one worked block to the end of the request in both shapes, after the transcript and before the app's
+closing note, built from `RPG_EXAMPLE_BLOCK` — the same constant the format sentence in the sheet now uses, so
+the two cannot drift — and it says why the transcript is empty ("a block is taken out of a reply once it has
+been read, so an empty transcript is what success looks like here") because bare absence reads as *nobody
+here does this*. Nothing is added when tracking or **Status suggestions** is off. `parseRpgBlock` now drops a
+proposal whose `reason` is still the placeholder `brief reason` — an echoed template is not a settlement, the
+same judgement `rpgEchoMask` makes about a stale figure — compared by folded exact equality, never substring,
+so "No brief reason to wait" still pays. New suite `tests/rpg-example-test.js` (7 tests) asserts placement in
+the last 640 chars, one-per-request, both shapes, the off states, spec/example byte-identity read back out of
+the request, and the echo guard; The battery is 144 files, 142 green here, 0 failing (`rpg-status-test.js` is one of the three that then
+stopped being vacuous). `tools/mutation-check.py` gained 8 entries (188 total), one of which — the
+example shuffled to the front of the tail — survived the first version of the suite and is what made the
+position check explicit. Two shipped test bugs found on the way: `rpg-status-test.js` asserted tail-vs-sheet
+placement through `postHistoryPosition`, which the app never reads (`postHistoryPlacement` is the field), so
+three assertions compared a sheet with itself and are now real; `nowbrief-test.js`'s tail guard was a regex
+over adjacent array elements and is now a position check that survives any future element. `CARDS.md` gained
+"The example the app supplies, and why you should not write one."
 ## v1.48.20 — the elision is silent, and the ledger's numbers are written into the card
 
 Round 11 (uploads/round11/): the masking in v1.48.19 worked — replaying the export through the shipped build

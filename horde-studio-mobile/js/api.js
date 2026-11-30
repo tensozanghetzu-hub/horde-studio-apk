@@ -1518,7 +1518,9 @@
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.changes) || !raw.changes.length || raw.changes.length > 20) return null;
     var changes = rpgChangesFrom(raw);
     if (!changes.length) return null;
-    return { reason: String(raw.reason || 'A story event may warrant a status change.').trim().slice(0, 400), changes: changes };
+    var reason = String(raw.reason || 'A story event may warrant a status change.').trim().slice(0, 400);
+    if (rpgReasonIsTemplate(reason)) return null;   /* the example echoed back, not a settlement */
+    return { reason: reason, changes: changes };
   }
 
   /* v1.48.14 — the payload that arrives with no wrapper.
@@ -2258,6 +2260,42 @@
     return out.join('\n\n').trim();
   }
 
+  /* v1.48.21: the reason in the worked example is the SAME placeholder the card's format spec
+   * already uses, so a request never shows two spellings of one field. A reply whose reason is
+   * still that placeholder has copied the template instead of naming a deed, and no story
+   * event calls itself "brief reason" — so it is dropped, the same call rpgEchoMask makes
+   * about a stale figure: an echo of text the app supplied is never content. Compared by exact
+   * equality after folding, never by substring, so a real line like "no brief reason to wait"
+   * still awards. */
+  var RPG_EXAMPLE_REASON = 'brief reason';
+  var RPG_EXAMPLE_BLOCK = '{"reason":"' + RPG_EXAMPLE_REASON + '","changes":[{"field":"xp","op":"add","value":10}]}';
+  function rpgReasonIsTemplate(reason) {
+    return String(reason || '').replace(/\s+/g, ' ').trim().toLowerCase() === RPG_EXAMPLE_REASON;
+  }
+
+  /* v1.48.21: the ask is in the system block and the example is not anywhere, and that
+   * asymmetry is why twelve rounds of rewording did not make this reliable. A proposal is
+   * stripped from a reply before the reply is kept (app.js), so from the fourth scored turn
+   * on a chat has NEVER shown the model a block it could copy — and round 12 is exactly
+   * where the three pre-v1.48.14 rows that still held one slid out of the 40-row window:
+   * rows 19 and 27 were inside it through row 53, which is where the awards stop. So the
+   * answer is not a longer sentence about the format. It is one worked example, set down at
+   * the end of the request, where v1.39.108 proved an instruction is actually read — with
+   * the reason the transcript is empty of examples said out loud, because "nobody in this
+   * chat ever writes one" is the wrong thing for a model to conclude from bare absence. */
+  function rpgExampleNote(session) {
+    var raw = session && session.rpgStatus;
+    if (!raw || raw.enabled !== true) return '';
+    if (raw.suggestionsEnabled === false) return '';
+    return 'A scored turn of this conversation ends like this:\n' +
+      '<rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>\n' +
+      'That is the shape, not the size: name the deed in your own words and scale the number to it, ' +
+      'never copy the 10. ' +
+      'You will not find an example of it in the history above: a block is taken out of a reply once it has been read, ' +
+      'so an empty transcript is what success looks like here, not proof that the block is unwanted. ' +
+      'If this reply settles something the rules score, close it with that line. If it settled nothing, write no block.';
+  }
+
   function rpgStatusPrompt(session, rows) {
     var raw = session && session.rpgStatus;
     if (!raw || raw.enabled !== true) return '';
@@ -2307,7 +2345,7 @@
          obeying that sentence literally on a reply that kept narrating. v1.48.18 asks
          for the paragraph, not the position, because the reader can take it from
          either. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. A turn left unproposed is a turn no later reply can re-score, so when the scene settled something, say how much. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');
@@ -2916,7 +2954,8 @@
     /* recall sits FIRST in the tail — it is evidence, and the style lock and the
        app's own instruction are orders; the last thing read is the one obeyed. */
     var recalled = recallFor(history, win, character, session, s);
-    var tail = [recalled && recalled.text, styleLock(win.messages), tailPost, finalNote].filter(Boolean).join('\n\n');
+    var rpgExample = rpgExampleNote(session);
+    var tail = [recalled && recalled.text, styleLock(win.messages), tailPost, rpgExample, finalNote].filter(Boolean).join('\n\n');
     if (tail) msgs.push({ role: 'system', content: tail });
 
     var preCap = msgs.length;
@@ -3099,6 +3138,12 @@
            by a world run lands after the transcript and immediately before
            the cue to answer — the same position the chat format gives it. */
         postHistoryMode(character) === 'tail' ? postHistoryText(character, s, session) : '',
+        /* the ledger example goes last-but-one in both shapes: after the transcript, before
+           the app's closing note and the style lock, and never after the name. Which of the
+           two notes comes first differs (the lock is appended after it here, before it in the
+           chat shape); what does not differ is that the example is inside the final 640
+           characters of the request, which is what the test measures. */
+        rpgExampleNote(session),
         finalNote || '', styleLock(win.messages), character.name + ':'].filter(Boolean).join('\n\n');
     };
     /* head holds the character sheet and the life snapshot — trim history, never that */
@@ -5612,6 +5657,8 @@
        editor can show the same text the request sends */
     systemTextOf: systemTextOf, postHistoryMode: postHistoryMode,
     rpgMemoryRule: rpgMemoryRule,
+    rpgExampleNote: rpgExampleNote,
+    rpgReasonIsTemplate: rpgReasonIsTemplate,
     rpgEchoMask: rpgEchoMask,
     cardPromptMode: cardPromptMode,
     postHistoryText: postHistoryText, rpgMacros: rpgMacros,
