@@ -354,13 +354,15 @@ system it does not use stops being read.
 **A flat ledger now says which flat it is.** Five different situations used to read as the same
 silence, and only one of them is a card problem: the model never proposed anything; the player has a
 proposal sitting unreviewed; status suggestions are switched off for that chat so no review card
-could have appeared; a reply ended with a block whose JSON the app could not read; or — the case
-v1.48.14 exists for — the model wrote the payload and left the `<rpg_update>` tags off it, so the
-number landed in the story instead of the ledger. The block counts each one and names the one it saw,
-so *0 XP after thirty turns* is no longer a mystery to paste at someone. If the file says no reply
-ever offered a change, the card is not being shown the block or is not using it, which is the
-paragraph above and not a bug below it. If it says a reply ends with the payload and no tags around
-it, the card is fine and the model was one bracket short.
+could have appeared; a reply ended with a block whose JSON the app could not read; or the model wrote
+the payload and left the `<rpg_update>` tags off it — the case v1.48.14 exists for, and from that
+version on a reply ending in that object is read like any other, so forgetting the wrapper no longer
+costs the run its XP. The block counts each one and names the one it saw, so *0 XP after thirty turns*
+is no longer a mystery to paste at someone. If the file says no reply ever offered a change, the card
+is not being shown the block or is not using it, which is the paragraph above and not a bug below it.
+If it names a reply that ends with the payload and no tags around it, that reply was written before
+v1.48.14: the card is fine, and the number sits in the prose only because nothing rewrites a stored
+reply — the XP field in the status sheet is where you put it in.
 
 **One class, on purpose.** The ledger is one XP pool with one derived level — no tracks, no
 multiclass, no subclass — because a derived level is only checkable if there is exactly one total it
