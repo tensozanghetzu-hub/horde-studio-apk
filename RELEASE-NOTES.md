@@ -14,13 +14,14 @@ that walk-through.
 reply that stopped because the reply budget ran out ends mid-sentence with nothing after it — and the
 foot of the export read that as *"the model never proposed anything"*. From this version
 *Chat → ⋮ → Export transcript → For publishing (.md)* says which of the two it was: when a reply
-carries the app's record of stopping at the limit, the file prints how many did and points at **max
-reply tokens** instead of at your card, and it holds back the sentence blaming the card. A chat where
+carries the app's record of stopping at the limit, the file prints how many did and points at
+**max reply tokens** instead of at your card, and it holds back the sentence blaming the card. A chat where
 the model genuinely asked for nothing still says so plainly. Five rounds of these exports were spent on
 exactly this difference, and the file had been guessing.
 
 **The `.json` backup is a full account of the chat now, not just its prose.** *Backup (.json) — for
-Horde Studio* used to write three facts out: whether a proposal on a reply was applied or dismissed,
+Horde Studio* used to write three facts out: whether a proposal on a reply was applied or
+dismissed,
 whether a reply ended with a progress block the app could not read, and why the model stopped. That is
 why a chat restored from a file read as a chat where nothing was ever offered, and why nobody could
 tell you whether a silent run was a token limit or a model that declined to score the fight. All three
@@ -63,7 +64,7 @@ printed *"No reply here ever offered a change: the model never proposed anything
 above, and that sentence was false — the model proposed and the app was searching for a tag. A
 reply that ends in a payload the app could not read is now counted and named as that, the note
 appears under the reply that did it, and a chat where the model genuinely never asked still says
-so. The four cases a flat ledger can be are in `CARDS.md`.
+so. The five cases a flat ledger can be are in `CARDS.md`.
 
 ## If your card talks about the progress block, the model can now read that sentence
 
