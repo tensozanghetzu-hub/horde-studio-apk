@@ -496,14 +496,15 @@ ok('a session with no recorded start drops the clause instead of inventing one',
 var bareChat = build(CURVE({ xp: 0 }), { unwrapped: 1 });
 var bLines = bareChat.parts.rpgLines.join('\n');
 ok('a wrapper-less payload is counted as a proposal that was not read',
-  has('1 reply ends with the ledger payload and no <rpg_update> around it', bLines), bLines);
+  has('1 reply carries the ledger payload in a paragraph of its own with no <rpg_update> around it', bLines), bLines);
 ok('…and the export stops swearing the model never asked',
   !has('No reply here ever offered a change', bareChat.md), bLines);
 ok('…and the reply that did it says so under itself',
   has('written without its <rpg_update> tags', bareChat.md), bLines);
 ok('…and it says what changed and where the number lives now',
-  has('A trailing payload is read with or without its tags now', bLines) &&
-    has('the XP field in the sheet is the way to move it', bLines), bLines);
+  has('A payload standing on its own is read with or without its tags', bLines) &&
+    has('anywhere in one since v1.48.17', bLines) &&
+    has('the XP field in the sheet is the way to move the number', bLines), bLines);
 ok('a chat that lost its tracking still reports an unread payload',
   has('RPG tracking: off', build({ enabled: false, level: '1', xp: 0, rule: '20', xpBase: null },
     { noProposals: true, keepAwards: false, unwrapped: 1 }).md),

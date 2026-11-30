@@ -360,12 +360,16 @@ proposal sitting unreviewed; status suggestions are switched off for that chat s
 could have appeared; a reply ended with a block whose JSON the app could not read; or the model wrote
 the payload and left the `<rpg_update>` tags off it — the case v1.48.14 exists for, and from that
 version on a reply ending in that object is read like any other, so forgetting the wrapper no longer
-costs the run its XP. The block counts each one and names the one it saw, so *0 XP after thirty turns*
+costs the run its XP. v1.48.17 widened that to the whole reply, because three rounds of exports showed
+the model putting the object in a paragraph of its own and then carrying on with the scene: a payload
+standing alone between blank lines, or in a fence, is a proposal wherever it sits. A payload buried in
+the middle of a sentence is still prose, and stays prose. The block counts each one and names the one it saw, so *0 XP after thirty turns*
 is no longer a mystery to paste at someone. If the file says no reply ever offered a change, the card
 is not being shown the block or is not using it, which is the paragraph above and not a bug below it.
-If it names a reply that ends with the payload and no tags around it, that reply was written before
-v1.48.14: the card is fine, and the number sits in the prose only because nothing rewrites a stored
-reply — the XP field in the status sheet is where you put it in.
+If it names a reply that carries the payload with no tags around it, that reply was written before
+the read reached its shape — at the end of a reply before v1.48.14, anywhere in one before v1.48.17:
+the card is fine, and the number sits in the prose only because nothing rewrites a stored reply — the
+XP field in the status sheet is where you put it in.
 
 **One class, on purpose.** The ledger is one XP pool with one derived level — no tracks, no
 multiclass, no subclass — because a derived level is only checkable if there is exactly one total it

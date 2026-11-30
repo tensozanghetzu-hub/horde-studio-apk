@@ -1496,21 +1496,89 @@
     var fence = /```[ \t]*(?:json)?[ \t]*\r?\n([\s\S]*?)[ \t\r\n]*```[ \t\r\n]*$/i.exec(t);
     if (fence && fence[1].indexOf('"changes"') !== -1) {
       var fenced = parseRpgBlock(fence[1]);
-      if (fenced) return { at: fence.index, proposal: fenced };
+      if (fenced) return { at: fence.index, end: t.length, proposal: fenced };
     }
     var tail = t.replace(/[ \t\r\n]+$/, '');
-    if (tail.charAt(tail.length - 1) !== '}') return null;
-    if (!/"changes"\s*:/.test(tail) || !/"op"\s*:/.test(tail)) return null;
-    for (var open = tail.lastIndexOf('{'), tries = 0; open >= 0 && tries < 16; tries++) {
-      var cand = tail.slice(open);
-      if (cand.length <= RPG_BLOCK_MAX) {
-        var p = parseRpgBlock(cand);
-        if (p) return { at: open, proposal: p };
+    if (tail.charAt(tail.length - 1) === '}' && /"changes"\s*:/.test(tail) && /"op"\s*:/.test(tail)) {
+      for (var open = tail.lastIndexOf('{'), tries = 0; open >= 0 && tries < 16; tries++) {
+        var cand = tail.slice(open);
+        if (cand.length <= RPG_BLOCK_MAX) {
+          var p = parseRpgBlock(cand);
+          if (p) return { at: open, end: t.length, proposal: p };
+        }
+        if (open === 0) break;
+        open = tail.lastIndexOf('{', open - 1);
       }
-      if (open === 0) break;
-      open = tail.lastIndexOf('{', open - 1);
     }
-    return null;
+    /* v1.48.17 — the payload that is not at the end of the reply.
+       Rounds 7 and 8 (uploads/CARD-FIXES-rpg-ledger.md §16, §19) settled this:
+       the model DID ask, three turns of them, and every one wrote the object in a
+       paragraph of its own with scene prose underneath it — characters 315, 326
+       and 409 of replies 625, 591 and 611 long. A read anchored to the closing
+       brace cannot reach past that prose, so a valid +15, +20 and +30 were each
+       filed as "the model proposed nothing" and the foot said one change had ever
+       been logged. Delimited, not trailing, is what makes a payload a payload:
+       blank lines or a fence on both sides, and nothing else in the paragraph.
+       Prose that merely contains braces — `He said {hello} and left.` — still
+       fails, because it is not standing on its own. */
+    var mid = rpgMidUpdate(t);
+    return mid || null;
+  }
+
+  /* The payload standing on its own, anywhere in the reply. A candidate opens at a
+     `{` that nothing but whitespace or an opening fence precedes since the last
+     blank line, and closes at the brace that balances it — quotes are tracked, so
+     a `}` inside a reason string does not end it early. After that brace may come
+     only a blank line, a closing fence, or the end of the reply; a full stop and
+     another clause means the object was a piece of a sentence, which is prose.
+     The `"changes"` and `"op"` keys are required for a span to count at all: a
+     card that prints an item block as JSON in the story is printing fiction, and
+     the reader has no business touching it. */
+  var RPG_MID_OPEN = /(?:^|\r?\n\r?\n)(?:[ \t]*```[ \t]*(?:json|javascript)?[ \t]*\r?\n)?[ \t]*\{/gi;
+  var RPG_MID_CLOSE = /^[ \t]*(?:\r?\n[ \t]*```[ \t]*(?:\r?\n|$)|\r?\n\r?\n|$)/;
+
+  function rpgCloseBrace(t, open) {
+    var depth = 0, inStr = false, esc = false;
+    for (var i = open; i < t.length && i - open <= RPG_BLOCK_MAX; i++) {
+      var c = t.charAt(i);
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}') { depth--; if (!depth) return i + 1; }
+    }
+    return -1;
+  }
+
+  function rpgMidSpans(t) {
+    var out = [], re = new RegExp(RPG_MID_OPEN.source, 'gi'), m;
+    while ((m = re.exec(t))) {
+      var open = m.index + m[0].length - 1;
+      /* A fenced block is cut from its opening backticks, not from the brace: a
+         paragraph that reads "```json" and nothing else is what the model wrote
+         around the payload, and leaving it behind shows the player a stray fence. */
+      var tri = m[0].indexOf('```');
+      var at = tri === -1 ? open : m.index + tri;
+      var close = rpgCloseBrace(t, open);
+      if (close === -1) continue;
+      var after = t.slice(close), fence = /^[ \t]*\r?\n[ \t]*```[ \t]*(?:\r?\n|$)/.exec(after);
+      if (!RPG_MID_CLOSE.test(after)) continue;
+      out.push({ at: at, open: open, objEnd: close, end: close + (fence ? fence[0].length : 0) });
+    }
+    return out;
+  }
+
+  function rpgMidUpdate(t) {
+    var spans = rpgMidSpans(t), best = null;
+    for (var i = 0; i < spans.length; i++) {
+      var p = parseRpgBlock(t.slice(spans[i].open, spans[i].objEnd));
+      if (p) best = { at: spans[i].at, end: spans[i].end, proposal: p };
+    }
+    return best;
   }
 
   function parseRpgUpdate(text) {
@@ -1524,12 +1592,22 @@
     return bare ? bare.proposal : null;
   }
 
+  /* Cut a payload out of the reply and hand the scene back. For the trailing shape
+     this is `slice(0, at)`, exactly what v1.48.14 did; for one standing in the
+     middle of a reply the prose under it stays, because that prose is the story and
+     the JSON was never part of it. */
+  function cutRpgSpan(t, bare) {
+    var head = t.slice(0, bare.at).replace(/[ \t\r\n]+$/, '');
+    var rest = t.slice(bare.end === undefined ? t.length : bare.end).replace(/^[ \t\r\n]+/, '');
+    return (head && rest ? head + '\n\n' + rest : head + rest).trim();
+  }
+
   function stripRpgUpdate(text) {
     var t = String(text || '');
     var stripped = t.replace(/<rpg_update\b[^>]*>[\s\S]*?(?:<\/rpg_update\s*>|$)/gi, '');
     if (stripped === t) {
       var bare = rpgBareUpdate(t);
-      if (bare) stripped = t.slice(0, bare.at);
+      if (bare) stripped = cutRpgSpan(t, bare);
     }
     return stripped.trim();
   }
@@ -1544,11 +1622,11 @@
     var t = String(text || '');
     if (parseRpgUpdate(t)) return false;
     if (/<rpg_update\b/i.test(t)) return true;
-    /* The wrapper-less shape is counted too: a reply that ends in something
-       shaped like a proposal the app could not build has to reach the player, or
-       the ledger reports "the model never proposed" about a model that did. */
+    /* The wrapper-less shape is counted too, wherever it sits: a reply that put up
+       a payload the app could not build has to reach the player, or the ledger
+       reports "the model never proposed" about a model that did. */
     return /"changes"\s*:/.test(t) && /"op"\s*:/.test(t) &&
-      tailEndsInBrace(t);
+      (tailEndsInBrace(t) || rpgMidSpans(t).length > 0);
   }
 
   function tailEndsInBrace(t) {
@@ -1557,12 +1635,9 @@
 
   function hideRpgUpdate(text) {
     var t = String(text || ''), m = /<rpg_update\b/i.exec(t);
-    var at = m ? m.index : -1;
-    if (!m) {
-      var bare = rpgBareUpdate(t);
-      if (bare) at = bare.at;
-    }
-    return at === -1 ? t : t.slice(0, at).replace(/\s+$/, '');
+    if (m) return t.slice(0, m.index).replace(/\s+$/, '');
+    var bare = rpgBareUpdate(t);
+    return bare ? cutRpgSpan(t, bare) : t;
   }
 
   /* ---- v1.48.7: who does the arithmetic.
@@ -2092,8 +2167,14 @@
          showed what that costs: at End of the sheet the model never touched the
          block, and at After the history it wrote the payload but left off the tags.
          So the trigger is named instead of implied, the wrapper is part of the ask,
-         and the last sentence is the reason to speak, not the excuse to withhold. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — end the reply with one machine-readable proposal. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>. JSON written without its tags is not a proposal: it lands as raw text inside the scene and the ledger never moves. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+         and the last sentence is the reason to speak, not the excuse to withhold.
+         v1.48.17 changed one fact underneath this: the reader takes a payload from
+         anywhere in the reply as long as it stands alone, so the ask now says what
+         the tags are FOR — carrying it out of the player's sight — instead of
+         claiming bare JSON is inert. Rounds 6 to 8 showed the model writing it bare
+         over and over; the old sentence was a lie about our own reader, and a lie
+         the model could not act on either way. */
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — end the reply with one machine-readable proposal. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. A turn left unproposed is a turn no later reply can re-score, so when the scene settled something, say how much. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');
@@ -5342,7 +5423,10 @@
     rpgStatusPrompt: rpgStatusPrompt, parseRpgUpdate: parseRpgUpdate,
     rpgUpdateUnread: rpgUpdateUnread,
     stripRpgUpdate: stripRpgUpdate, hideRpgUpdate: hideRpgUpdate,
-    rpgBareTail: rpgBareUpdate,
+    /* Named for what it reads now: a payload standing on its own, anywhere in the
+       reply. `rpgBareTail` stays as the old name so a stored note or an external
+       caller cannot break mid-release. */
+    rpgBarePayload: rpgBareUpdate, rpgBareTail: rpgBareUpdate,
     /* v1.48.7: the RPG rules live here so the ceiling the model is told and the
        ceiling the app enforces are the same read of the same object. */
     rpgRule: rpgRule, rpgRuleText: rpgRuleText, rpgCost: rpgCost, rpgStanding: rpgStanding,

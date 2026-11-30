@@ -89,6 +89,56 @@ assert.strictEqual(API.parseRpgUpdate('<rpg_update>{"reason":"r","changes":[{"fi
 assert.strictEqual(API.parseRpgUpdate('story\n<rpg_update>{"reason":"x"'), null, 'a truncated tag is still unreadable');
 assert.strictEqual(API.rpgUpdateUnread('story\n<rpg_update>{"reason":"x"'), true, 'and still counted');
 
+/* ---- v1.48.17: the payload that is not at the end of the reply.
+   The golden cases are rows 14, 18 and 26 of uploads/round8/, copied out of the
+   export: three replies, 625 / 591 / 611 characters, each carrying a complete
+   `{"reason":…,"changes":[…]}` object that starts a paragraph and is followed by
+   more scene text. v1.48.14 read the tail and nothing else, so all three were
+   filed as "the model proposed nothing" and the foot printed `1 approved change
+   logged` over a chat where the card had asked four times. */
+const mid = 'You crouch in the doorway. Blood pumps.\n\n{"reason":"Slayed a rank-C red orc in the quarry gate","changes":[{"field":"xp","op":"add","value":30}]}\n\nThe gate behind you pulses dull purple, silent now.';
+const midParsed = API.parseRpgUpdate(mid);
+assert(midParsed, 'a payload standing in its own paragraph is a proposal wherever it sits');
+assert.strictEqual(midParsed.changes[0].value, 30);
+assert.strictEqual(midParsed.reason, 'Slayed a rank-C red orc in the quarry gate');
+assert.strictEqual(API.stripRpgUpdate(mid),
+  'You crouch in the doorway. Blood pumps.\n\nThe gate behind you pulses dull purple, silent now.',
+  'the scene keeps the prose that came after the payload, and loses only the JSON');
+assert.strictEqual(API.hideRpgUpdate(mid), API.stripRpgUpdate(mid), 'the live view cuts the same span');
+assert.strictEqual(API.rpgUpdateUnread(mid), false, 'a payload the app read is not an unread one');
+/* Payloads from the real file, one per shape, so the delimiters are not a fiction. */
+const bareMiddle = 'Three pale goblins fall.\n\n{"reason":"Cleared ten pale goblins in the quarry gate","changes":[{"field":"xp","op":"add","value":20}]}\n\nBeyond the chamber, the tunnel slopes upward.';
+assert.strictEqual(API.parseRpgUpdate(bareMiddle).changes[0].value, 20, 'the round-7 +20 is read');
+/* The rule that keeps this safe: the object has to be the whole paragraph. */
+assert.strictEqual(API.parseRpgUpdate('a {"reason":"q","changes":[{"field":"xp","op":"add","value":3}]} then the wind blew.'), null,
+  'the same bytes mid-sentence are still prose, after this change as before it');
+assert.strictEqual(API.parseRpgUpdate('Prose.\n\n{"reason":"r","changes":[{"field":"xp","op":"add","value":3}]} and then the model kept talking.'), null,
+  'and a payload whose paragraph continues is prose too');
+/* A payload the field rules refuse is reported, mid-reply as at the tail, and the
+   text it sits in is never touched. */
+const adminMid = 'Story prose.\n\n{"reason":"x","changes":[{"field":"admin","op":"set","value":1}]}\n\nMore scene text.';
+assert.strictEqual(API.parseRpgUpdate(adminMid), null, 'the field rules are the same for every position');
+assert.strictEqual(API.rpgUpdateUnread(adminMid), true, 'and a refused payload is counted, not swallowed');
+assert.strictEqual(API.stripRpgUpdate(adminMid), adminMid, 'text the app is not sure about is never deleted');
+/* A fenced block anywhere is the same proposal, and its fence goes with it. */
+const fencedMid = 'Prose.\n\n```json\n{"reason":"f","changes":[{"field":"xp","op":"add","value":7}]}\n```\n\nThen the tunnel opens.';
+assert.strictEqual(API.parseRpgUpdate(fencedMid).changes[0].value, 7, 'a fenced payload mid-reply is read');
+assert.strictEqual(API.stripRpgUpdate(fencedMid), 'Prose.\n\nThen the tunnel opens.',
+  'the backticks went with the block instead of being left in the story');
+/* Two payloads, one reply: the last one is the answer, exactly as with tags. */
+const twice = 'A.\n\n{"reason":"first","changes":[{"field":"xp","op":"add","value":5}]}\n\nB.\n\n{"reason":"second","changes":[{"field":"xp","op":"add","value":9}]}\n\nC.';
+assert.strictEqual(API.parseRpgUpdate(twice).reason, 'second', 'the last block wins, tagged or not');
+/* A reason string that contains a brace must not end the object early. */
+const trickyObj = { reason: 'He wrote "}&" and meant it', changes: [{ field: 'xp', op: 'add', value: 12 }] };
+const tricky = 'Lead.\n\n' + JSON.stringify(trickyObj) + '\n\nTrail.';
+assert.strictEqual(API.parseRpgUpdate(tricky).changes[0].value, 12, 'quotes inside the reason are respected');
+assert.strictEqual(API.stripRpgUpdate(tricky), 'Lead.\n\nTrail.', 'and the cut still lands on the real close');
+/* An unclosed object standing alone is never a proposal and never deleted. */
+const unclosed = 'Lead.\n\n{"reason":"x","changes":[{"field":"xp","op":"add","value":3}]} trailing words';
+assert.strictEqual(API.parseRpgUpdate(unclosed), null, 'words after the close brace inside the paragraph mean prose');
+assert.strictEqual(API.stripRpgUpdate('Lead.\n\n{"reason":"x","changes":[{"field":"xp","op":"add"'),
+  'Lead.\n\n{"reason":"x","changes":[{"field":"xp","op":"add"', 'a cut-off object is left alone');
+
 /* ---- and the shape of the ask, on the rule the card actually ships with ---- */
 const ask = API.rpgStatusPrompt({
   rpgStatus: { enabled: true, level: '1', xp: 0, rule: '20 XP per level max:40', suggestionsEnabled: true }
@@ -97,8 +147,12 @@ assert(ask, 'the ask is still in the prompt');
 assert(/killed, wounded, captured or routing you/.test(ask), 'the triggers are named, not implied');
 assert(/gate, dungeon, raid or quest/.test(ask) && /item, skill, attribute or ally/.test(ask),
   'the ordinary scoreable events are all listed');
-assert(/the tags are the block/.test(ask) && /JSON written without its tags is not a proposal/.test(ask),
+assert(/the tags are the block/.test(ask) && /The tags are what carry it/.test(ask),
   'the ask says the wrapper is what makes it a proposal');
+assert(/read only when it stands alone in a paragraph of its own/.test(ask),
+  'and it states the one shape a bare payload is read in, which is what the reader does');
+assert(!/is not a proposal: it lands as raw text/.test(ask),
+  'the old sentence promised the app ignores bare JSON, which stopped being true in v1.48.17');
 assert(!/Omit the tag entirely when there is no well-supported change/.test(ask),
   'the ask no longer closes on a bare permission to stay silent');
 assert(/propose the smallest the stated rules support\.$/.test(ask), 'it closes on the reason to speak');

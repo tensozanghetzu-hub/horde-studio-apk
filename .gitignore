@@ -52,6 +52,10 @@ nohup.out
 dl/
 .android/
 
+# --- scratch output from the real-chat checks (the tools themselves are kept) ---
+/exports-realchat.md
+/exports-realchat.txt
+
 # --- build output that lands in docs/ instead ----------------------------
 /horde-studio-web.zip
 /horde-studio-version.json

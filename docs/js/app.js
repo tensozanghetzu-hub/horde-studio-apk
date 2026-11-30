@@ -2834,13 +2834,15 @@
         out.quiet++;
         if (!byId[m.id]) byId[m.id] = 'a change was applied here; it moved no XP, so there is nothing to log';
       }
-      /* v1.48.14: the shape the two 30/11 exports proved. A reply that ENDS in a
-         readable payload with no wrapper around it is not a chat where "the model
-         never proposed anything" — the model proposed and the app was looking for
-         tags. Counted off the stored text, because that is where those bytes are
-         still sitting, and only when no proposal was recorded beside them. */
-      if (m.role !== 'user' && !p && !m.rpgUpdateUnread && API.rpgBareTail &&
-          API.rpgBareTail(m.text || '')) {
+      /* v1.48.14 proved the shape, v1.48.17 proved the position. A reply that
+         CARRIES a readable payload with no wrapper around it is not a chat where
+         "the model never proposed anything" — the model proposed, and the app was
+         looking for tags and only at the end of the reply. Counted off the stored
+         text, because that is where those bytes are still sitting, and only when no
+         proposal was recorded beside them. Rounds 6, 7 and 8 are the evidence: the
+         foot swore one change had ever been logged while three more sat in prose. */
+      if (m.role !== 'user' && !p && !m.rpgUpdateUnread && API.rpgBarePayload &&
+          API.rpgBarePayload(m.text || '')) {
         out.unwrapped++;
         if (!byId[m.id]) byId[m.id] = 'the proposal here was written without its ' +
           '<rpg_update> tags, so nothing was read and the JSON stayed in the scene';
@@ -2914,11 +2916,13 @@
          0 offered, 0 approved, 0 unread and read as a card that never asked, while
          one of them ends with the proposal sitting in the open. Say which it is
          before anything says "never proposed". */
-      lines.push(notes.unwrapped + ' repl' + (notes.unwrapped === 1 ? 'y ends' : 'ies end') +
-        ' with the ledger payload and no <rpg_update> around it: the model did ask, the app ' +
-        'found no block to read, so the number stayed in the story and the ledger stayed where ' +
-        'it was. A trailing payload is read with or without its tags now; a reply written ' +
-        'before that keeps the number in the prose, and the XP field in the sheet is the way to move it.');
+      lines.push(notes.unwrapped + ' repl' + (notes.unwrapped === 1 ? 'y carries' : 'ies carry') +
+        ' the ledger payload in a paragraph of its own with no <rpg_update> around it: the model ' +
+        'did ask, the app found no block to read, so the number stayed in the story and the ' +
+        'ledger stayed where it was. A payload standing on its own is read with or without its ' +
+        'tags — at the end of a reply since v1.48.14, anywhere in one since v1.48.17, which is ' +
+        'the shape these rows have — so a reply still showing this was written before the read ' +
+        'reached it, and the XP field in the sheet is the way to move the number.');
     }
     if (!notes.offered && !notes.awards && !notes.quiet && !notes.unread && !notes.unwrapped) {
       lines.push((v.status && v.status.suggestionsEnabled === false)

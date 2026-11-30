@@ -1,12 +1,47 @@
-**Nothing to install.** v1.48.16 is signed with the same key as v1.42.0 through v1.48.15, and it
-tells the model which of your approvals it was keeping to itself, so **Settings → App updates →
-Check for update** brings it (the app also applies it by itself on the next start). The APK is
+**Nothing to install.** v1.48.17 is signed with the same key as v1.42.0 through v1.48.16, and it reads
+a progress proposal from anywhere in a reply instead of only from the end of one, so **Settings → App
+updates → Check for update** brings it (the app also applies it by itself on the next start). The APK is
 attached for a phone that has never had Horde Studio on it.
 
 The one-time exception is still behind you unless it is not: a phone on **v1.41.1 or older** has
 no update path across the signing-key rotation done in v1.42.0, and needs **Settings → Data →**
 **Backup**, uninstall, install, **Restore**, and a re-typed API key. `MIGRATION-signing-key.md` is
 that walk-through.
+
+## A score the model wrote in the middle of a reply is a proposal now, not scenery
+
+**Three of your rounds of play turned on one line of the app's own reading.** The block a model writes
+for the ledger is supposed to arrive as `<rpg_update>{…}</rpg_update>` at the end of its reply. Your
+chats showed a second habit: the model puts the JSON in a paragraph of its own **and then keeps telling
+the story underneath it**. v1.48.14 learned to read that object without its tags, but only when it was
+the last thing in the reply — so a `+15 XP`, a `+20 XP` and a `+30 XP` were each read as *"the model
+proposed nothing"*, your export foot said one change had ever been logged, and the numbers stayed
+buried in prose where you had no way to tap them.
+
+From this version the object is read wherever it stands alone: a paragraph of nothing but the payload,
+or a fenced `json` block, anywhere in the reply. What the app does with it is the same as before — it
+cuts the JSON out of the story, hides it from the transcript, and puts a card in front of **you** to
+approve or refuse. Your tap is still the only thing that moves the ledger; a proposal the app reads is a
+proposal you have not answered yet, nothing more.
+
+**What is deliberately not read:** a payload inside a sentence. `He said {hello} and left.` and
+`{"reason":…} and then the model kept talking` are prose, and they stay prose, whole and untouched.
+The same is true of anything the field rules already refused — a change to `level` on a curve, an
+unknown field: that is reported in the foot as a block the app could not build, and the text is never
+deleted on a guess.
+
+**Your foot line says which shape it saw.** Where the ledger block used to report *1 reply ends with the
+ledger payload and no `<rpg_update>` around it*, it now reads *carries the ledger payload in a paragraph
+of its own*, and names both releases: at the end of a reply since v1.48.14, anywhere in one since
+v1.48.17. A reply written by an older build keeps its number in the prose — the app does not rewrite a
+stored message to move XP — and the XP field in **Chat → ⚙ → RPG status** is still where you put it in
+yourself.
+
+**And the model is told the truth about it.** The instruction the app appends used to say that JSON
+written without its tags *is not a proposal*. For three rounds that has been false, and a model that
+believed it had no reason to try again after a scene ended; the line now says the tags are what carry
+the block out of your sight, and that a bare payload is read when it stands in a paragraph of its own.
+Nothing about the cap, the curve or your level changed, and no card needs re-typing.
 
 ## The model is now told which proposals you approved, not only which ones you refused
 

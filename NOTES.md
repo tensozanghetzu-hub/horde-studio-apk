@@ -1,5 +1,37 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.17, 2026-11-30 — the reader was anchored to the tail, and three rounds of exports said so
+
+**§16 of `uploads/CARD-FIXES-rpg-ledger.md` was wrong, and §19 measured how.** The census that cleared
+the app of round 7's silence asserted `PAYLOAD_TAIL` — a regex anchored to the end of the reply, i.e.
+the exact limit under audit — so it reported "no payload left in the prose" about rows 14 and 18 whose
+payloads were in the prose. Round 8 re-ran the same chat after v1.48.16: 4 new turns, row 26 carrying a
+complete `{"reason":"Slayed a rank-C red orc in the quarry gate","changes":[{"field":"xp","op":"add",
+"value":30}]}` at character 409 of 611 with 96 characters of scene after it, `finish_reason: stop`,
+0 new awards, foot unchanged. The card asked on rows 12, 14, 18 and 26; the ledger moved once. That is
+not a model problem any more and never was a token problem.
+
+**The read is delimited, not trailing.** `rpgBareUpdate` tries the fenced block, then the old tail scan,
+then `rpgMidUpdate` — every span in the reply that a blank line or a fence sets apart and whose braces
+balance. `rpgCloseBrace` tracks strings so a `}` inside `reason` cannot close the object early;
+`RPG_MID_CLOSE` demands a blank line, a closing fence or end-of-reply after it, so a payload with a
+clause glued to it is prose and stays prose. `rpgMidSpans` is shared with `rpgUpdateUnread`, which is how
+a payload that fails the field rules mid-reply is still counted instead of vanishing. `cutRpgSpan`
+replaces the old `slice(0, at)`: the tail case is byte-identical, and the mid case hands the prose back
+to the story instead of eating it, fence included.
+
+**The prompt stops describing a reader it does not have.** `rpgStatusPrompt` said `JSON written without
+its tags is not a proposal`, which v1.48.14 made half-true and this release makes false; it now states
+the actual rule (tags carry it out of the player's sight; a bare payload is read when it stands alone).
+§16's lesson applied to us: a sentence about the app that the app does not honour is not a guard, it is
+noise the model cannot act on.
+
+**`API.rpgBareTail` is `API.rpgBarePayload` now** (old name still exported; app.js's `unwrapped` count
+uses the new one), and the foot's `unwrapped` line names both releases so an old chat reads as old, not
+as broken. Eight new entries in `tools/mutation-check.py` kill the mid read, the delimiter test, the
+string tracking, the prose-preserving cut, the fence span at both ends, the unread count, and the ask's
+new sentence; the three entries this change moved were re-anchored, not dropped.
+
 ## v1.48.16, 2026-11-30 — the prompt's missing half: an approval the model never heard about
 
 **Round 7 killed the truncation theory with a field this release exists to carry.** Zero-play
