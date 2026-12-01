@@ -35,6 +35,25 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.24: the cost sentence must stay a cost, not a wall ----
+    ("the wall against re-scoring comes back",
+     'api.js',
+     "'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. '",
+     "'A wrong proposal costs the player one tap to refuse. A turn left unproposed is a turn no later reply can re-score, so when the scene settled something, say how much. '",
+     ['rpg-status-test.js']),
+
+    ("the app described as able to count the scene itself",
+     'api.js',
+     "The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when",
+     "The app can grade the scene on your behalf, so when",
+     ['rpg-status-test.js']),
+
+    ("the player-requested tally made impossible again",
+     'api.js',
+     "And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. ",
+     "A player who asks for a tally of turns that went unscored is asking for what no reply can give. ",
+     ['rpg-status-test.js']),
+
     # ---- v1.48.23: the exemption must stay a rule about cadence, not a list of one card's words ----
     ("the exemption is re-tuned to one card\u2019s vocabulary",
      'api.js',

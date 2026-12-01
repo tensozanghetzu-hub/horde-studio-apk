@@ -1,12 +1,12 @@
 {
-  "apk": "1.48.23",
-  "apkCode": 227,
+  "apk": "1.48.24",
+  "apkCode": 228,
   "apkUrl": "HordeStudio-latest.apk",
-  "web": "1.48.23",
-  "webRev": "83dee19b3b6e",
+  "web": "1.48.24",
+  "webRev": "8887163d5d57",
   "apkSize": 605674,
-  "webSize": 482144,
+  "webSize": 482367,
   "files": 25,
-  "updated": "2026-12-01T04:19:18Z",
+  "updated": "2026-12-01T19:48:29Z",
   "note": "Fixes to the interface arrive as a small download, no reinstall. Only a change to the app wrapper itself needs Android to install it."
 }

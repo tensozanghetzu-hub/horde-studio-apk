@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.23
+# Horde Studio — Mobile (Android) · v1.48.24
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,15 +6,17 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.23](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.24](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-> **v1.48.23 needs no reinstall at all: Settings → App updates is the update.** The release before this one
-> taught the app to notice a reply that replays a scene, and its exception for "that line is the card's status
-> display" was written from one card's wording; this release replaces that with the rule the app already uses
-> everywhere else, so it applies to any card with a leveling system. A reply cut in half by your token cap is
-> still shown as one turn instead of two, and the interface lives in a download.
+> **v1.48.24 needs no reinstall at all: Settings → App updates is the update.** The RPG block that tells the
+> model when to propose XP contained one sentence that was false about our own reader — "no later reply can
+> re-score" — and a test chat showed what that costs: four kills, a typed tally request, and a model that
+> politely left it all to an app that cannot count the scene. The sentence now says what is actually true:
+> the app grants nothing by itself, and a tally the player asks for may be proposed on the turn it is asked.
+> If your last chambers went unscored, ask for the tally again after this update — the reply can legally
+> answer it now.
 > The app loads its
 > interface from the overlay that download swaps in, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.

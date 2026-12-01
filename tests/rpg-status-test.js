@@ -163,8 +163,14 @@ assert(/in that same reply, as its own paragraph/.test(ask) &&
   'the ask asks for the paragraph, not for the end of the reply (round 9: five fight replies, no payload)');
 assert(!/end the reply with one machine-readable proposal/.test(ask),
   'position may not be the price of a reward: a reply that keeps narrating must still pay');
-assert(/costs the player one tap to refuse/.test(ask) && /no later reply can re-score/.test(ask),
-  'both halves of the trade are stated: a wrong offer is cheap, a missing one is not recoverable');
+assert(/costs the player one tap to refuse/.test(ask) &&
+       /grants nothing by itself: the ledger learns of the story only through your proposals/.test(ask),
+  'both halves of the trade are stated: a wrong offer is cheap, and the app cannot count the scene itself');
+assert(/is asking for one now — that is readable and allowed/.test(ask),
+  'the player-requested back-tally is permitted in the block: v1.48.24, after a chat where the cost sentence ' +
+  'was read as an impossibility and five scored turns went unproposed, including the turn the player asked');
+assert(!/no later reply can re-score/.test(ask),
+  'the lie about our own reader stays dead — the reader takes a proposal from any reply (v1.48.17, re-earned)');
 assert(/do not offer a change the player has already refused/.test(ask),
   'the refused list is still honoured by the ask that replaced this one');
 assert(/<rpg_update>\{/.test(ask), 'and the example reaches the model with its tag name intact');

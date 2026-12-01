@@ -1,3 +1,57 @@
+**Nothing to install.** v1.48.24 is signed with the same key as v1.42.0 through v1.48.23, and it changes one
+sentence about who counts your XP. Take it through **Settings → App updates → Check for update** (the app also
+applies it by itself on the next start). The APK is attached for a phone that has never had Horde Studio on it.
+
+## The prompt told the model something false about the app. A test chat proved it, and the sentence is fixed
+
+**What happened in play.** The RPG ledger is built from proposals: every time a reply settles something your
+card scores — a kill, a clear, an item gained — the model is asked to end that moment with a machine-readable
+`<rpg_update>` block, which the app hides and shows you as a **Review status update** chip to approve or
+dismiss. In a fresh test chat the first awards flowed, and then they stopped: four enemies killed in two
+replies, a serpent killed, a magic ring equipped — no chips anywhere. The player then typed, in the story
+itself, the exact words the app's own rules had made impossible: *"the System tallies the last chamber's kills
+before I touch the door."* The reply narrated the door and ignored the tally. Asked out of character, the model
+said it didn't award XP because **the app handles the XP**.
+
+**It wasn't laziness, and it wasn't the app eating anything.** Every one of those replies was checked at the
+byte level: full endings, no cut tokens, no unreadable tag left behind — the model never wrote the block, on
+any of those turns. The reason is a sentence the app has been showing it since v1.48.18, at the end of the
+ask, in the same block as your ledger:
+
+> A turn left unproposed is a turn no later reply can re-score.
+
+That was written as a price — *"propose now, nobody will do it for you later"* — but the app's own reader
+parses a proposal from **whatever reply is being written, on any turn**. Nothing in the app can refuse a
+catch-up tally; the only thing that made it impossible was that sentence. So when the player asked for the
+tally, the model obeyed the sentence and dropped the request, and when it looked at the block's header —
+**APP-MANAGED LEDGER** — plus that sentence, it drew the only reasonable conclusion: the app counts
+experience, not me. Every part of the app worked correctly in that chat. The prompt was lying to the model
+about how the app reads, and the model acted like a good reader of it.
+
+**What it says now** — the same one place, the RPG block in every request, a division of labor stated
+truthfully:
+
+> The app never counts the scene and grants nothing by itself: the ledger learns of the story only through
+> your proposals… And a player who asks for a tally of turns that went unscored is asking for one now — that
+> is readable and allowed: one block, the amount the missed turns earned.
+
+Two sentences replace one. Nothing card-specific: no wording, ritual line, or enemy type from any card appears
+in the rule, and the cap you set (`max:N`) still clamps catch-up blocks exactly like ordinary ones, visibly.
+
+**What changes for you.** If chambers have gone unscored — in the test chat or any other — the fix is exactly
+the thing you already tried: say so in the story, or out of character, and the model may now legally answer it
+in that same reply, and the chip will appear the way it does for any award. Fresh chats keep proposing awards
+the same way they did; what stops is the model being able to honestly claim *"the app handles the XP."* The
+app handles the numbers **from your proposals**; your proposals are the only thing that sees the story.
+
+If you are a card author, this also retires a piece of folklore: a card does **not** need a paragraph urging
+the model to award XP. The ask now states the whole trade — a wrong proposal costs you one tap to dismiss, a
+missing one costs the ledger, and a late tally is legal when the player asks. If XP is still not being
+proposed after this update, send the export; "the model didn't write the tag" and "the app didn't offer it"
+are different bugs, and the bytes can tell them apart now.
+
+---
+
 **Nothing to install.** v1.48.23 is signed with the same key as v1.42.0 through v1.48.22, and it is a
 correction to how v1.48.22 decides when a repeated sentence is *not* a loop. Take it through
 **Settings → App updates → Check for update** (the app also applies it by itself on the next

@@ -1,5 +1,33 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.24 — the ask said "no later reply can re-score"; the reader can, and a player found the difference
+
+A prompt sentence written as a cost was read as a wall, and it starved the ledger. `rpgStatusPrompt` used to
+close its ask with "a turn left unproposed is a turn no later reply can re-score, so when the scene settled
+something, say how much." The intent — v1.48.18, measured then — was to price silence, not to forbid it. But
+our own reader parses `<rpg_update>` out of **whatever reply is being written**, any turn; the app has no
+"turns that can still be scored" ledger state at all. So the sentence was a lie about our own reader, the same
+class v1.48.17's comment had already recorded once ("'end the reply with' was a lie about our own reader, and a
+lie the model could not act on either way"). Round 16 is the replay, caught by play: after four kills narrated
+without tags, the player typed the words the sentence made impossible — *"the System tallies the last chamber's
+kills before I touch the door"* — and row 21 narrated past the request entirely (385 B, `finishReason: stop`,
+no tag, and `app.js:2862`'s leak test confirms nothing parseable was ever emitted). The serpent kill and the
+ring pickup passed untagged too; the player's report was that the model, asked OOC, said **the app handles the
+XP** — the most consistent reading of a block whose two loudest lines are "APP-MANAGED LEDGER" and "no later
+reply can re-score." The model was not lazy. It was obeying: deferring to an app that cannot count the scene,
+and skipping a tally our own sentence had declared unrecoverable.
+
+The replacement states the division honestly, still one sentence pair, no card vocabulary: **"The app never
+counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals"**
+(which kills the "the app handles XP" escape by naming what the app cannot do), and **"a player who asks for a
+tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount
+the missed turns earned"** (which makes the player-initiated back-tally legal, matching the reader's actual
+behavior, while keeping the same-turn nudge from v1.48.14). The cap sentence rides along unchanged, so a
+catch-up block larger than `max:40` gets cut and disclosed exactly like any other. `tests/rpg-status-test.js`
+flipped its assertion: it used to require the lie ("a missing one is not recoverable"); it now forbids the
+phrase, requires the tally permission, and requires the no-granting clause. Three mutation entries — the wall
+back, the app able to grade the scene, the tally impossible again — bring the list to 201.
+
 ## v1.48.23 — the repeat exemption was tuned to one card, and is now a rule about cadence
 
 **The rule this project runs on is that a fix is general or it is not a fix: nothing may be written for
