@@ -7,6 +7,6 @@
   "apkSize": 605674,
   "webSize": 482144,
   "files": 25,
-  "updated": "2026-12-01T04:02:28Z",
+  "updated": "2026-12-01T04:19:18Z",
   "note": "Fixes to the interface arrive as a small download, no reinstall. Only a change to the app wrapper itself needs Android to install it."
 }
