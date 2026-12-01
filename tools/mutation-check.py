@@ -35,6 +35,31 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.23: the exemption must stay a rule about cadence, not a list of one card's words ----
+    ("the exemption is re-tuned to one card\u2019s vocabulary",
+     'api.js',
+     "    return inN >= STANDING_MIN || LEDGER_LINE_RE.test(raw);",
+     "    return /chime sounds|translucent window/.test(raw);",
+     ['loop-beats-test.js']),
+
+    ("the cadence floor removed, so every repeated line is exempt",
+     'api.js',
+     "    return inN >= STANDING_MIN || LEDGER_LINE_RE.test(raw);",
+     "    return true;",
+     ['loop-beats-test.js']),
+
+    ("the ledger test dropped, so a recital is charged as a loop",
+     'api.js',
+     "    return inN >= STANDING_MIN || LEDGER_LINE_RE.test(raw);",
+     "    return inN >= STANDING_MIN;",
+     ['loop-beats-test.js']),
+
+    ("the ledger test run on the folded text, which has no colons left",
+     'api.js',
+     "      if (isStandingDisplay(s.raw, inN)) { exempt++; return; }",
+     "      if (isStandingDisplay(s.text, inN)) { exempt++; return; }",
+     ['loop-beats-test.js']),
+
     # ---- v1.48.22: a beat copied from an earlier reply, and a cut reply shown as one turn ----
     ("the fold is turned off, so a cut turn dangles again",
      'api.js',
@@ -48,10 +73,10 @@ MUTATIONS = [
      "    var priors = (prevTexts || []).filter(function (x) { return x && String(x).length > 40 && false; });",
      ['loop-beats-test.js']),
 
-    ("the display line the card asked for charged as a repeat",
+    ("the cadence floor set so high that nothing is ever format",
      'api.js',
-     "      if (BEAT_DISPLAY.test(line)) { exempt++; return; }",
-     "      if (false) { exempt++; return; }",
+     "  var STANDING_MIN = 3;             /* recent replies that must carry a line for it to be format */",
+     "  var STANDING_MIN = 99;            /* recent replies that must carry a line for it to be format */",
      ['loop-beats-test.js']),
 
     ("one shared sentence spends two generations",
@@ -68,8 +93,8 @@ MUTATIONS = [
 
     ("no sentence is long enough to be a beat, so nothing is ever found",
      'api.js',
-     "        .filter(function (x) { return x.split(' ').length >= 12; });",
-     "        .filter(function (x) { return x.split(' ').length >= 99999; });",
+     "      }).filter(function (x) { return x.text.split(' ').length >= 12; });",
+     "      }).filter(function (x) { return x.text.split(' ').length >= 99999; });",
      ['loop-beats-test.js']),
 
     # ---- v1.47.0: card `use_regex`, behind the player's switch ---------------

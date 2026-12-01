@@ -1,5 +1,64 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.23 — the repeat exemption was tuned to one card, and is now a rule about cadence
+
+**The rule this project runs on is that a fix is general or it is not a fix: nothing may be written for
+`Solo Leveling RPG`, because the feature is RPG status tracking for every card that has a leveling system.**
+v1.48.22 broke that rule in one place, and the break is worth writing down in full because it is the easy
+version of the mistake rather than an exotic one: the fix was correct, the *exemption* inside it was tuned
+against the only export on the desk.
+
+What shipped in 1.48.22 and what was wrong with it. `repeatedBeats` counts a sentence of 12+ words that
+appears verbatim in a recent reply, and `BEAT_DISPLAY` exempted a sentence that was "the card's status display
+being announced" by testing it against `/translucent|status|magic) window|chime sounds|\blevel\b\s*\d|…/i`.
+Two of those phrases are not a category; they are **your card's prose** — the sentence that opens ten replies
+of `uploads/round13/` is "a soft chime sounds in your mind, and a translucent window flickers into view". For a
+second card, whose readout is `DAMAGE REPORT — Hull 60% | XP 240`, the regex matches nothing, so a card doing
+exactly the right thing gets its replies retried and flagged. The harm lands on every other card, which is the
+signature of a card-specific fix: the one card it was written for works, everybody else eats the change.
+
+The general form was already in the file, and the comment I wrote said to use it, and then I did not.
+`LEDGER_LINE_RE` (`api.js:2242`) is the app's single definition of "this line recites the ledger" — `rpgEchoMask`
+uses it to strip echoed status lines out of history, and it keys on `PLAYER RPG STATUS`, `Level: 7`, `XP: 145`,
+`Attributes:`, `Inventory:`, `Player notes:`, the player's own refusals. So the exemption is now two tests and
+neither one knows what a solo-leveling card looks like:
+
+1. `LEDGER_LINE_RE.test(raw)` — **the same regex the mask uses, not a second opinion of it**, so a recital is
+   recognised in one place for both features;
+2. `inN >= STANDING_MIN` (3) — the line has the cadence of a format rather than of a repeat. Chosen on data,
+   not on a feel: across all 48 judgeable replies in the round-13 export, every sentence carried by 3+ of the
+   last 12 is the *same* status-announcement line (rows 61, 92, 94, 98) and every replayed scene beat is
+   carried by 1 or 2. A refrain comes back every few turns; a loop copies the turn before. That holds for any
+   card that mandates a fixed line, in any vocabulary, and the verdicts on the real chat did not move: 5 retries
+   (rows 87, 89, 96, 98, 99), 6 marked, 0 false positives.
+
+An intermediate version I discarded, recorded because the reason matters: I first tried a rate rule
+("carried by at least a third of the recent replies") and it is window-dependent — in a 3-prior window three
+replies carrying a line is a majority, which is how the v1.48.22 first attempt exempted the very repeats it was
+written to find, and in a 12-prior window a third demands 4, which would have missed rows 61 and 92. A bare
+absolute floor has no such cliff. `STANDING_MIN` is exported so the test pins the number instead of restating
+it, and the fraction term is now asserted *absent*.
+
+**A bug the generality work found, which one-card testing could not have:** `LEDGER_LINE_RE` keys on the colons
+in `Level:` and `XP:`, and the matcher was feeding it the folded text — the fold strips punctuation to make
+matching tolerant, so by the time the exemption asked, `Level: 9 XP: 170` had become `level 9 xp 170` and the
+regex could not see a recital. It worked in v1.48.22 by accident, because the hand-written word list tested
+words that survive folding. `sentences()` now carries `{raw, text}` — fold for matching, raw for the shape test —
+and the mech-card fixture is what catches it. Which is the actual lesson for the next round: **a test suite
+built from one card's export can only ever prove that card works.**
+
+`tests/loop-beats-test.js` grew from 7 tests to 9. The new ones are the guard against this regression
+specifically: one strips comments out of `api.js` and fails if any card word appears in the shipped *code*
+(`chime`, `translucent`, `obsidian`, `pedestal`, `antler`, `serpent`, `Solo Leveling`, `twin moons`, `black sand`,
+`quarry`, `hunter`), asserting `LEDGER_LINE_RE` is shared with the mask rather than re-derived; the other
+replays a different card entirely — a mech, a sci-fi readout, a boarding scene — and requires that its format
+line is **exempt** (an exact count, after a permissive `every(inN>=3)` assertion let a re-tuned-to-words
+mutation survive its first run: a check that passes either way is the thing this whole section is about) and
+that a beat copied from the turn before is still counted. `tools/mutation-check.py` gained 4 entries — the
+exemption re-tuned to one card's vocabulary, the cadence floor removed, the ledger test dropped, and the ledger
+test run on the folded text — 198 total. `CARDS.md`'s author paragraph now describes the general rule instead of
+telling authors to shorten their display lines, which was advice invented to fit one regex.
+
 ## v1.48.22 — a cut reply is shown as one turn, and a copied sentence is measured
 
 Round 13 (`uploads/round13/`, 99 rows — the same chat as round 12 continued: rows 1–85 are byte-identical to

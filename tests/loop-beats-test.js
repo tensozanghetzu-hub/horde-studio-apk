@@ -58,6 +58,7 @@ function load() {
   return sandbox.API;
 }
 const API = load();
+const apiSrc = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/api.js'), 'utf8');
 
 /* Rows 65, 87 and 96 of the round-12/13 chats, close enough to quote: the pedestal room,
    told three times with the same two sentences, and the display line the card asks for. */
@@ -229,6 +230,59 @@ test('the retry and the chip are decided by one rule', () => {
   const long = 'x'.repeat(400);
   assert.strictEqual(API.loopAssessment(0, [{ text: long, inN: 1 }], 0).first.length, 180,
     'the line quoted back to the model is capped');
+});
+
+test('the exemption is a rule about cadence, not a list of this card\u2019s words', () => {
+  /* v1.48.23: the version that shipped as v1.48.22 tested the line against
+   * /(?:translucent|status|magic) window|chime sounds|\u2026/ \u2014 words lifted out of ONE player's
+   * card. Any other card got no exemption at all and was retried for obeying its own format.
+   * This check is what keeps that from coming back: it looks at the shipped code with comments
+   * stripped, so provenance in a comment is fine and vocabulary in a predicate is not. */
+  const code = apiSrc.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
+  const card = ['chime', 'translucent', 'obsidian', 'pedestal', 'antler', 'serpent', 'Solo Leveling',
+    'twin moons', 'black sand', 'quarry', 'hunter'];
+  card.forEach((w) => assert.ok(!new RegExp(w, 'i').test(code),
+    'the repeat rule mentions "' + w + '", which belongs to a card and not to the feature'));
+  assert.match(apiSrc, /function isStandingDisplay\(raw, inN\) \{\s*return inN >= STANDING_MIN \|\| LEDGER_LINE_RE\.test\(raw\);/,
+    'two general tests: a cadence, and the app\u2019s own definition of a ledger line \u2014 on the RAW sentence, ' +
+    'because folding strips the colon that makes `Level:` a recital');
+  assert.ok((apiSrc.match(/LEDGER_LINE_RE/g) || []).length >= 3,
+    'LEDGER_LINE_RE must be SHARED with the history mask, not re-derived here');
+  assert.strictEqual(API.STANDING_MIN, 3, 'the threshold is exported so a test can pin it');
+  assert.ok(!/inN \* 3 >= priors/.test(apiSrc), 'no fraction term: it would exempt a line in a 3-prior window and miss it in a 12');
+});
+
+test('a different card, with a different display format and different prose, gets the same behaviour', () => {
+  /* Nothing here is Solo Leveling: a mech card, a sci-fi status block, and a replayed boarding scene.
+     If the fix were about a card, this fixture would score differently and this test would be red. */
+  const DISPLAY = 'DAMAGE REPORT\\nHull 60 percent | XP 240 | Reactor online. The medbay smells of ozone and ' +
+    'cold metal while the ship rolls under you.';
+  const priors = [];
+  for (let i = 0; i < 4; i++) {
+    priors.push('You strap into the frame and the gantry swings clear. ' + DISPLAY +
+      ' Then the hull sings with something scraping past it, and you count the seconds to impact.');
+  }
+  const again = 'You brace against the bulkhead as the clamps release. ' + DISPLAY;
+  const hit = API.repeatedBeats(again, priors);
+  /* exact, not "every beat has a high inN": a permissive assertion here let a mutation entry
+     survive that put a card\u2019s own words back into the predicate, because those words happen to
+     appear in the other fixture. What must be true is that the display line is EXEMPT. */
+  assert.strictEqual(hit.beats.length, 0, 'the format line is not a beat, on a card that shares no word with any other');
+  assert.ok(hit.exempt >= 1, 'and the exemption is reported rather than silently dropped: ' + JSON.stringify(hit));
+  const scene = 'Through the breach slides a harvesting claw, its joints weeping coolant, and it closes on the ' +
+    'frame\u2019s shoulder with a sound like a bell being drowned.';
+  const copied = scene + ' You fire the rivet gun twice and the claw lets go, and the deck is your own again.';
+  const beat = API.repeatedBeats(copied, priors.concat([scene]));
+  assert.strictEqual(beat.beats.length, 1, 'a beat copied once from the turn before is exactly what the check is for');
+  assert.match(beat.beats[0].text, /^through the breach slides a harvesting claw/);
+  assert.strictEqual(API.loopAssessment(0.1, beat.beats, beat.exempt).retry, false, 'one beat marks, does not spend');
+  assert.strictEqual(API.loopAssessment(0.1, beat.beats.concat(beat.beats), beat.exempt).retry, true);
+  /* and the ledger-shaped sentence is exempt at a single mention, because the app already knows
+     what a recital looks like \u2014 the same regex that masks it out of history */
+  const recital = 'Level: 9 XP: 170 — the readout the model echoed instead of narrating anything.';
+  assert.strictEqual(API.repeatedBeats(recital, ['something else entirely.']).beats.length, 0, 'no priors, nothing');
+  assert.strictEqual(API.repeatedBeats(recital, [recital]).exempt, 1, 'exempt on shape, at inN=1');
+  assert.strictEqual(API.repeatedBeats(recital, [recital]).beats.length, 0);
 });
 
 test('the generation path asks that rule, and the player is told', () => {

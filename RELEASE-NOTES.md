@@ -1,7 +1,52 @@
-**Nothing to install.** v1.48.22 is signed with the same key as v1.42.0 through v1.48.21, and it is the
-release that stops the app from showing the model a sentence that never finished. Take it through
+**Nothing to install.** v1.48.23 is signed with the same key as v1.42.0 through v1.48.22, and it is a
+correction to how v1.48.22 decides when a repeated sentence is *not* a loop. Take it through
 **Settings → App updates → Check for update** (the app also applies it by itself on the next
 start). The APK is attached for a phone that has never had Horde Studio on it.
+
+## The exception was written from one card, so it is now written from a rule
+
+**What v1.48.22 got right and what it got wrong.** It added a check that catches a reply re-performing a scene
+the chat already told — a sentence of twelve or more words that appears word-for-word in a recent reply. It also
+added an exception, so that a card whose format *requires* the same status line every turn is not retried
+forever for obeying its own instructions. That exception was a list of words: *translucent window*, *chime
+sounds*, *status window*, plus the shapes of a level and XP readout. **Two of those phrases came out of one
+player's card.** The fix helped that card and did nothing for every other one: a card whose readout says
+`DAMAGE REPORT — Hull 60% | XP 240` matched nothing, so it would have been retried and flagged every single
+turn for doing exactly what its author told it to. That is how a "fix" aimed at a card behaves — the one card
+works, everyone else pays.
+
+**What it is now.** A repeated line is exempt on either of two tests, and neither of them knows what any
+particular card looks like. Either it is a ledger recital **by the app's own definition** — the same pattern
+that already strips echoed status lines out of your history, which keys on `PLAYER RPG STATUS`, `Level: 7`,
+`XP: 145`, `Attributes:`, `Inventory:`, rather than on any novel's furniture. Or it has the **cadence** of a
+format rather than of a repeat: three or more of your last twelve replies carried it. That second one is the
+part that makes this work for any card, because a mandated line comes back on a schedule and a looped scene
+beat does not — a refrain returns every few turns, while a loop copies the turn before. In the chat that
+started this, every sentence carried by three or more of the last twelve is the same status announcement, and
+every replayed scene beat is carried by one or two.
+
+**Does this change anything for the card you are playing?** Not in what gets rewritten: the same five replies in
+your export would have been sent back for a second take, rows 87, 89, 96, 98 and 99 — the loop you described —
+and rows 92 and 94 are still untouched. What changed is that the rule no longer needs your card's words to
+recognise your card's display line, so an update to the prose in `post_history_instructions` cannot silently turn
+the exemption off. One visible side effect: replies that share exactly **one** long sentence with a recent reply
+now get the small "repeats 1 sentence from earlier in this chat" note under them where the word list used to
+let them pass in silence — five more of your replies carry it. It is a note and nothing more: no extra
+generation is spent, nothing is edited, and you can keep playing.
+
+**A bug the correction found, which the original test could not have.** The shape test needed the sentence as
+written, but it was being handed the punctuation-stripped copy the matcher uses — and the pattern keys on the
+colons in `Level:` and `XP:`, so after stripping there was nothing left to see. It appeared to work, because the
+hand-written word list was catching those lines by their words instead. That is the real cost of tuning against
+one export: everything looks green. The test suite now carries a **second, different card** — a mech, a sci-fi
+readout, a boarding scene — and requires that its format line is exempt while a scene beat copied from the turn
+before is still counted, plus a check that strips the comments out of the shipped code and fails if a card's
+vocabulary has crept back into a predicate. Nine tests where there were seven, and four new ways to break it
+that all go red.
+
+**If you are a card author**, `CARDS.md` has been corrected: it used to tell you to keep recurring display
+lines under twelve words, which was advice invented to fit one regex. You do not have to shorten or vary a
+line your format asks for. Repeated on a cadence or shaped like a ledger readout, the app knows what it is.
 
 ## The scene plays again, and the reason is a comma in the wrong place
 

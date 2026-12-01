@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.22
+# Horde Studio — Mobile (Android) · v1.48.23
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,14 +6,15 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.22](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.23](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-> **v1.48.22 needs no reinstall at all: Settings → App updates is the update.** A reply that replays a scene
-> the chat already told is now recognised as a failed generation — the sentence it copied is named, and a reply
-> cut in half by your token cap is shown to the model as one turn instead of two — and the interface it lives in
-> is a download.
+> **v1.48.23 needs no reinstall at all: Settings → App updates is the update.** The release before this one
+> taught the app to notice a reply that replays a scene, and its exception for "that line is the card's status
+> display" was written from one card's wording; this release replaces that with the rule the app already uses
+> everywhere else, so it applies to any card with a leveling system. A reply cut in half by your token cap is
+> still shown as one turn instead of two, and the interface lives in a download.
 > The app loads its
 > interface from the overlay that download swaps in, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.
@@ -2539,7 +2540,7 @@ There is no proprietary tooling: plain JS, plain bash, Node, and your GitHub acc
   see invariants, and `keystore-backup/` for where its only copy is kept), and
   `signing-identity.txt`, which is in git because it holds only the *fingerprint*
   and is what `build.sh` checks every build against.
-- `tests/` — the Node test battery (145 suites at v1.48.22; the whole sweep runs in
+- `tests/` — the Node test battery (145 suites at v1.48.23; the whole sweep runs in
   about 40 seconds one file at a time) plus 2 Playwright suites that additionally need
   `playwright-core`. **`TESTING.md` is the rule for what may be added to it**, and
   `tools/mutation-check.py` is the tool that proves what is there works.

@@ -343,15 +343,21 @@ placeholder be the whole answer: a reply whose `reason` is still the literal `br
 template rather than a settlement, and it is dropped, so the card should keep telling the model to name what
 happened.
 
-**A recurring line of your own is now measurable, so make it short or make it vary.** Since v1.48.22 the app
-compares each reply against the twelve before it, at sentence scale: a run of **twelve or more words** that
-appears verbatim in an earlier reply is a copied beat, two of them get the reply rewritten (with the copied
-line quoted back), one is recorded in the reply's footer. This exists because a model that loops does not
-usually copy a reply — it re-performs a scene inside new prose, and whole-reply similarity never noticed. Two
-things this means for a card. A ritual sentence you *want* repeated — a greeting, a catchphrase, the line your
-status display opens with — should be kept under twelve words, or written to vary; a long one you paste every
-turn is indistinguishable from a loop by anything that reads the transcript, and the exemption is for
-ledger-shaped lines (`Level: 7`, `XP: 145`, a status window), not for prose. And do not add a "do not repeat
+**A recurring line of your own is now measurable, and you do not have to make it short or make it vary.**
+Since v1.48.22 the app compares each reply against the twelve before it, at sentence scale: a run of **twelve
+or more words** that appears verbatim in an earlier reply is a copied beat, two of them get the reply rewritten
+(with the copied line quoted back), one is recorded in the reply's footer. This exists because a model that
+loops does not usually copy a reply — it re-performs a scene inside new prose, and whole-reply similarity never
+noticed. v1.48.23 added the exemption, and it is a rule about shape and cadence rather than a list of words any
+card has to guess at. A ritual sentence you *want* repeated is exempt if it earns the exemption
+structurally, and the app decides that without reading your card. A line is not counted when it is a ledger
+recital by the app's own definition (`Level: 7`, `XP: 145`, `Attributes:`, `Inventory:`, the `PLAYER RPG
+STATUS` block — the same pattern the history mask uses to strip recited numbers out of your transcript), or
+when it has the cadence of a format rather than of a repeat: carried by three or more of the last twelve
+replies. A status announcement written every turn clears the second test on its own, whatever words you chose,
+and a scene beat copied from the turn before clears neither. So: you do not have to shorten or vary a
+recurring display line, and you should not have to. What you should not do is paste a whole paragraph of
+establishing prose twice, because that is a repeat by any definition. And do not add a "do not repeat
 yourself" paragraph to `post_history_instructions` to fight a loop: that order is already in the request, in
 stronger form, and it is not what fails. When a chat genuinely replays itself the cause is usually a reply cut
 in half by the player's **Max reply length**, which leaves a beat unfinished and the next reply finishes it a

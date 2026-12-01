@@ -2374,15 +2374,27 @@
    * 0.20 to 0.41 there, under a 0.55 gate, while 65 sentences are shared verbatim
    * across the file. So a beat is counted on its own, at sentence scale.
    *
-   * One exemption, and it is semantic rather than a count. A card that asks for a
-   * status display gets the same sentence every turn - that chat opens with "a soft
-   * chime sounds in your mind" ten times - and that repetition is the card being
-   * obeyed, not a loop. Judging it by "how many recent replies carry it" was the
-   * first version here and it is unmeasurable in both directions: three priors
-   * sharing a line is a majority, so the rule exempted the very sentences it was
-   * written to catch. What a display line IS, the app already knows - it masks
-   * ledger-shaped lines out of history for the same reason - so ask that. */
-  var BEAT_DISPLAY = /(?:translucent|status|magic) window|chime sounds|\blevel\b\s*\d|\b\d+\s*(?:xp|exp)\b|(?:xp|exp)\s*(?:total|needed|to (?:go|advance|reach))|app-managed ledger/i;
+   * One exemption, so that a card whose FORMAT requires a fixed sentence each turn is not
+   * retried forever. It is deliberately free of vocabulary: the first version tested the
+   * line against a hand-written list of words ("translucent window", "chime sounds") taken
+   * out of one player's card, which is exactly the mistake this project keeps naming - a fix
+   * aimed at a card instead of at the feature. Two general tests replace it, and every card
+   * with a leveling system gets the same behaviour:
+   *   (a) the line IS a ledger recital, by the app's own definition - the same
+   *       LEDGER_LINE_RE that rpgEchoMask uses to strip recited status lines out of history,
+   *       so there is one notion of "this is the display, not prose" in the file, not two;
+   *   (b) or the line has the cadence of a format rather than of a repeat: STANDING_MIN or more
+   *       of the recent replies carry it. Chosen on the export, not on a hunch - across all 48
+   *       judgeable replies in it, every sentence carried by 3+ of the last 12 is the SAME
+   *       status-announcement line (rows 61, 92, 94, 98), and every scene beat this chat
+   *       replayed is carried by 1 or 2. A refrain lands every few turns; a loop copies the
+   *       turn before. Nothing about either test names a card, a genre or a word.
+   * A line that clears neither test but is the only one repeated produces a mark, not a retry,
+   * so a card with one fixed ritual sentence costs the player a chip and no extra generation. */
+  var STANDING_MIN = 3;             /* recent replies that must carry a line for it to be format */
+  function isStandingDisplay(raw, inN) {
+    return inN >= STANDING_MIN || LEDGER_LINE_RE.test(raw);
+  }
   function repeatedBeats(text, prevTexts) {
     /* Split on the punctuation, THEN fold it away: the first version here lowered and
      * stripped in one step, which deleted every full stop before the split could see it,
@@ -2394,20 +2406,27 @@
     var clean = function (t) {
       return squash(t).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
     };
+    /* Both forms are kept. Matching runs on the folded text, because that is what makes a
+     * repeat tolerant of a stray quote or a changed dash; the ledger test has to run on the
+     * RAW sentence, because LEDGER_LINE_RE keys on `Level:` and `XP:` and folding strips the
+     * colon that makes them a recital. The version that shipped got this wrong and only a
+     * second, different card showed it: the exemption looked like it worked because it was
+     * partly resting on words that survived folding. */
     var sentences = function (t) {
-      return squash(t).split(/(?<=[.!?])["'\u201d\)\]]?\s+/).map(clean)
-        .filter(function (x) { return x.split(' ').length >= 12; });
+      return squash(t).split(/(?<=[.!?])["'\u201d\)\]]?\s+/).map(function (x) {
+        return { raw: squash(x), text: clean(x) };
+      }).filter(function (x) { return x.text.split(' ').length >= 12; });
     };
     var priors = (prevTexts || []).filter(function (x) { return x && String(x).length > 40; });
     var fresh = [], exempt = 0;
     if (!priors.length) return { beats: fresh, exempt: exempt, priors: 0 };
     var docs = priors.map(clean);
-    sentences(text).forEach(function (line) {
+    sentences(text).forEach(function (s) {
       var inN = 0;
-      for (var i = 0; i < docs.length; i++) { if (docs[i].indexOf(line) !== -1) inN++; }
+      for (var i = 0; i < docs.length; i++) { if (docs[i].indexOf(s.text) !== -1) inN++; }
       if (!inN) return;
-      if (BEAT_DISPLAY.test(line)) { exempt++; return; }
-      fresh.push({ text: line, inN: inN });
+      if (isStandingDisplay(s.raw, inN)) { exempt++; return; }
+      fresh.push({ text: s.text, raw: s.raw, inN: inN });
     });
     return { beats: fresh, exempt: exempt, priors: docs.length };
   }
@@ -2417,7 +2436,7 @@
    * is a repeat when the whole of it is largely lifted (the 0.55 the guard has always
    * used) or when two or more scene beats are: one shared line can be an echo the story
    * wants, so that marks the reply without spending a generation on it. Display-shaped
-   * lines never count either way — see BEAT_DISPLAY. */
+   * lines never count either way — see isStandingDisplay, and note that it reads the RAW line. */
   var LOOP_CONTAINMENT = 0.55;     /* how much of a reply may be lifted whole before it is a failure */
   function loopAssessment(score, beats, exempt) {
     var n = (beats || []).length;
@@ -5793,6 +5812,7 @@
     repeatedBeats: repeatedBeats,
     loopAssessment: loopAssessment,
     LOOP_CONTAINMENT: LOOP_CONTAINMENT,
+    STANDING_MIN: STANDING_MIN,
     rpgReasonIsTemplate: rpgReasonIsTemplate,
     rpgEchoMask: rpgEchoMask,
     cardPromptMode: cardPromptMode,
