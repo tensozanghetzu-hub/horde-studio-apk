@@ -2540,7 +2540,7 @@ There is no proprietary tooling: plain JS, plain bash, Node, and your GitHub acc
   see invariants, and `keystore-backup/` for where its only copy is kept), and
   `signing-identity.txt`, which is in git because it holds only the *fingerprint*
   and is what `build.sh` checks every build against.
-- `tests/` — the Node test battery (145 suites at v1.48.23; the whole sweep runs in
+- `tests/` — the Node test battery (146 suites at v1.48.23; the whole sweep runs in
   about 40 seconds one file at a time) plus 2 Playwright suites that additionally need
   `playwright-core`. **`TESTING.md` is the rule for what may be added to it**, and
   `tools/mutation-check.py` is the tool that proves what is there works.
