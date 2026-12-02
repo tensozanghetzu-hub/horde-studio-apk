@@ -174,6 +174,12 @@ assert(!/no later reply can re-score/.test(ask),
 assert(/do not offer a change the player has already refused/.test(ask),
   'the refused list is still honoured by the ask that replaced this one');
 assert(/<rpg_update>\{/.test(ask), 'and the example reaches the model with its tag name intact');
+assert(/Promising to propose it when the next event settles is not proposing it/.test(ask) &&
+       /reads the reply you are writing and no other/.test(ask),
+  'a promise may not substitute for a block: the reader only sees the reply being written (v1.48.25, '
+  + 'after a chat promised a tally at row 33 and let the settling reply at row 35 pass unblocked)');
+assert(/Wherever the ledger owes the player a number, that is the number to write in this reply\./.test(ask),
+  'the paragraph still closes on an instruction to speak, never on leave-way to stay silent');
 assert(/at most 40 XP/.test(ask) && /computed by the app from the curve/.test(ask),
   'the cap and the derived level clauses still ride along');
 assert(!/Name the change instead/.test(API.rpgStatusPrompt({

@@ -1,5 +1,32 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.25 — a promise to "propose when the next event settles" is now explicitly not a proposal
+
+v1.48.24 made the player-requested back-tally legal, and the round-17 export shows the model reading that
+permission and answering it in the only way the block still allowed: **deferral**. Asked OOC at row 33, it
+listed the debt exactly ("Your green orcs, red orc, pale many-limbed creature, and giant copper serpent kills
+have not yet been scored") and promised: *"I'll propose XP for them when the next scored event settles."* Row
+34 offered the settling event — a kill, narrated to completion, `finishReason: stop` — and row 35 settled it
+and paid nothing: no tag, no proposal, no `rpgProposalState`, every row after 11 empty on all three fields.
+Verified that the fix was actually in front of it: rebuilding row 35's request through the shipped
+`API.rpgStatusPrompt` (state from the export) carries the tally permission and the no-granting clause (3,460
+chars, both regexes true). The wall fell; the model walked around it.
+
+The honesty check before calling this an app defect: this model's baseline is sparse — the old chat's longest
+gap between ledger events was 16 assistant replies (measured both exports), and 12 silent replies since the
++15 sits inside that band. What is NOT baseline is row 33: the model has never before *told the player it
+owed them a proposal*. That behavior is a new consequence of the new permission, and it is exactly the class
+v1.48.17/.18/.24 have each caught once — a true sentence the model completes into inaction. Only one reply
+is ever read; a promise is a later reply's problem, and later replies don't remember it (row 35 proved
+that). So the paragraph that legalized the tally now closes the escape: **"Promising to propose it when the
+next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred
+tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number,
+that is the number to write in this reply."** Same place, no card vocabulary, still one instruction to speak
+where the block's own rule is what makes deferral lossy. `rpg-status-test.js` asserts both halves (promise-is-
+nothing, and the owes-a-number close), and `tools/mutation-check.py` gained 2 entries — the promise accepted
+as payment, and the reader described as re-reading older replies — 203 total. If a later chat promises and
+still skips after this, the next lever is not prompt text anymore; it is the model.
+
 ## v1.48.24 — the ask said "no later reply can re-score"; the reader can, and a player found the difference
 
 A prompt sentence written as a cost was read as a wall, and it starved the ledger. `rpgStatusPrompt` used to

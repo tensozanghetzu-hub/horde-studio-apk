@@ -35,11 +35,24 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.25: a promise to propose later may not stand in for the block ----
+    ("a deferred promise counts as a proposal",
+     'api.js',
+     "Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply. ",
+     "If you tell the player you will propose it when the next event settles, that counts as proposing it. ",
+     ['rpg-status-test.js']),
+
+    ("the reader described as re-reading older replies, so deferral looks safe",
+     'api.js',
+     "the app reads the reply you are writing and no other",
+     "the app keeps every earlier reply open and will pick the tally up later",
+     ['rpg-status-test.js']),
+
     # ---- v1.48.24: the cost sentence must stay a cost, not a wall ----
     ("the wall against re-scoring comes back",
      'api.js',
-     "'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. '",
-     "'A wrong proposal costs the player one tap to refuse. A turn left unproposed is a turn no later reply can re-score, so when the scene settled something, say how much. '",
+     "so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply.",
+     "so when the scene settled something, say how much. A turn left unproposed is a turn no later reply can re-score; a promise to fix that later is all the ledger will ever get.",
      ['rpg-status-test.js']),
 
     ("the app described as able to count the scene itself",

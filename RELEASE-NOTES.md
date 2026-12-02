@@ -1,3 +1,41 @@
+**Nothing to install.** v1.48.25 is signed with the same key as v1.42.0 through v1.48.24, and it closes the
+last way a model could respect the RPG rules and still pay you nothing. Take it through **Settings → App
+updates → Check for update** (the app also applies it by itself on the next start). The APK is attached for a
+phone that has never had Horde Studio on it.
+
+## "I'll propose it when the next event settles" is now, explicitly, not a proposal
+
+**The last release worked — and that's how the next bug surfaced.** v1.48.24 told the model a tally you ask
+for is legal to propose on the turn you ask. In the test chat that drove all of this, the model then did
+something new: asked out of character why four narrated kills had no XP, it answered honestly — *"Your green
+orcs, red orc, pale many-limbed creature, and giant copper serpent kills have not yet been scored. I'll
+propose XP for them when the next scored event settles."* It knew the debt. It named it. And then the very
+next reply was a completed kill — the settled event it had promised — and it paid nothing. No block, nothing
+hidden, nothing rejected: checked at the byte level, the model simply never wrote it, exactly the promise it
+made and broke, one reply apart.
+
+**Why the app can't keep promises for the model.** The ledger only ever sees the reply currently being
+written — there is no queue, no backlog, no later turn that "catches up." A promise to propose later is
+therefore not a down payment; it is a receipt for nothing, and this model, like most, will not remember to
+honor it. The ask paragraph that legalized your tally now ends with the other half of that truth:
+
+> Promising to propose it when the next event settles is not proposing it: the app reads the reply you are
+> writing and no other, so a deferred tally survives only if the later reply happens to carry it too.
+> Wherever the ledger owes the player a number, that is the number to write in this reply.
+
+**What this changes for you.** Ask for your unscored kills the same way — in the story or OOC — and the model
+now has no legal sentence left that acknowledges the debt without also paying it in the same breath. If a
+reply tells you it "will score something later," that reply is supposed to contain the block right there; a
+chip (Review status update) should appear under it, and one tap from you is the whole transaction. Two
+honest limits, measured in the same chats: this model's own baseline is sparse — a quiet stretch of a dozen
+replies without an award is normal for it even with a healthy ledger — and if a chat keeps promising, or
+keeps saying *the app handles XP*, after this update, that is a model that cannot reliably write a JSON block
+at all, and the fix there is a stronger model, not a longer prompt. Either way nothing is ever lost
+silently: your own hand on the sheet's XP field is the last resort, and the curve keeps the level honest
+underneath it.
+
+---
+
 **Nothing to install.** v1.48.24 is signed with the same key as v1.42.0 through v1.48.23, and it changes one
 sentence about who counts your XP. Take it through **Settings → App updates → Check for update** (the app also
 applies it by itself on the next start). The APK is attached for a phone that has never had Horde Studio on it.
