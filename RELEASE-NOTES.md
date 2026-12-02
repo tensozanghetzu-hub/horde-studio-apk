@@ -1,3 +1,47 @@
+**Nothing to install.** v1.48.29 is signed with the same key as v1.42.0 through v1.48.28, and it closes the gap
+that made your last inventory review ambiguous: the sheet now says what a tap does to a stack, and it says so
+loudly when a tap does nothing to the bag at all. Take it through **Settings → App updates → Check for update**
+(the app also applies it by itself on the next start). The APK is attached for a phone that has never had Horde
+Studio on it.
+
+## The review sheet now says what happens to the bag — including "nothing"
+
+**What you saw.** You approved a removal and the item was still in your bag. I read your export row by row:
+across 61 rows and 18 approved awards there is not **one** `- inventory` line anywhere in it. The turn where the
+story sells six things to the association asked for `+20 XP` and nothing else, so nothing was taken out — the
+app was never asked to take it out. What reads as "it said item removed" is the story's own sentence ("You add
+both to your inventory"), which the ledger has never treated as bookkeeping. And nothing was lost by the app
+either: every `+` line in the file is accounted for, and the shortfall in the bag is the lines you retyped by
+hand, which folded correctly into `×3` and `×1` — the documented way to repair counts lost before the last
+release.
+
+**What changes.** Two sentences in the review sheet, one for each direction of the same ambiguity:
+
+- a row that spends from the bag shows its remainder:
+  `Remove Item: Red orc mana stone → 1 left in the bag (a plain name spends one; ×N spends N)`, or
+  `→ gone from the bag`;
+- a change set that reaches no bag row at all says
+  `Nothing in this update touches the bag · it still holds Goblin ear ×3, Frost shard`.
+
+That second one is the line that would have saved the afternoon: a sale, an approval, and a bag that will not
+move — all of it visible before the tap, not inferred afterwards from which items are still there.
+
+Both are computed from the same dry run that writes the change, so a preview cannot promise something the tap
+does not do.
+
+**A loose end from the same feature, fixed.** Asking to add `×0` was refused, but asking to *spend* `×0` slipped
+through and took one item. Zero now means zero in both directions: nothing is added, nothing is taken, and the
+row tells you it refused. A bare name is still one of something, exactly as before.
+
+**One thing still waiting in that chat.** Row 49 holds a proposal you never reviewed: `+5 XP` for descending
+into the cavern and facing the dragon. Open it from the tag on that reply, or dismiss it — either way it stops
+sitting in the tally as "offered, never answered".
+
+**For card authors.** `CARDS.md` now states plainly that a `-` line is the only thing that takes an item out —
+narrating a sale is not selling it — next to the remainder display and the symmetric zero.
+
+---
+
 **Nothing to install.** v1.48.28 is signed with the same key as v1.42.0 through v1.48.27, and it fixes how
 your inventory counts. Take it through **Settings → App updates → Check for update** (the app also applies it
 by itself on the next start). The APK is attached for a phone that has never had Horde Studio on it.

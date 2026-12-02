@@ -2162,12 +2162,13 @@
            loud now. */
         var inv = rpgStackList(next.inventory);
         var want = rpgStack(c.value);
-        /* An explicit `×0` in an add is a contradiction, and the two readings differ
-           by an item: silently counting it as one hands the player something they were
-           told they do not have, so it is refused where both sides can see it. Only an
-           explicit zero — a bare name is a one, and that is the whole point. */
-        if (c.op !== 'remove' && want.count <= 0) {
-          dropped.push(rpgChangeLabel(c) + ' — a count of zero cannot be added, so nothing changed');
+        /* An explicit `×0` is a contradiction in either direction: as an add it would
+           hand the player an item they were told they do not have, as a remove it would
+           take one they meant to keep. Both readings differ by a whole unit, so the
+           zero is refused out loud instead of being rounded. Only an explicit zero —
+           a bare name is a one, and that is the whole point of the notation. */
+        if (want.count <= 0) {
+          dropped.push(rpgChangeLabel(c) + ' — a count of zero neither adds nor spends, so nothing changed');
           next.inventory = inv.map(function (e) { return rpgStackEntry(e.name, e.count); });
         } else {
         var held = Math.max(1, want.count);
@@ -5927,6 +5928,7 @@
     rpgAwardOf: rpgAwardOf, rpgAwardText: rpgAwardText,
     rpgApprovedLine: rpgApprovedLine,
     rpgApplyUpdate: rpgApplyUpdate, rpgStatusDefaults: rpgStatusDefaults,
+    rpgStack: rpgStack, rpgStacks: rpgStackList,
     rpgChangeLabel: rpgChangeLabel, rpgDeclinedLabel: rpgDeclinedLabel,
     emptyContinuity: emptyContinuity, normalizeContinuity: normalizeContinuity,
     /* v1.39.104: chat facts keep a history, the same way a world's do */

@@ -643,8 +643,11 @@ assert(!/at most \d+/.test(API.rpgApprovedLine([awardRow])), 'nor restate the ca
   assert(/only 3 were held/.test(over.dropped.join(' ')), 'and says that it took the whole stack');
   step([{ field: 'inventory', op: 'add', value: 'Healing potion \u00d74' }]);
   assert.strictEqual(bag(inv), '["Healing potion \u00d74"]', 'a model that counts explicitly is honoured');
-  step([{ field: 'inventory', op: 'add', value: 'Healing potion x0' }]);
+  const zero = step([{ field: 'inventory', op: 'add', value: 'Healing potion x0' }]);
   assert.strictEqual(bag(inv), '["Healing potion \u00d74"]', 'and a zero count cannot be used to add nothing');
+  assert(/count of zero neither adds nor spends/.test(zero.dropped.join(' ')), 'it is refused out loud, not rounded to one');
+  const zspend = step([{ field: 'inventory', op: 'remove', value: 'Healing potion \u00d70' }]);
+  assert.strictEqual(bag(zspend.status), '["Healing potion \u00d74"]', 'and the same refusal guards the other direction');
   step([{ field: 'skills', op: 'add', value: 'Swordsmanship' },
         { field: 'skills', op: 'add', value: 'Swordsmanship' }]);
   assert.strictEqual(JSON.stringify(inv.skills), '["Swordsmanship"]', 'skills stay a set: the app does not know what level 2 is');
@@ -662,10 +665,24 @@ assert(!/at most \d+/.test(API.rpgApprovedLine([awardRow])), 'nor restate the ca
   const prompt = API.rpgStatusPrompt({ rpgStatus: folded }, []);
   assert(prompt.indexOf('"Rock \u00d73"') !== -1, 'the model is shown the count it has to respect');
   assert(/An `inventory` value counts/.test(prompt), 'and told how to spend from it');
+  const apiSrc2 = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/api.js'), 'utf8');
+  assert(apiSrc2.indexOf('rpgStack: rpgStack, rpgStacks: rpgStackList,') !== -1,
+    'the stack readers are exported, so the sheet reads the bag through the app');
   assert(/never a count you invent/.test(prompt), 'including the rule that keeps a shop honest');
   const uiSrc = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/app.js'), 'utf8');
   assert(uiSrc.indexOf('to hold three') !== -1 && uiSrc.indexOf('to drop it') !== -1,
     'the sheet says it where the line is typed');
+  assert(uiSrc.indexOf('left in the bag') !== -1 && uiSrc.indexOf('gone from the bag') !== -1,
+    'the review sheet shows each bag row\u2019s remainder before the tap');
+  assert(uiSrc.indexOf('a plain name spends one') !== -1,
+    'and says plainly that a bare remove is one unit, not the stack');
+  /* v1.48.29: the other half of the same lie. An award that only sells, spends or
+     drops can carry XP and no inventory line at all, so approving it kept every
+     item the story had just sold. */
+  assert(uiSrc.indexOf('Nothing in this update touches the bag') !== -1,
+    'a change set that leaves the bag alone says so out loud');
+  assert(/if \(!touchesBag && bag\.length\)/.test(uiSrc),
+    'and it is said from the bag the writer is about to leave behind, not from prose');
 })();
 
 /* Nothing to echo, and nothing changes: an unplayed chat, and a chat where the player
@@ -830,4 +847,42 @@ assert(!/id="rpg-rule"[^>]*readonly/.test(app), 'and the curve field is editable
 assert(/v\.curve \? ' readonly'/.test(app), 'the level field is read-only only under a curve');
 assert(app.includes("xpToNext: v.curve ? null"), 'a typed target is dropped under a curve, so the derived one stands');
 assert(/Not offered again after you dismissed them/.test(app), 'the sheet shows the refusals it is keeping');
-console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');
+/* v1.48.29 — the review sheet is rendered here, not grepped. One player's export
+   was the whole failure in miniature: eighteen applied awards, four of them touched
+   the bag, every one of those four was a `+`, and the turn that narrated selling six
+   things carried `+20 XP` alone. The counting was right; the sheet simply never said
+   that the bag was staying exactly as it was. Thenables rather than Promises so the
+   answer is in hand before the asserts run. */
+const revAnchor29 = app.indexOf('  App.sessionMenu = function (id) {', helperStart);
+assert(revAnchor29 > helperStart, 'the review sheet still sits between the helpers and the session menu');
+const revCode29 = app.slice(helperStart, revAnchor29);
+function revHtml29(trackedStatus, changes) {
+  const seen = {};
+  const soon = value => ({ then: f => f(value) });
+  const box = {
+    App: { state: {} }, API, console, Math, Number, String, Object, Array, JSON, isFinite, Boolean, RegExp,
+    esc: s2 => String(s2 == null ? '' : s2).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    IDB: { get: () => soon({ id: 's1', rpgStatus: trackedStatus }) },
+    UI: { toast: m => { seen.toast = m; }, sheet: opts => { seen.body = opts.body; return soon(null); } },
+    Store: { putSession: () => soon(null), updateMessage: () => soon(null) },
+    Views: { thread: () => {} }
+  };
+  box.window = box;
+  vm.runInNewContext(revCode29 + '\nglobalThis.review = App.reviewRpgStatusProposal;', box);
+  box.review({ sessionId: 's1', rpgStatusProposal: { state: 'pending', reason: 'Blu sells the loot to the association', changes: changes } });
+  return String(seen.body || '');
+}
+const revBag29 = { enabled: true, level: '3', xp: 40, inventory: ['Goblin ear ×3', 'Frost shard'] };
+const revSale29 = revHtml29(revBag29, [{ field: 'xp', op: 'add', value: 20 }]);
+assert(revSale29.includes('Nothing in this update touches the bag'),
+  'an award that removes nothing has to say so before the tap');
+assert(/still holds Goblin ear ×3, Frost shard/.test(revSale29),
+  'and name, with counts, what will still be in there afterwards');
+const revSpend29 = revHtml29(revBag29, [{ field: 'xp', op: 'add', value: 20 }, { field: 'inventory', op: 'remove', value: 'Goblin ear' }]);
+assert(!revSpend29.includes('Nothing in this update touches the bag'),
+  'a change set that does reach the bag is not described as leaving it alone');
+assert(/Goblin ear[\s\S]{0,90}?left in the bag/.test(revSpend29), 'and shows the remainder instead');
+const revEmpty29 = revHtml29({ enabled: true, level: '1', xp: 0, inventory: [] }, [{ field: 'xp', op: 'add', value: 5 }]);
+assert(!revEmpty29.includes('touches the bag'), 'an empty bag is not promised about');
+
+console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, counted bag with a visible remainder, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');

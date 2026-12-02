@@ -35,6 +35,43 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.29: a spend you approve has to show its remainder ------------------------
+    ('a `×0` is rounded up, so a zero either adds an item or takes one',
+     'api.js',
+     'if (want.count <= 0) {',
+     'if (false) {',
+     ['rpg-status-test.js', 'card-rpg-doc-test.js']),
+
+    ('the review sheet stops showing what a bag row leaves behind',
+     'app.js',
+     "left + ' left in the bag'",
+     "left + ' in the bag'",
+     ['rpg-status-test.js', 'card-rpg-doc-test.js']),
+
+    ('the stack readers stop being exported, leaving the UI to count on its own',
+     'api.js',
+     'rpgStack: rpgStack, rpgStacks: rpgStackList,',
+     'rpgStack: rpgStack,',
+     ['rpg-status-test.js']),
+
+    ('the one-unit spend hint disappears from the approval the player is about to make',
+     'app.js',
+     "' (a plain name spends one; ",
+     "' (",
+     ['rpg-status-test.js']),
+
+    ('an award that does reach the bag also swears it is untouched',
+     'app.js',
+     'if (!touchesBag && bag.length) {',
+     'if (bag.length) {',
+     ['rpg-status-test.js']),
+
+    ('the bag named in that promise is listed without its counts',
+     'app.js',
+     "bag.map(function (e) { return esc(e.name) + (e.count > 1 ? ' \\u00d7' + e.count : ''); }).join(', ')",
+     "bag.map(function (e) { return esc(e.name); }).join(', ')",
+     ['rpg-status-test.js']),
+
     # ---- v1.48.28: an inventory line counts, it is not a set member ------------------
     ('a second copy of an item you hold is dropped instead of counted',
      'api.js',
@@ -72,11 +109,11 @@ MUTATIONS = [
      'out.inventory = out.inventory.map(function (x) { return String(x).trim(); });',
      ['rpg-status-test.js']),
 
-    ('a zero count in a proposal quietly becomes one item',
+    ('a zero count is refused in either direction, not only when adding',
      'api.js',
-     "if (c.op !== 'remove' && want.count <= 0) {",
+     "if (want.count <= 0) {",
      'if (false) {',
-     ['rpg-status-test.js']),
+     ['rpg-status-test.js', 'card-rpg-doc-test.js']),
 
     # ---- v1.48.27: the cap paces, it does not tax ---------------------------------
     ('a capped turn throws the remainder away instead of holding it',

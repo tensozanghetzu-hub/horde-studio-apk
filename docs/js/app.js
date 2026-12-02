@@ -2502,17 +2502,47 @@
         return;
       }
       var v = API.rpgView(session.rpgStatus);
-      var changes = proposal.changes.map(function (change) {
-        return '<div class="kv"><span>' + esc(rpgChangeLabel(change)) + '</span></div>';
-      }).join('');
       /* Compute the answer before asking, with the functions that will be used to
          write it: "Apply" then promises nothing the sheet has not already shown,
-         and a refusal by the curve is visible before it happens, not after. */
+         and a refusal by the curve is visible before it happens, not after. The
+         count is computed FIRST because a bag row without its remainder is how a
+         "remove the stones" approval turns into one stone gone and a player who
+         rightly reads the sheet as lying: a bare name spends ONE of a stack, and
+         until this line said so the difference was invisible at the moment of the
+         tap and only appeared afterwards, in a bag that still held the item. */
       var after = API.rpgApplyUpdate(session.rpgStatus, proposal.changes, {});
+      var changes = (proposal.changes || []).map(function (change) {
+        var line = rpgChangeLabel(change);
+        if (!change || change.field !== 'inventory') return '<div class="kv"><span>' + esc(line) + '</span></div>';
+        var name = API.rpgStack(change.value).name;
+        var low = String(name || '').toLowerCase();
+        var left = 0;
+        API.rpgStacks(after.status.inventory).forEach(function (e) {
+          if (String(e.name).toLowerCase() === low) left = e.count;
+        });
+        var say = left === 0 ? ' \u2192 gone from the bag' : ' \u2192 ' + left + ' left in the bag';
+        if (change.op === 'remove' && left > 0) say += ' (a plain name spends one; \u00d7N spends N)';
+        return '<div class="kv"><span>' + esc(line) + '<span class="hint">' + esc(say) + '</span></span></div>';
+      }).join('');
+      /* And the other half of the same honesty. An award that sells, spends or
+         drops things can carry XP alone: the model narrated the whole transaction
+         and asked for nothing but the number, so the sheet showed "+20 XP", the
+         player approved a sale, and every item sold stayed in the bag. The
+         bookkeeping was never wrong — nothing was asked of it — but the sheet said
+         nothing about what it was NOT doing, which is exactly the thing that had to
+         be seen before the tap. So name it, and list what will still be in there. */
+      var bag = API.rpgStacks(after.status.inventory);
+      var touchesBag = (proposal.changes || []).some(function (c) { return c && c.field === 'inventory'; });
+      var bagLine = '';
+      if (!touchesBag && bag.length) {
+        bagLine = '<div class="hint">Nothing in this update touches the bag · it still holds ' +
+          bag.map(function (e) { return esc(e.name) + (e.count > 1 ? ' \u00d7' + e.count : ''); }).join(', ') +
+          '.</div>';
+      }
       UI.sheet({
         title: 'Review RPG status update',
         body: '<div class="field"><b>Why it was suggested</b><div class="hint">' + esc(proposal.reason || 'Story event') + '</div></div>' +
-          '<div class="group"><div class="group-title">Proposed changes</div>' + changes + '</div>' +
+          '<div class="group"><div class="group-title">Proposed changes</div>' + changes + '</div>' + bagLine +
           '<div class="hint">Nothing changes unless you choose Apply. The fictional characters will not be told about this bookkeeping unless the story establishes they know.</div>' +
           (v.curve ? '<div class="hint">Level and target come from your curve (' + esc(v.text) + (v.limits.max ? ', at most ' + v.limits.max + ' XP per turn' : '') + '), not from the model.</div>' : '') +
           '<div class="hint">Your ledger after Apply: level ' + esc(String(after.status.level)) + ' · ' + after.status.xp + ' XP' + (after.status.xpToNext == null ? '' : ' · ' + Math.max(0, after.status.xpToNext - after.status.xp) + ' to the next one') +

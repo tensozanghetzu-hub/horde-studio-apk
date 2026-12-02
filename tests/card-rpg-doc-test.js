@@ -310,7 +310,9 @@ ok('…and says that it was the whole stack', lastDrop.join(' ').indexOf('only 3
 same('a zero count cannot be used to add nothing',
   bag(loot([{ field: 'inventory', op: 'add', value: 'Gem ×0' }]).status), '[' + items('Torch') + ']');
 ok('…and refuses out loud rather than rounding up to one',
-  lastDrop.join(' ').indexOf('count of zero cannot be added') !== -1, lastDrop.join(' | '));
+  lastDrop.join(' ').indexOf('count of zero neither adds nor spends') !== -1, lastDrop.join(' | '));
+same('the same refusal covers a `×0` spend, as the row claims',
+  bag(loot([{ field: 'inventory', op: 'remove', value: 'Torch ×0' }]).status), '[' + items('Torch') + ']');
 same('skills stay a set, exactly as their row says',
   JSON.stringify(loot([{ field: 'skills', op: 'add', value: 'Riding' }, { field: 'skills', op: 'add', value: 'Riding' }]).status.skills),
   '["Riding"]');
@@ -325,7 +327,7 @@ same('and the bound is on lines, whatever they count',
     notes: [], inventory: Array.apply(null, Array(90)).map(function (k, i) { return 'Item ' + i; }) }).inventory.length,
   80);
 ok('the row itself carries the count notation, the refusal and the line-bound wording',
-  has(section, '`×N`') && has(section, 'refused where the player can see it') && has(section, '≤ 80 **lines**'),
+  has(section, '`×N`') && has(section, 'left in the bag') && has(section, 'refused where the player can see it') && has(section, '≤ 80 **lines**'),
   'one of the three claims is gone from the table');
 ok('the section names the one obligation a counted bag puts on a card',
   has(flat, 'consistent about *what a thing is called*') && has(flat, 'two stacks of one'));
@@ -381,6 +383,21 @@ ok('the doc tells the truth about what the model reads (v1.48.26)',
   !/no chat history contains/.test(flat) && /put back on its own line for that request/.test(flat),
   'the stale claim is back');
 ok('and about the ledger bank (v1.48.27)', /xpBank/.test(section));
+
+/* v1.48.29 — a sale that sold nothing. The export was read line by line: 18 applied
+   awards, four of them touched the bag, every one of those four was a `+`, and the
+   turn that "sells six things to the association" carried `+20 XP` and no `-` at
+   all. So the doc has to say that prose is not a ledger write, and because it now
+   quotes a sentence the sheet prints, that quote is checked against app.js too. */
+ok('a `-` line is named as the only thing that takes an item out',
+  flat.indexOf('What takes an item *out* is a `-` line, and nothing else') !== -1);
+ok('and prose alone is named as changing nothing',
+  flat.indexOf('no `-` beneath it leaves the bag exactly as it was') !== -1);
+ok('the sheet sentence the doc quotes is the sentence the app prints',
+  flat.indexOf('Nothing in this update touches the bag') !== -1 &&
+  appSrc.indexOf('Nothing in this update touches the bag') !== -1 &&
+  /if \(!touchesBag && bag\.length\)/.test(appSrc),
+  'the doc promises a line the sheet does not say');
 
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

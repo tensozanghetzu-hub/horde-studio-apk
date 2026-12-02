@@ -370,7 +370,7 @@ second time — nothing your instructions can outvote.
 | `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then capped to what one turn may move, a budget every `xp` row in the turn shares — and what does not fit is not lost, it goes to the ledger bank and pays out on later turns |
 | `attributes` | `set` · `remove` | `key` ≤ 48 chars, `value` ≤ 160 chars | always; `remove` needs only the key, and an over-long key or value is cut rather than dropped |
 | `skills` | `add` · `remove` | string ≤ 240 chars | always; added only if that exact string is not already there, ≤ 80 entries |
-| `inventory` | `add` · `remove` | string ≤ 240 chars, and it **counts**: a trailing `×N` (also `xN`, `*N`) is the quantity, a bare name is one | `add` raises the stack held under that name, `remove` spends N from it and clears the line at zero; a name the ledger does not hold is refused where the player can see it, and `×0` cannot be used to add nothing. ≤ 80 **lines**, whatever they count |
+| `inventory` | `add` · `remove` | string ≤ 240 chars, and it **counts**: a trailing `×N` (also `xN`, `*N`) is the quantity, a bare name is one | `add` raises the stack held under that name, `remove` spends N from it and clears the line at zero; a name the ledger does not hold is refused where the player can see it, and `×0` neither adds nor spends — it is refused, not rounded to one. The review sheet shows the remainder of every bag row before you tap (`→ 1 left in the bag`), because a bare name spending one of a stack has to be visible at the moment of the choice. ≤ 80 **lines**, whatever they count |
 | `notes` | `add` · `remove` | string ≤ 240 chars | as `skills`; the player sees this list as *Player notes* |
 | `level` | `set` | string ≤ 40 chars | parsed always, **applied only while the chat's curve is `manual`**; under a curve the review shows it as refused |
 | `xpToNext` | — | — | **never**: the parser does not know the field, so a change naming it is dropped silently |
@@ -415,9 +415,17 @@ of a goblin" in another is two stacks of one, and a sale naming the second leave
 reads to the player as a theft. Spell items once, in one form, and selling, spending and dropping work
 without a word about counts.
 
+What takes an item *out* is a `-` line, and nothing else. Selling, spending, dropping, losing or handing
+something over is a change like any other and needs its own `inventory` line: a reply that narrates the whole
+transaction in prose and then offers `+XP` with no `-` beneath it leaves the bag exactly as it was, and the
+model will be asked for the removal again next turn as if it had never happened. Since v1.48.29 the review
+sheet says so before the player taps — `Nothing in this update touches the bag`, with what is still in it
+listed — because a sale that removed nothing looked, to the person reading it, like a removal the app had
+refused to carry out.
+
 Say a quantity when one *reply* settles several of the same thing (`loot three bodies` → `Goblin ear ×3`),
 and let `remove` be a single unit unless the event itself is plural — the app will not invent a number to
-spend, and a `remove` for more than is held empties the stack and says so rather than going negative. The
+spend, and a `remove` for more than is held empties the stack and says so rather than going negative. If a player says "sell the stones" and the reply proposes one bare `remove`, one stone goes; the count is what the ledger holds, and the sheet shows the remainder either way, so a half-measure reads as one instead of as a bug. The
 player's sheet is the same notation, read the same way: three hand-typed lines of one name fold to `×3`, and
 `×0` on a line deletes it.
 

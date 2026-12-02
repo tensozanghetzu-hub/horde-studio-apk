@@ -1,5 +1,59 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.29 — a spend you approve shows its remainder, and `×0` is refused in both directions
+
+**Why.** The player's next export was the test the feature needed: *"it went good. The inventory kind of
+worked. It said item removed. I approved it. Still got a few of the things that were supposed to be removed."*
+The first replay of it — reading the `.md` footer for `- inventory` labels — suggested a partial spend, and
+that reading was **wrong**: this export stores the award as `{xp, from, at, label, reason}` with the block text
+gone, so the labels in the footer are all the record there is, and there are **14 `+` lines and no `-` line
+anywhere** in either file (`"op": "remove"` occurs zero times in the JSON). Across 61 rows and 18 approved
+awards, five awards touched the bag and all five were adds. Turn 59 is the complaint in one line:
+`+20 XP "Blu sells dragon scale, dragon mana stone, red orc mana stone, orc hide scrap, frostbitten fingers,
+and goblin ears to the association"` — six things sold, no `inventory` line, so nothing left the bag, and two
+of the six (the dragon loot) were never in it either. The bag's shortfalls against the replayed adds
+(`goblin ear` +6 → stored ×3, `orc hide scrap` +2 → gone, `red orc mana stone` +2 → 1, `frostbitten fingers`
++2 → 1) are the player's own hand edits, which is the documented repair path and folded correctly — the `×3`
+is the proof. So the counting was never the bug, and there was no removal misapplied: the app was silent about
+a bag it was not being asked to touch.
+
+**What.** In the review sheet, every `inventory` row now carries what the change does: `→ 1 left in the bag`,
+`→ gone from the bag`, and for a bare-name spend that leaves something behind, `(a plain name spends one; ×N
+spends N)`. It is computed from `after.status.inventory`, which is the same dry-run `API.rpgApplyUpdate` that
+writes the real thing, so the preview cannot disagree with the result — the property the sheet was built on
+(v1.48.24's “promises nothing the sheet has not already shown”), extended to the one field it did not cover.
+To do that without the UI counting, `rpgStack` and `rpgStacks` are exported from `API`: the app reads stacks
+through the app's own parser rather than reimplementing it, which is the rule every earlier round of this
+ledger exists to keep. `rpgStacks` is `rpgStackList`, so the preview and the fold share one implementation.
+
+**Also: `×0` is now refused symmetrically.** The v1.48.28 guard was `if (c.op !== 'remove' && want.count <= 0)`
+— it stopped `add ×0` rounding up to one, but let `remove ×0` through as a spend of one, which is the same
+lie in the other direction. The guard is now `if (want.count <= 0)` with the message `a count of zero neither
+adds nor spends, so nothing changed`. A bare name is still one, which is the whole point of the notation, and
+an explicit zero never silently becomes something else.
+
+**Also: the sheet now states what an award does NOT do.** `reviewRpgStatusProposal` prints, for a change set
+with no `inventory` row while the bag is non-empty, `Nothing in this update touches the bag · it still holds
+<the bag, with counts>`, built from the same `after.status.inventory` the apply will write. It is the
+general form of "the preview cannot disagree with the result": silence about a bag that is not changing is
+how a narrated sale read as a refused removal, and no card vocabulary is involved — the check is
+`changes.some(c => c.field === 'inventory')`, nothing else.
+
+**Verified.** `tests/rpg-status-test.js` refuses both directions of `×0`, asserts the exported stack readers
+are still there, and now **renders the review sheet**: the slice from `App.rpgStatusDefaults` to
+`App.sessionMenu` is run in a `vm` with thenable stubs for `IDB`/`UI.sheet`, so the sale-with-no-lines case
+is asserted from the HTML the player sees (`still holds Goblin ear ×3, Frost shard`) rather than from a grep of
+the source — and the spend case asserts the opposite, that the promise is not made when the bag is touched.
+`tests/card-rpg-doc-test.js` exercises `remove Torch ×0` through the real writer (**117 checks**, was 113),
+requires `left in the bag` in the `inventory` row, and pins the new `CARDS.md` rule that a `-` line is the only
+thing that removes — including checking that the sentence the doc quotes is the sentence `app.js` prints.
+Six mutation entries take the list to **225** (the `×0` guard re-pointed at the shipped line, the remainder
+text, the exported pair, the spends-one hint, and two aimed at the new bag sentence: its guard and its counts),
+all killed, 0 anchors lost. 146 suites green; `version-consistency-test.js` 28/28 after the APK and channel
+were rebuilt off the final source. `CARDS.md`'s `inventory` row states the remainder display and the symmetric
+zero, and the counted-inventory paragraph now says a half-measure must read as half *and* that prose about
+selling is not a ledger write.
+
 ## v1.48.28 — an inventory line counts: the ledger and the sheet cannot disagree about what is carried
 
 **Why.** The player's export said it plainly: two red orcs, two mana stones in the ledger, **one** in the
