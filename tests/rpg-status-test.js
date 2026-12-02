@@ -602,6 +602,72 @@ assert(!/at most \d+/.test(API.rpgApprovedLine([awardRow])), 'nor restate the ca
   assert(/XP held by the cap, paying out on later turns/.test(ui), 'the export carries it, so a file can be audited');
 })();
 
+/* ---- v1.48.28: an inventory line is a counted stack, not a set member ----
+   An exported chat showed the shape: the model proposed the same item once per kill
+   (three goblin ears, two red orc mana stones from two orcs) and the sheet kept ONE of
+   each, because `add` deduplicated by exact string while the ledger line said it had
+   added three. And a `remove` of a name nobody held no-op'd in silence, which reads as
+   a completed sale. Inventory is now counted; skills and notes stay sets on purpose. */
+(function inventoryStacksAndSpends() {
+  /* A vm sandbox builds its own Arrays, so identity does not survive the boundary and
+     deepStrictEqual would compare prototypes; both sides are compared as the JSON the
+     sheet and the export actually carry. */
+  function bag(status) { return JSON.stringify(status.inventory); }
+  const curve = { curve: 'linear', step: 20, base: 100, growth: 1, steps: [], max: 40 };
+  let inv = API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: curve, declined: [],
+    attributes: {}, skills: [], inventory: [], notes: [] });
+  function step(changes) {
+    const r = API.rpgApplyUpdate(inv, changes, { at: 1, reason: 'r' });
+    inv = r.status;
+    return r;
+  }
+  step([{ field: 'inventory', op: 'add', value: 'Red orc mana stone' }]);
+  assert.strictEqual(bag(inv), '["Red orc mana stone"]', 'one is just the name, so an old chat reads the same');
+  step([{ field: 'inventory', op: 'add', value: 'Red orc mana stone' }]);
+  assert.strictEqual(bag(inv), '["Red orc mana stone \u00d72"]', 'a second kill holds two instead of collapsing into one');
+  step([{ field: 'inventory', op: 'add', value: 'Goblin ear' },
+        { field: 'inventory', op: 'add', value: 'Goblin ear' },
+        { field: 'inventory', op: 'add', value: 'Goblin ear' }]);
+  assert.strictEqual(bag(inv), '["Red orc mana stone \u00d72","Goblin ear \u00d73"]',
+    'three adds in one turn are three of the item, the case the export showed');
+  assert.strictEqual(inv.inventory.length, 2, 'a stack is one line, so a real bag still fits the 80-line list');
+  step([{ field: 'inventory', op: 'remove', value: 'Red orc mana stone' }]);
+  assert.strictEqual(bag(inv), '["Red orc mana stone","Goblin ear \u00d73"]', 'selling one of two leaves one');
+  step([{ field: 'inventory', op: 'remove', value: 'red orc mana stone' }]);
+  assert.strictEqual(bag(inv), '["Goblin ear \u00d73"]', 'the last one goes, and a lowercase name finds it');
+  const ghost = step([{ field: 'inventory', op: 'remove', value: 'Silver dagger' }]);
+  assert.strictEqual(bag(inv), '["Goblin ear \u00d73"]', 'selling what was never held takes nothing out');
+  assert(/holds no such item/.test(ghost.dropped.join(' ')), 'and it is said, rather than read as a completed sale');
+  const over = step([{ field: 'inventory', op: 'remove', value: 'Goblin ear \u00d79' }]);
+  assert.strictEqual(bag(inv), '[]', 'an overspend empties the stack instead of going negative');
+  assert(/only 3 were held/.test(over.dropped.join(' ')), 'and says that it took the whole stack');
+  step([{ field: 'inventory', op: 'add', value: 'Healing potion \u00d74' }]);
+  assert.strictEqual(bag(inv), '["Healing potion \u00d74"]', 'a model that counts explicitly is honoured');
+  step([{ field: 'inventory', op: 'add', value: 'Healing potion x0' }]);
+  assert.strictEqual(bag(inv), '["Healing potion \u00d74"]', 'and a zero count cannot be used to add nothing');
+  step([{ field: 'skills', op: 'add', value: 'Swordsmanship' },
+        { field: 'skills', op: 'add', value: 'Swordsmanship' }]);
+  assert.strictEqual(JSON.stringify(inv.skills), '["Swordsmanship"]', 'skills stay a set: the app does not know what level 2 is');
+  assert.strictEqual(bag(inv), '["Healing potion \u00d74"]', 'and a skill change does not disturb the bag');
+
+  /* Canonicalising on read is the repair path: a chat written before counts existed, a
+     hand-typed sheet, and an imported backup all arrive as lines, and those lines have
+     to agree with what the ledger says was handed over. */
+  const folded = API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: 'manual', declined: [],
+    attributes: {}, skills: [], notes: [],
+    inventory: ['Rock', 'Rock', 'Rock', 'Cairn \u00d70', 'Torch x2', 'Torch'] });
+  assert.strictEqual(bag(folded), '["Rock \u00d73","Torch \u00d73"]', 'duplicated lines fold into a count, \u00d70 drops one');
+  const again = API.rpgNormalize(Object.assign({}, folded, { inventory: ['Rock \u00d73', 'Torch \u00d73'] }));
+  assert.strictEqual(bag(again), '["Rock \u00d73","Torch \u00d73"]', 'and folding is idempotent, so a re-opened sheet is not re-tallied');
+  const prompt = API.rpgStatusPrompt({ rpgStatus: folded }, []);
+  assert(prompt.indexOf('"Rock \u00d73"') !== -1, 'the model is shown the count it has to respect');
+  assert(/An `inventory` value counts/.test(prompt), 'and told how to spend from it');
+  assert(/never a count you invent/.test(prompt), 'including the rule that keeps a shop honest');
+  const uiSrc = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/app.js'), 'utf8');
+  assert(uiSrc.indexOf('to hold three') !== -1 && uiSrc.indexOf('to drop it') !== -1,
+    'the sheet says it where the line is typed');
+})();
+
 /* Nothing to echo, and nothing changes: an unplayed chat, and a chat where the player
    never tapped, get a byte-identical prompt from a build that ships this. */
 assert.strictEqual(API.rpgApprovedLine([]), '');

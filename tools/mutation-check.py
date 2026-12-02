@@ -35,6 +35,49 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.28: an inventory line counts, it is not a set member ------------------
+    ('a second copy of an item you hold is dropped instead of counted',
+     'api.js',
+     'inv[at] = { name: inv[at].name, count: Math.min(1000000, inv[at].count + held) };',
+     'inv[at] = { name: inv[at].name, count: inv[at].count };',
+     ['rpg-status-test.js']),
+
+    ('an explicit count in an add is ignored',
+     'api.js',
+     'inv.push({ name: want.name, count: held });',
+     'inv.push({ name: want.name, count: 1 });',
+     ['rpg-status-test.js']),
+
+    ('a remove takes the whole stack whatever it said',
+     'api.js',
+     'var left = inv[at].count - held;',
+     'var left = 0;',
+     ['rpg-status-test.js']),
+
+    ('selling an item the ledger never held stays unreported',
+     'api.js',
+     "' — the ledger holds no such item, so nothing was taken out'",
+     "''",
+     ['rpg-status-test.js']),
+
+    ('an emptied stack is left behind at zero instead of cleared',
+     'api.js',
+     'if (left > 0) inv[at] = { name: inv[at].name, count: left };',
+     'if (left >= 0) inv[at] = { name: inv[at].name, count: left };',
+     ['rpg-status-test.js']),
+
+    ('counted lines stop being folded on read',
+     'api.js',
+     'out.inventory = rpgStackList(out.inventory).map(function (e) { return rpgStackEntry(e.name, e.count); });',
+     'out.inventory = out.inventory.map(function (x) { return String(x).trim(); });',
+     ['rpg-status-test.js']),
+
+    ('a zero count in a proposal quietly becomes one item',
+     'api.js',
+     "if (c.op !== 'remove' && want.count <= 0) {",
+     'if (false) {',
+     ['rpg-status-test.js']),
+
     # ---- v1.48.27: the cap paces, it does not tax ---------------------------------
     ('a capped turn throws the remainder away instead of holding it',
      'api.js',

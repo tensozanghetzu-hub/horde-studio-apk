@@ -1,5 +1,58 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.28 — an inventory line counts: the ledger and the sheet cannot disagree about what is carried
+
+**Why.** The player's export said it plainly: two red orcs, two mana stones in the ledger, **one** in the
+inventory. The writer was a set: `rpgApplyUpdate`'s list branch did `else if (list.indexOf(c.value) === -1)
+list.push(c.value)`, so a name handed to it three times in one turn (`+ Goblin ear ×3`) was kept once — the
+award record and the sheet told different stories, which is the exact class of defect v1.48.26's ledger work
+exists to prevent. The same branch made `remove` a `filter(x => x !== value)`, i.e. *delete every copy*, so a
+sale could not have been half-right even by accident. Both are one design decision: a bag is a **counted
+stack**, not a membership test.
+
+**What.** `RPG_STACK_RE` (`/\s*[×xX*]\s*(\d{1,6})\s*$/`) reads the count out of the end of the value, so
+`Torch`, `Torch ×2`, `Torch x2` and `Torch*2` all parse, and `rpgStackEntry` writes the canonical
+`Name ×N` — omitting `×1`, which is what keeps every chat saved before this release reading correctly: a bare
+name *is* one. `rpgStackList` folds a list into stacks (merging case-insensitively on the name alone) and is
+applied in `rpgNormalize`, so a hand-typed sheet with three identical lines becomes `×3` rather than three
+lines, and folding is idempotent on re-open. `add` raises the stack, `remove` spends `N` and clears it at zero
+(`left > 0` keeps a partial stack, otherwise `splice`), and three silent failures became said ones: a
+`remove` of a name the ledger does not hold, a spend larger than the stack, and `×0` used as an add
+(`if (c.op !== 'remove' && want.count <= 0)`) are each refused with a `dropped` note, because an unreported
+refusal reads as a completed transaction. `skills` and `notes` keep the set semantics on purpose — the app has
+no idea what a second copy of *Swordsmanship* means, and pretending otherwise would be the app inventing
+rules a card never asked for. The 80-entry bound is now on **lines**, not units, so a stack does not eat the
+list.
+
+**One storage decision, and why.** The count lives inside the string rather than in a parallel map or an
+object-shaped entry, because `inventory` is read by the sheet textarea, the `.md`/`.json` exports, the
+model's `Inventory: [...]` line and every backup taken since the field existed. A second structure would have
+had to be reconciled in four places and would have broken the first old chat that got opened; `Name ×2` needs
+no migration anywhere, reads identically in all four, and a player can type or delete it.
+
+**The model is told, per the round-18 rule.** The ask's allowed-changes sentence now carries the notation and
+the spending rule (`selling one of three is remove with the plain name — never a count you invent`), the
+prompt's `Inventory:` line shows the counts the sheet shows, and the sheet's own hint says what to type. No
+card has to change: a card that never mentions quantities is unaffected, and the only real obligation is
+naming a thing consistently — the section says so, because stacks that match on the name turn two spellings of
+one item into two stacks of one.
+
+**Documentation, which is what this release was mostly about.** `CARDS.md`'s `inventory` row was wrong (it
+said "as `skills`"), and the section had no contract a card fixer could work from. It now has: the corrected
+row, a *Counted inventory* paragraph, and **The whole contract, for anyone editing a card** — a checklist
+opening with the fact that a card must contain *nothing* for the ledger to work (tracking is a switch on the
+chat), followed by the seven things not to do, each of which has been seen in a real card. `tests/card-rpg-doc-test.js`
+grew from 75 checks to **113**, and the new ones are the load-bearing part: the inventory experiment is run
+against `API.rpgApplyUpdate` rather than read off the prose, every bound the doc quotes (8000-char block,
+`changes` 1–20, 240-char value, 80 lines, 48/160 attribute bounds, 40-char level, reason 400 read / 200 kept,
+±1000000 xp) is checked against `api.js` **and** against the sentence in the doc, the five `{{rpg.*}}` macros
+are compared as sets against the ones the code expands, and one assertion exists solely to fail if anyone
+reintroduces the stale claim that the model never sees a block. Doc drift is now a red suite rather than a
+worse card.
+
+**Verified.** 146 suites, `219 mutations, 219 killed, 0 survived` — seven new entries target the merge, the
+explicit count, the partial spend, the two refusals, the emptying, the normalize fold and the `×0` guard.
+
 ## v1.48.27 — the per-turn cap defers instead of deleting: a fight settled in one reply no longer loses its XP
 
 **Why.** A player killed a boss plus its minions in a single turn, the model proposed the whole score, and the

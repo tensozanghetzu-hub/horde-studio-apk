@@ -370,7 +370,7 @@ second time — nothing your instructions can outvote.
 | `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then capped to what one turn may move, a budget every `xp` row in the turn shares — and what does not fit is not lost, it goes to the ledger bank and pays out on later turns |
 | `attributes` | `set` · `remove` | `key` ≤ 48 chars, `value` ≤ 160 chars | always; `remove` needs only the key, and an over-long key or value is cut rather than dropped |
 | `skills` | `add` · `remove` | string ≤ 240 chars | always; added only if that exact string is not already there, ≤ 80 entries |
-| `inventory` | `add` · `remove` | string ≤ 240 chars | as `skills` |
+| `inventory` | `add` · `remove` | string ≤ 240 chars, and it **counts**: a trailing `×N` (also `xN`, `*N`) is the quantity, a bare name is one | `add` raises the stack held under that name, `remove` spends N from it and clears the line at zero; a name the ledger does not hold is refused where the player can see it, and `×0` cannot be used to add nothing. ≤ 80 **lines**, whatever they count |
 | `notes` | `add` · `remove` | string ≤ 240 chars | as `skills`; the player sees this list as *Player notes* |
 | `level` | `set` | string ≤ 40 chars | parsed always, **applied only while the chat's curve is `manual`**; under a curve the review shows it as refused |
 | `xpToNext` | — | — | **never**: the parser does not know the field, so a change naming it is dropped silently |
@@ -404,6 +404,46 @@ each event on the stated scale and never to copy a past amount. And never write 
 to read them: the reply pipeline reads one tag, `<rpg_update>`, and nothing else, so those names in
 your prose or in your own JSON are simply part of the sentence. Do not claim a change was applied
 either; the prompt forbids it and the player has the counter-evidence in their own sheet.
+
+**Counted inventory, and the one thing a card has to get right.** Since v1.48.28 an `inventory` line is a
+stack rather than a member of a set, because a chat where the ledger said *three goblin ears* and the sheet
+showed one was not a model failure: the app kept one copy of a name it had been handed three times. A card
+that says nothing about quantities is unaffected — a bare name is one, and `add` of a name already held
+raises the count. What the app matches on is the **name alone**, case-insensitively, whole line: so the only
+obligation on a card is to be consistent about *what a thing is called*. "goblin ear" in one clause and "ear
+of a goblin" in another is two stacks of one, and a sale naming the second leaves the first in the bag and
+reads to the player as a theft. Spell items once, in one form, and selling, spending and dropping work
+without a word about counts.
+
+Say a quantity when one *reply* settles several of the same thing (`loot three bodies` → `Goblin ear ×3`),
+and let `remove` be a single unit unless the event itself is plural — the app will not invent a number to
+spend, and a `remove` for more than is held empties the stack and says so rather than going negative. The
+player's sheet is the same notation, read the same way: three hand-typed lines of one name fold to `×3`, and
+`×0` on a line deletes it.
+
+**The whole contract, for anyone editing a card.** What a card must contain for the ledger to work is
+**nothing**: no key, no field, no macro, no example, no starting number. Tracking is a switch on the
+*chat* (`⋮ → RPG status`), and a card that never mentions progression gets the same proposals parsed, the
+same cap enforced, the same counting and the same approval flow as one that does. So the contract is a list of
+what not to do, each of which has been seen in a real card:
+
+* **do not set the curve, the cap or the level** — `progression` describes what a level *means*; the numbers
+  come from the player's sheet and are re-read every turn. `hs_rpg.level_curve` and any key like it is read
+  by nothing.
+* **do not write an example block** into `post_history_instructions`: the app appends the one worked example
+  that matches its own reader, and a second in a different shape is a second authority.
+* **do not condition the reward on the end of a fight, a scene or an arc** — a clause waiting for a boundary a
+  reply never reaches pays out never. Score what the reply settled, in that reply.
+* **do not recite a number forward** from an earlier reply, and do not paste `[Level: …]`-shaped output into
+  `first_mes` or the greeting: a block in a greeting is neither parsed nor stripped, and the transcript's
+  ledger lines are masked out of what the model reads. If the card displays figures, use `{{rpg.level}}`,
+  `{{rpg.xp}}`, `{{rpg.next}}`, `{{rpg.toNext}}`, `{{rpg.rule}}` — expanded per request, empty when tracking
+  is off.
+* **do not name a field the parser does not know** (`xpToNext`, `rpgStatus`, `rpgAward`, `xpBase`, `xpBank`,
+  `declined`): unknown fields are dropped silently, and in prose they are just words.
+* **do not add a “do not repeat yourself” paragraph** to fight a loop; that order is already in the request in
+  stronger form, and repeating it is not what fails.
+* **name items consistently**, for the reason above, and nothing else about inventory is the card's business.
 
 **When a run misbehaves, the export says so.** *Chat → ⋮ → Export transcript → For publishing (.md)*
 (or *For reading (.txt)*) puts a

@@ -269,5 +269,119 @@ ok('and the dead label stays dead: no doc sends anyone to “Export → Markdown
   !/Export → Markdown/.test(cards + relNotes + readme), 'the invented path is back');
 
 
+/* ---- v1.48.28: the counted inventory, checked the way the table claims it ----
+   A row in that table is a promise a card author writes against, and this feature is
+   the one where the promise used to be wrong in the worst direction: the app kept ONE
+   copy of a name handed to it three times, so the ledger and the sheet disagreed about
+   what the player was carrying. Every line below asks the real writer, not the doc. */
+console.log('\nthe counted inventory, as the row describes it');
+var X = '×';
+var invStatus = { enabled: true, level: '1', xp: 0, rule: 'manual', declined: [],
+  attributes: {}, skills: [], inventory: [], notes: [] };
+var lastDrop = [];
+function loot(changes) {
+  var r = API.rpgApplyUpdate(invStatus, changes, { at: 1, reason: 'x' });
+  invStatus = r.status;
+  lastDrop = r.dropped;
+  return r;
+}
+function bag(status) { return JSON.stringify((status || invStatus).inventory); }
+function items() { return Array.prototype.slice.call(arguments).map(function (t) { return '"' + t + '"'; }).join(','); }
+
+same('two adds of one name are a stack of two, not a lost item',
+  bag(loot([{ field: 'inventory', op: 'add', value: 'Torch' }, { field: 'inventory', op: 'add', value: 'Torch' }]).status),
+  '[' + items('Torch ' + X + '2') + ']');
+same('an explicit count rides in the value, as the row says',
+  bag(loot([{ field: 'inventory', op: 'add', value: 'Arrow ×10' }]).status),
+  '[' + items('Torch ' + X + '2', 'Arrow ' + X + '10') + ']');
+same('a remove spends one and leaves the rest',
+  bag(loot([{ field: 'inventory', op: 'remove', value: 'Torch' }]).status),
+  '[' + items('Torch', 'Arrow ' + X + '10') + ']');
+same('and matching is on the name alone, so any case finds it',
+  bag(loot([{ field: 'inventory', op: 'remove', value: 'ARROW ×10' }]).status), '[' + items('Torch') + ']');
+var ghost = loot([{ field: 'inventory', op: 'remove', value: 'Wand' }]);
+same('a remove of what was never held takes nothing out', bag(ghost.status), '[' + items('Torch') + ']');
+ok('…and it is said to the player, not swallowed as a completed sale',
+  lastDrop.join(' ').indexOf('holds no such item') !== -1, lastDrop.join(' | '));
+loot([{ field: 'inventory', op: 'add', value: 'Gem ×3' }]);
+same('spending more than is held empties the stack instead of going negative',
+  bag(loot([{ field: 'inventory', op: 'remove', value: 'Gem ×9' }]).status), '[' + items('Torch') + ']');
+ok('…and says that it was the whole stack', lastDrop.join(' ').indexOf('only 3 were held') !== -1, lastDrop.join(' | '));
+same('a zero count cannot be used to add nothing',
+  bag(loot([{ field: 'inventory', op: 'add', value: 'Gem ×0' }]).status), '[' + items('Torch') + ']');
+ok('…and refuses out loud rather than rounding up to one',
+  lastDrop.join(' ').indexOf('count of zero cannot be added') !== -1, lastDrop.join(' | '));
+same('skills stay a set, exactly as their row says',
+  JSON.stringify(loot([{ field: 'skills', op: 'add', value: 'Riding' }, { field: 'skills', op: 'add', value: 'Riding' }]).status.skills),
+  '["Riding"]');
+same('a bare name is one, which is why an old chat reads unchanged',
+  bag(API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: 'manual', declined: [], attributes: {},
+    skills: [], inventory: ['Lantern'], notes: [] })), '["Lantern"]');
+same('a hand-typed sheet is folded by the same rule the section promises',
+  bag(API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: 'manual', declined: [], attributes: {},
+    skills: [], notes: [], inventory: ['Rock', 'Rock', 'Rock', 'Cairn ×0'] })), '[' + items('Rock ' + X + '3') + ']');
+same('and the bound is on lines, whatever they count',
+  API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: 'manual', declined: [], attributes: {}, skills: [],
+    notes: [], inventory: Array.apply(null, Array(90)).map(function (k, i) { return 'Item ' + i; }) }).inventory.length,
+  80);
+ok('the row itself carries the count notation, the refusal and the line-bound wording',
+  has(section, '`×N`') && has(section, 'refused where the player can see it') && has(section, '≤ 80 **lines**'),
+  'one of the three claims is gone from the table');
+ok('the section names the one obligation a counted bag puts on a card',
+  has(flat, 'consistent about *what a thing is called*') && has(flat, 'two stacks of one'));
+
+function has(hay, needle) { return hay.indexOf(needle) !== -1; }
+function countOf(hay, needle) { return hay.split(needle).length - 1; }
+ok('the block-size bound is 8000 in the code and in the prose',
+  has(apiSrc, 'var RPG_BLOCK_MAX = 8000;') && has(section, '8000 characters'),
+  'the constant or the claim moved');
+ok('the changes cap is 20 in both readers, and the table quotes it',
+  countOf(apiSrc, 'raw.changes.length > 20') === 2 && has(section, '**1 to 20**'),
+  countOf(apiSrc, 'raw.changes.length > 20') + ' readers enforce it');
+ok('a list entry is cut at 240 and a list keeps 80, as the rows say',
+  has(apiSrc, '.slice(0, 240)') && has(apiSrc, '.slice(0, 80)') && has(section, 'string \u2264 240 chars'));
+ok('the inventory row alone carries the line-bound wording',
+  has(section, '\u2264 80 **lines**') && has(section, '\u2264 80 entries'),
+  'one of the two wordings is gone');
+ok('an attribute key is bounded at 48 and a value at 160, both places',
+  has(apiSrc, '.slice(0, 48)') && has(apiSrc, '.slice(0, 160)') && has(section, '48 chars') && has(section, '160 chars'));
+ok('a level string is bounded at 40 in code and in the row',
+  has(apiSrc, '.slice(0, 40)') && has(section, 'string \u2264 40 chars'));
+ok('the reason is read at 400 for review and kept at 200 in the log, as claimed',
+  has(apiSrc, '.slice(0, 400)') && has(apiSrc, '.slice(0, 200)') &&
+  has(section, '\u2264 **400 characters**') && has(section, 'keeps \u2264 **200**'));
+ok('an xp integer is bounded at a million in code and in the row',
+  has(apiSrc, 'Math.abs(n) <= 1000000') && has(section, '\u2264 1000000'));
+
+/* ---- the contract list, and the currency of what it says about the transcript ---- */
+console.log('\nthe contract a fixer works from is present, complete and current');
+ok('the section carries the contract, inside itself', section.indexOf('The whole contract') !== -1);
+ok('and it opens by saying a card has to contain nothing',
+  has(flat, 'must contain for the ledger to work is **nothing**'));
+['do not set the curve, the cap or the level', 'do not write an example block',
+ 'do not condition the reward on the end of a fight', 'do not recite a number forward',
+ 'do not name a field the parser does not know', 'do not add a \u201cdo not repeat yourself\u201d paragraph',
+ 'name items consistently'].forEach(function (line) {
+  ok('the contract states \u201c' + line.slice(0, 34) + '\u2026\u201d', flat.indexOf(line) !== -1, 'missing');
+});
+var macros = [];
+(apiSrc.match(/\{\{rpg\.[a-zA-Z]+\}\}/g) || []).forEach(function (m) {
+  if (macros.indexOf(m) === -1) macros.push(m);
+});
+var docMacros = [];
+(flat.match(/\{\{rpg\.[a-zA-Z]+\}\}/g) || []).forEach(function (m) {
+  if (docMacros.indexOf(m) === -1) docMacros.push(m);
+});
+same('the doc lists exactly the macros the app expands',
+  docMacros.slice().sort().join(' '), macros.slice().sort().join(' '));
+ok('every macro the code expands is named in the doc\u2019s display paragraph',
+  macros.length >= 5 && docMacros.length === macros.length, macros.join(' ') + ' vs ' + docMacros.join(' '));
+ok('the dead key is still named as dead', /hs_rpg\.level_curve/.test(section) && /read by nothing/.test(flat));
+ok('the doc tells the truth about what the model reads (v1.48.26)',
+  !/no chat history contains/.test(flat) && /put back on its own line for that request/.test(flat),
+  'the stale claim is back');
+ok('and about the ledger bank (v1.48.27)', /xpBank/.test(section));
+
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

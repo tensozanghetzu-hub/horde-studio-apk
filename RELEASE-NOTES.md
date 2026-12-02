@@ -1,3 +1,49 @@
+**Nothing to install.** v1.48.28 is signed with the same key as v1.42.0 through v1.48.27, and it fixes how
+your inventory counts. Take it through **Settings → App updates → Check for update** (the app also applies it
+by itself on the next start). The APK is attached for a phone that has never had Horde Studio on it.
+
+## Two of something is now two of something
+
+**What was happening.** Your inventory was a list of *names*, not a list of *things*. When the story handed you
+a red orc mana stone and you already held one, the app checked "is that name in there?", found it, and added
+nothing — so the ledger said you had picked up a second one and the sheet showed one. Same for three goblin
+ears in one turn: one line survived, two disappeared. On the other side, putting an item *down* removed every
+copy of that name at once, and asking to sell something you never had did nothing silently, which is easy to
+read as a sale that went through.
+
+**What happens now.** Each line is a counted stack. `Goblin ear ×3` is three goblin ears on one line, and:
+
+* picking up another raises the count instead of being thrown away;
+* selling, spending or dropping one takes one, and the line disappears when the last one goes;
+* asking for more than you hold empties the line and says so, rather than going negative;
+* asking to give away something the ledger has never seen is refused where you can see it, in the same note
+  that shows a cap refusal.
+
+**You can type it, and old chats are untouched.** The RPG status sheet reads the same notation you write: put
+three lines with the same name and they become `×3`; end a line with `×0` and it is gone. A chat from before
+this release needs nothing — an item with no count on it is one item, exactly as it always meant, and nothing
+is renamed, migrated or renumbered. Skills and player notes are still one-line-each lists on purpose: the app
+has no idea what a second copy of *Swordsmanship* would be, and inventing one is not its business.
+
+**The model sees your counts.** The numbers in the ledger block are what it is shown, so a model that wants to
+sell you a potion reads `Inventory: ["Red orc mana stone ×2", …]` and can spend from it. It is also told — in
+the same sentence that lists what it may propose — that a plain name means one, that it should never invent a
+count, and that a change it was refused will be visible to you.
+
+**For card authors: the section is now a contract.** `CARDS.md`'s ledger chapter had a wrong row (`inventory`
+said "same as skills") and no summary a fixer could work from. It now carries the counted-inventory rules and
+**The whole contract, for anyone editing a card**: the headline being that a card has to contain *nothing* for
+the ledger to work — tracking is a switch on the chat, not a card field — followed by the seven things not to
+do, each seen in a real card: don't set the curve, cap or level; don't write an example block; don't make the
+reward wait for the end of a fight; don't recite numbers forward; don't name fields the parser doesn't know;
+don't paste status lines into the greeting; don't add a "do not repeat yourself" paragraph to fight a loop.
+And one habit that now matters more than before: call a thing one name, because two spellings of one item
+become two stacks of one. Every number that section quotes — the block size, the 20-change limit, the
+character bounds, the five macros — is checked against the code by the test suite, so the documentation cannot
+quietly fall behind the app again.
+
+---
+
 **Nothing to install.** v1.48.27 is signed with the same key as v1.42.0 through v1.48.26, and it changes what
 your per-turn XP cap does with a number it cannot fit. Take it through **Settings → App updates → Check for
 update** (the app also applies it by itself on the next start). The APK is attached for a phone that has never

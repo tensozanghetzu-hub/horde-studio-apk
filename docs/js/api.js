@@ -2044,6 +2044,12 @@
     ['skills', 'inventory', 'notes'].forEach(function (key) {
       out[key] = Array.isArray(out[key]) ? out[key].map(function (x) { return String(x === undefined || x === null ? '' : x).trim().slice(0, 240); }).filter(Boolean).slice(0, 80) : [];
     });
+    /* Inventory alone is counted. A chat written before stacks existed could hold the
+       same name twice only if a player typed it, and the ledger could only ever keep
+       one copy of what a model asked for three times — folding those into `×N` gives
+       the count back rather than picking a winner. `skills` and `notes` stay sets:
+       "Swordsmanship ×2" is not a thing a sheet should pretend to know. */
+    out.inventory = rpgStackList(out.inventory).map(function (e) { return rpgStackEntry(e.name, e.count); });
     /* The refused list is the model's only memory of a dismissal, because the tag
        is stripped from the reply before the reply is stored: without it the same
        +10 comes back every turn for ever. Bounded, newest first, and shown back
@@ -2078,6 +2084,43 @@
      well, because a half-awarded request has to be visible to the player and to
      the model rather than silently repaired — a cap that trims in the dark is a
      cap nobody can see working. */
+  /* v1.48.28: an inventory entry is a STACK, not a member of a set. The count lives
+     inside the string (`Red orc mana stone ×2`), which is what keeps the feature
+     honest everywhere at once: a chat saved before this reads as a stack of one, the
+     `.md` export, the sheet textarea and the model's `Inventory: [...]` line all carry
+     the same text, and a card that never mentions quantities keeps working untouched.
+     Matching is on the name alone and case-insensitive, so `remove` "torch" spends
+     from "Torch ×3"; `×0` is how a player deletes a line by hand, and a proposal
+     cannot use it to add nothing. */
+  var RPG_STACK_RE = /\s*[×xX*]\s*(\d{1,6})\s*$/;
+  function rpgStack(value) {
+    var raw = String(value === undefined || value === null ? '' : value).replace(/\s+/g, ' ').trim();
+    var m = raw.match(RPG_STACK_RE);
+    if (!m) return { name: raw, count: 1 };
+    var n = parseInt(m[1], 10);
+    return { name: raw.slice(0, m.index).trim(), count: isFinite(n) ? Math.min(n, 1000000) : 1 };
+  }
+  function rpgStackEntry(name, count) {
+    var n = Math.floor(Number(count) || 1);
+    return n === 1 ? name : name + ' \u00d7' + n;
+  }
+  function rpgStackKey(name) { return String(name || '').toLowerCase(); }
+  /* Fold a list of entry strings into counted stacks, merging any spelling of the
+     same name — this is the one place duplicates collapse, and it is a repair rather
+     than a loss, because the counts add up instead of discarding each other. */
+  function rpgStackList(raw) {
+    var out = [], index = {};
+    (Array.isArray(raw) ? raw : []).forEach(function (x) {
+      var s = rpgStack(x);
+      if (!s.name || s.count <= 0) return;
+      var key = rpgStackKey(s.name);
+      if (index[key] === undefined) { index[key] = out.length; out.push({ name: s.name, count: s.count }); }
+      else out[index[key]] = { name: out[index[key]].name,
+        count: Math.min(1000000, out[index[key]].count + s.count) };
+    });
+    return out;
+  }
+
   function rpgApplyUpdate(raw, changes, opts) {
     var o = opts || {};
     var before = Object.assign({}, raw || {});
@@ -2110,6 +2153,48 @@
         if (lim.curve) dropped.push(rpgChangeLabel(c) + ' — the app computes ' + (c.field === 'level' ? 'the level' : 'the target') + ' from the curve');
         else if (c.field === 'level') next.level = c.value;
         else next.xpToNext = c.value;
+      } else if (c.field === 'inventory') {
+        /* `add` raises the stack, `remove` spends from it. Two rules here exist
+           because of one exported chat: a model that wrote the same item three times
+           in one turn had it kept ONCE (a set cannot hold three), so the ledger said
+           `+ Goblin ear ×3` while the sheet showed one; and a name nobody holds used
+           to no-op in silence, which reads as a completed sale. Both are said out
+           loud now. */
+        var inv = rpgStackList(next.inventory);
+        var want = rpgStack(c.value);
+        /* An explicit `×0` in an add is a contradiction, and the two readings differ
+           by an item: silently counting it as one hands the player something they were
+           told they do not have, so it is refused where both sides can see it. Only an
+           explicit zero — a bare name is a one, and that is the whole point. */
+        if (c.op !== 'remove' && want.count <= 0) {
+          dropped.push(rpgChangeLabel(c) + ' — a count of zero cannot be added, so nothing changed');
+          next.inventory = inv.map(function (e) { return rpgStackEntry(e.name, e.count); });
+        } else {
+        var held = Math.max(1, want.count);
+        var at = -1;
+        for (var k = 0; k < inv.length; k++) {
+          if (rpgStackKey(inv[k].name) === rpgStackKey(want.name)) { at = k; break; }
+        }
+        if (c.op === 'remove') {
+          if (at === -1) {
+            dropped.push(rpgChangeLabel(c) + ' — the ledger holds no such item, so nothing was taken out');
+          } else {
+            var left = inv[at].count - held;
+            if (left > 0) inv[at] = { name: inv[at].name, count: left };
+            else {
+              if (held > inv[at].count) {
+                dropped.push(rpgChangeLabel(c) + ' — only ' + inv[at].count + ' were held, so the stack is empty now');
+              }
+              inv.splice(at, 1);
+            }
+          }
+        } else if (at === -1) {
+          inv.push({ name: want.name, count: held });
+        } else {
+          inv[at] = { name: inv[at].name, count: Math.min(1000000, inv[at].count + held) };
+        }
+          next.inventory = inv.map(function (e) { return rpgStackEntry(e.name, e.count); });
+        }
       } else {
         var list = Array.isArray(next[c.field]) ? next[c.field].slice() : [];
         if (c.op === 'remove') list = list.filter(function (x) { return x !== c.value; });
@@ -2565,7 +2650,7 @@
          settles” — and row 35 settled exactly that, kill and all, no block.
          A promise defers to a future reply; only this reply is read; so a
          promise is now explicitly not a proposal. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');
