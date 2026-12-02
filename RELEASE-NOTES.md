@@ -1,3 +1,42 @@
+**Nothing to install.** v1.48.27 is signed with the same key as v1.42.0 through v1.48.26, and it changes what
+your per-turn XP cap does with a number it cannot fit. Take it through **Settings → App updates → Check for
+update** (the app also applies it by itself on the next start). The APK is attached for a phone that has never
+had Horde Studio on it.
+
+## A big fight in one reply no longer loses the difference
+
+**What was happening.** You set a cap so one turn could not rewrite your whole character — "at most 40 XP a
+turn" in your own sheet. When the story settled a boss and its minions in a single reply, the model proposed
+the whole score, and the app applied 40 and **threw the rest away**. Nothing told it to try again later, and
+nothing on the sheet said the difference had existed. Your reading of it was exactly right: the way to avoid
+being shortchanged was to not kill everything in one turn, which is a strange thing for a ledger to require of
+a player.
+
+**What happens now.** The cap paces instead of taxing. The part that fits is applied this turn; the rest is
+**held in your ledger** and paid out at the same cap on the turns that follow — including on a turn where the
+model only proposes an item, so a held amount cannot get stranded behind a quiet stretch. A turn still never
+moves more than your cap in total; the held amount fills the room, it does not add to it. Nothing is ever
+invented: the app only moves numbers the model proposed, and the only thing it changed is *when*.
+
+**You can see and control it.** The review sheet that appears before you tap Apply now previews the hold —
+"80 XP held back for later turns" — and its note says what your cap will not fit in this turn instead of
+calling it a cut. While a balance is waiting, your RPG status sheet shows a **Held by your per-turn cap**
+field; type 0 there and drop it if you would rather it never be paid. Both numbers are recorded on the reply
+that earned them, and the Markdown export's ledger line says "80 XP held by the cap, paying out on later
+turns", so a chat file you send me shows whether a hold is outstanding.
+
+**Why the model will not double up.** The same fact is put in front of it every turn: the ledger block now
+carries a line telling it the balance exists, that the app is paying it out by itself, and that those events are
+already counted — so it has no reason to re-award the same kills, and no reason to hold a score back for a
+later reply or split one across two. That is the same lesson the last release learned: tell the model what is
+true in the text it reads, rather than hoping it remembers a rule.
+
+**Refusals still mean refusal.** If you dismiss a proposal, nothing is held and nothing is paid — a cap never
+applies to a change you said no to. And if your sheet has no cap at all (a plain `manual` rule), there is
+nothing to hold: that balance is cleared rather than left dangling as a number nobody will ever pay.
+
+---
+
 **Nothing to install.** v1.48.26 is signed with the same key as v1.42.0 through v1.48.25, and it fixes why
 RPG awards faded after a turn or two even when every rule in the chat was right. Take it through
 **Settings → App updates → Check for update** (the app also applies it by itself on the next

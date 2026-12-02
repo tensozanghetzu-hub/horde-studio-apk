@@ -518,6 +518,90 @@ assert(!/at most \d+/.test(API.rpgApprovedLine([awardRow])), 'nor restate the ca
     'a cut turn merges to one row and its tail-row block rides along exactly once');
 }
 
+/* ---- v1.48.27: the per-turn cap paces, it does not tax ----
+   A boss fight settled in one reply used to lose everything the cap could not fit, so
+   the safe play was to spread the fight over turns — a ledger that punishes finishing
+   a fight quickly. The remainder is now held in `xpBank` and drained at the cap on the
+   turns that follow, the model is told so, and the log has to stay consistent with
+   itself through the whole drain. No card knows about this: it is arithmetic on numbers
+   the model itself proposed. */
+(function capDefersInsteadOfDeleting() {
+  const curve = { curve: 'linear', step: 20, base: 100, growth: 1, steps: [], max: 40 };
+  const rows = [];
+  let turn = 0;
+  let st = API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: curve,
+    declined: [], attributes: {}, skills: [], inventory: [], notes: [] });
+  assert.strictEqual(st.xpBank, 0, 'a fresh ledger owes nothing');
+  function apply(changes, status) {
+    turn++;
+    const r = API.rpgApplyUpdate(status === undefined ? st : status, changes, { at: turn, reason: 'r' });
+    if (status === undefined) st = r.status;
+    if (r.award) rows.push({ role: 'assistant', rpgProposalState: 'applied', rpgAward: r.award });
+    return r;
+  }
+  const big = apply([{ field: 'xp', op: 'add', value: 120 }]);
+  assert.strictEqual(st.xp, 40, 'one turn still cannot move more than the cap');
+  assert.strictEqual(st.xpBank, 80, 'what did not fit is held, not thrown away');
+  assert(/held in the bank/.test(big.dropped.join(' ')), 'the player is told where it went');
+  assert.strictEqual(API.rpgLedger(st, rows).changed, false, 'a clamped award keeps the log and the total agreeing');
+  apply([{ field: 'xp', op: 'add', value: 10 }]);
+  assert.strictEqual(st.xp, 80, 'a small ask leaves room under the cap, and the bank pays into it');
+  assert.strictEqual(st.xpBank, 50, 'one turn of payout, at the cap, never above it');
+  apply([{ field: 'inventory', op: 'add', value: 'a rock' }]);
+  assert.strictEqual(st.xp, 120, 'a loot-only turn drains too, so the balance cannot strand');
+  assert.strictEqual(st.xpBank, 10, 'held XP is not gated on the model asking again');
+  apply([{ field: 'xp', op: 'add', value: 5 }]);
+  assert.strictEqual(st.xp, 135, 'the bank empties inside the cap');
+  assert.strictEqual(st.xpBank, 0, 'and the ledger owes nothing once it has paid');
+  assert.strictEqual(API.rpgLedger(st, rows).changed, false, 'the whole drain leaves the log consistent');
+  assert.strictEqual(st.level, '7', 'levels came off the curve all the way through, cap and bank included');
+
+  const refusal = API.rpgApplyUpdate(st, [{ field: 'xp', op: 'add', value: 999 }], { decline: true });
+  assert.strictEqual(refusal.status.xpBank, 0, 'a refusal holds nothing back and releases nothing');
+  assert.strictEqual(refusal.status.xp, 135, 'a refusal still writes no XP');
+
+  const neg = API.rpgApplyUpdate(API.rpgNormalize({ enabled: true, level: '1', xp: 200, rule: curve,
+    declined: [], attributes: {}, skills: [], inventory: [], notes: [] }),
+    [{ field: 'xp', op: 'add', value: -300 }], { at: 1 });
+  assert.strictEqual(neg.status.xp, 160, 'a penalty is capped the same way a reward is');
+  assert.strictEqual(neg.status.xpBank, -260, 'and the withheld penalty waits too, with its sign');
+
+  const mixed = API.rpgApplyUpdate(API.rpgNormalize({ enabled: true, level: '1', xp: 200, rule: curve,
+    xpBank: 80, declined: [], attributes: {}, skills: [], inventory: [], notes: [] }),
+    [{ field: 'xp', op: 'add', value: -10 }], { at: 1 });
+  assert.strictEqual(mixed.status.xp, 190, 'a penalty turn pays the penalty');
+  assert.strictEqual(mixed.status.xpBank, 80, 'and never spends a held reward to soften it');
+
+  const free = API.rpgApplyUpdate(API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: curve,
+    xpBank: 70, declined: [], attributes: {}, skills: [], inventory: [], notes: [] }),
+    [{ field: 'xp', op: 'add', value: 30 }], { at: 1 });
+  /* The cap is a ceiling on what one turn moves IN TOTAL, bank included: 30 asked
+     plus 10 paid out, and the other 60 wait. A deferral that let a turn reach 90
+     would only have renamed the cap as a suggestion. */
+  assert.strictEqual(free.status.xp, 40, 'a payout tops the turn up to the cap and stops there');
+  assert.strictEqual(free.status.xpBank, 60, 'the rest of the balance stays for the next turn');
+
+  const noCap = API.rpgNormalize({ enabled: true, level: 'Rookie', xp: 10, rule: 'manual', xpBank: 500,
+    declined: [], attributes: {}, skills: [], inventory: [], notes: [] });
+  assert.strictEqual(noCap.xpBank, 0, 'a sheet with no cap cannot be told it owes XP');
+
+  const withBank = API.rpgStatusPrompt({ rpgStatus: Object.assign({}, st, { xpBank: 80 }) }, rows);
+  assert(/HELD IN THE LEDGER BANK/.test(withBank), 'the model is told a balance exists and is paid by the app');
+  assert(/do not propose them again/.test(withBank), 'and told not to re-award the events behind it');
+  assert(/no reason to hold a score back or split it across replies/.test(withBank),
+    'the ask itself now says a big number is slowed, not lost');
+  assert(!/is cut to the cap/.test(withBank), 'the old promise that the cap deletes is gone');
+  const noBank = API.rpgStatusPrompt({ rpgStatus: st }, rows);
+  assert(!/HELD IN THE LEDGER BANK/.test(noBank), 'nothing is claimed about a balance that is not there');
+
+  const ui = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/app.js'), 'utf8');
+  assert(/id="rpg-bank"/.test(ui), 'the sheet shows the balance while it lasts');
+  assert(/xpBank: \(body\.querySelector\('#rpg-bank'\)/.test(ui), 'and the sheet can clear it, because the player outranks the ledger');
+  assert(/held back for later turns/.test(ui), 'the review sheet previews the hold before Apply');
+  assert(/What your per-turn cap will not fit in this turn/.test(ui), 'and does not call it a cut');
+  assert(/XP held by the cap, paying out on later turns/.test(ui), 'the export carries it, so a file can be audited');
+})();
+
 /* Nothing to echo, and nothing changes: an unplayed chat, and a chat where the player
    never tapped, get a byte-identical prompt from a build that ships this. */
 assert.strictEqual(API.rpgApprovedLine([]), '');
@@ -680,4 +764,4 @@ assert(!/id="rpg-rule"[^>]*readonly/.test(app), 'and the curve field is editable
 assert(/v\.curve \? ' readonly'/.test(app), 'the level field is read-only only under a curve');
 assert(app.includes("xpToNext: v.curve ? null"), 'a typed target is dropped under a curve, so the derived one stands');
 assert(/Not offered again after you dismissed them/.test(app), 'the sheet shows the refusals it is keeping');
-console.log('rpg-status-test: per-chat prompt, derived level and target, enforced cap, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');
+console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');

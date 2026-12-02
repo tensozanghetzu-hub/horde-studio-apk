@@ -2378,6 +2378,12 @@
           '<div class="group"><div class="group-title">Progression</div>' +
             '<div class="field"><label>Level</label><input id="rpg-level" type="text" maxlength="40" value="' + esc(v.level) + '"' + (v.curve ? ' readonly' : '') + '></div>' +
             '<div class="field"><label>XP</label><input id="rpg-xp" type="number" min="0" step="1" value="' + v.xp + '"></div>' +
+            (v.bank
+              /* A balance the cap is holding back, shown while it lasts and editable
+                 while it does: the player outranks the ledger, so being able to type
+                 0 here is how a held amount gets dropped rather than paid out. */
+              ? '<div class="field"><label>Held by your per-turn cap</label><input id="rpg-bank" type="number" step="1" value="' + v.bank + '"><div class="hint">' + v.bank + ' XP of an earlier proposal is waiting for room under the cap; later turns pay it out. Set it to 0 to drop it.</div></div>'
+              : '') +
             (v.curve
               /* Under a curve the target is arithmetic, so it is shown, not typed —
                  a field a player edits and the app overwrites is a field that lies. */
@@ -2437,6 +2443,7 @@
       level: body.querySelector('#rpg-level').value,
       xp: body.querySelector('#rpg-xp').value,
       xpToNext: (body.querySelector('#rpg-next') || {}).value,
+      xpBank: (body.querySelector('#rpg-bank') || {}).value,
       rule: body.querySelector('#rpg-rule').value,
       attributes: body.querySelector('#rpg-attributes').value,
       skills: body.querySelector('#rpg-skills').value,
@@ -2508,9 +2515,10 @@
           '<div class="group"><div class="group-title">Proposed changes</div>' + changes + '</div>' +
           '<div class="hint">Nothing changes unless you choose Apply. The fictional characters will not be told about this bookkeeping unless the story establishes they know.</div>' +
           (v.curve ? '<div class="hint">Level and target come from your curve (' + esc(v.text) + (v.limits.max ? ', at most ' + v.limits.max + ' XP per turn' : '') + '), not from the model.</div>' : '') +
-          '<div class="hint">Your ledger after Apply: level ' + esc(String(after.status.level)) + ' · ' + after.status.xp + ' XP' + (after.status.xpToNext == null ? '' : ' · ' + Math.max(0, after.status.xpToNext - after.status.xp) + ' to the next one') + '</div>' +
+          '<div class="hint">Your ledger after Apply: level ' + esc(String(after.status.level)) + ' · ' + after.status.xp + ' XP' + (after.status.xpToNext == null ? '' : ' · ' + Math.max(0, after.status.xpToNext - after.status.xp) + ' to the next one') +
+            (after.status.xpBank ? ' · ' + after.status.xpBank + ' XP held back for later turns' : '') + '</div>' +
           '<div class="hint">' + (after.award ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.' : 'Nothing in this moves your XP, so there is nothing to log.') + '</div>' +
-          (after.dropped && after.dropped.length ? '<div class="hint">The curve will cut this down: ' + esc(after.dropped.join('; ')) + '</div>' : '') +
+          (after.dropped && after.dropped.length ? '<div class="hint">What your per-turn cap will not fit in this turn: ' + esc(after.dropped.join('; ')) + '</div>' : '') +
           (v.status.declined && v.status.declined.length ? '<div class="hint">Dismissed here are not offered again: ' + esc(v.status.declined.map(function (d) { return d.label; }).join('; ')) + '</div>' : ''),
         actions: [
           { label: 'Later', cls: 'ghost', value: null },
@@ -2899,7 +2907,8 @@
     var v = notes.view, ledger = notes.ledger;
     var lines = ['RPG tracking: on \u00b7 curve ' + API.rpgRuleInput(v.rule) + ' \u00b7 level ' + String(v.level) +
       ' \u00b7 ' + ledger.expected + ' XP' + (v.limits.toNext > 0 ? ' \u00b7 ' + v.limits.toNext + ' to go' : '') +
-      (v.limits.max ? ' \u00b7 at most ' + v.limits.max + ' XP a turn' : '')];
+      (v.limits.max ? ' \u00b7 at most ' + v.limits.max + ' XP a turn' : '') +
+      (v.bank ? ' \u00b7 ' + v.bank + ' XP held by the cap, paying out on later turns' : '')];
     lines.push(notes.awards + ' approved change' + (notes.awards === 1 ? '' : 's') + ' logged on replies' +
       (ledger.floor === null ? '' : ' \u00b7 your own ' + ledger.floor + ' XP, then ' +
         (ledger.sum >= 0 ? '+' : '') + ledger.sum + ' from the log') +

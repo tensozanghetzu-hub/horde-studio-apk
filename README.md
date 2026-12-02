@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.26
+# Horde Studio — Mobile (Android) · v1.48.27
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,16 +6,15 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.26](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.27](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-> **v1.48.26 needs no reinstall at all: Settings → App updates is the update.** RPG awards kept decaying
-> after a turn or two, and the reason turned out to be structural, not verbal: the app strips every
-> `<rpg_update>` block from stored replies, so the model's own history never once showed the format it is
-> asked to write — nine blocks parsed across two test chats, zero left in the transcript. Blocks now ride
-> their own rows into the request the model reads. What you see stays clean: bubbles, storage and exports
-> keep no raw JSON; only what the model is shown changes.
+> **v1.48.27 needs no reinstall at all: Settings → App updates is the update.** Your per-turn XP cap used to
+> *delete* whatever a big turn could not fit — so a boss fight settled in one reply quietly lost the difference,
+> and the safe play was to spread a fight over turns. The cap now paces instead of taxing: what does not fit
+> waits in a ledger balance that later turns pay out at the same cap, the model is told so it cannot double up,
+> and the sheet shows the hold before you tap Apply. Nothing is added to your XP that the model did not ask for.
 > The app loads its
 > interface from the update download, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.

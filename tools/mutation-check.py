@@ -35,6 +35,43 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.27: the cap paces, it does not tax ---------------------------------
+    ('a capped turn throws the remainder away instead of holding it',
+     'api.js',
+     'next.xpBank = owed - payout + (asked - now);',
+     'next.xpBank = 0;',
+     ['rpg-status-test.js']),
+
+    ('a turn under its cap never pays out what the bank is holding',
+     'api.js',
+     'var payout = (room && owed && (owed > 0 ? sign > 0 : sign < 0))',
+     'var payout = (false && owed && (owed > 0 ? sign > 0 : sign < 0))',
+     ['rpg-status-test.js']),
+
+    ('a held reward is spent to soften a penalty',
+     'api.js',
+     '(owed > 0 ? sign > 0 : sign < 0)',
+     '(owed > 0 ? true : true)',
+     ['rpg-status-test.js']),
+
+    ('the model is never told a balance exists, so it re-awards the same kills',
+     'api.js',
+     "if (st.xpBank) lines.push('HELD IN THE LEDGER BANK",
+     "if (false) lines.push('HELD IN THE LEDGER BANK",
+     ['rpg-status-test.js']),
+
+    ('a ledger with no cap at all keeps being told it owes XP',
+     'api.js',
+     'if (!rpgLimits(rule, 0).max) out.xpBank = 0;',
+     'if (false) out.xpBank = 0;',
+     ['rpg-status-test.js']),
+
+    ('the review sheet promises a deletion where the app now defers',
+     'app.js',
+     'What your per-turn cap will not fit in this turn: ',
+     'The curve will cut this down: ',
+     ['rpg-progression-test.js']),
+
     # ---- v1.48.26: the format must be demonstrated in the transcript, not just commanded ----
     ("the re-attach is switched off, restoring the strip-everything history",
      'api.js',
@@ -624,8 +661,8 @@ MUTATIONS = [
      ['rpg-status-test.js']),
     ('the per-turn XP cap is stated but not enforced',
      'api.js',
-     'if (lim.max > 0 && Math.abs(asked) > lim.max) {',
-     'if (false && Math.abs(asked) > lim.max) {',
+     '      var now = Math.abs(asked) > cap ? sign * cap : asked;',
+     '      var now = asked;',
      ['rpg-status-test.js', 'rpg-progression-test.js']),
     ('the cap is enforced but never told to the model',
      'api.js',

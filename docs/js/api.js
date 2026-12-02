@@ -1984,7 +1984,7 @@
       lim.toNext = Math.max(0, status.xpToNext - status.xp);
     }
     var view = { status: status, rule: rule, standing: standing, limits: lim,
-      curve: rule.curve !== 'manual', level: status.level, xp: status.xp,
+      curve: rule.curve !== 'manual', level: status.level, xp: status.xp, bank: status.xpBank || 0,
       toNext: lim.toNext, nextAt: lim.nextAt, refused: status.declined || [],
       text: rpgRuleText(rule) };
     return view;
@@ -1994,7 +1994,7 @@
      that chat: a card cannot rewrite the numbers a player has been playing by,
      and two chats with the same character can run on different systems. */
   function rpgStatusDefaults() {
-    return { enabled: true, level: '1', xp: 0, xpBase: null, xpToNext: null, rule: 'manual',
+    return { enabled: true, level: '1', xp: 0, xpBase: null, xpToNext: null, xpBank: 0, rule: 'manual',
       declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true };
   }
 
@@ -2022,6 +2022,13 @@
       ? null : Math.max(-1000000000, Math.min(1000000000, Math.floor(floor)));
     var next = Number(out.xpToNext);
     out.xpToNext = (out.xpToNext === '' || out.xpToNext === undefined || out.xpToNext === null || !isFinite(next)) ? null : Math.max(0, Math.floor(next));
+    /* v1.48.27: what a turn's cap cannot pay is no longer thrown away, it is held
+       here. Bounded like every other number a model reply or an imported file can
+       reach, and it has nowhere to live once the player stops capping turns — a
+       balance the cap will never pay out is a number the sheet would be lying about. */
+    var bank = Number(out.xpBank);
+    out.xpBank = isFinite(bank) ? Math.max(-1000000000, Math.min(1000000000, Math.floor(bank))) : 0;
+    if (!rpgLimits(rule, 0).max) out.xpBank = 0;
     if (rule.curve !== 'manual') {
       var st = rpgStanding(out.xp, rule);
       out.level = String(st.level);
@@ -2116,9 +2123,39 @@
     (changes || []).forEach(function (c) {
       if (c && c.field === 'xp') asked += c.op === 'add' ? c.value : (c.value - (Math.floor(Number(before.xp) || 0)));
     });
-    if (lim.max > 0 && Math.abs(asked) > lim.max) {
-      next.xp = Math.max(0, Math.floor(Number(before.xp) || 0) + (asked < 0 ? -lim.max : lim.max));
-      dropped.push((asked > 0 ? '+' : '') + asked + ' XP in one turn is over the cap of ' + lim.max + ', so ' + (asked < 0 ? '-' : '') + lim.max + ' is what was applied');
+    /* v1.48.27: the cap paces, it does not tax. A turn takes at most `max` XP out
+       of a proposal and the rest goes to `xpBank`, which drains at the cap on the
+       turns that follow — and whenever this turn's own ask leaves room under the
+       cap, the bank pays into that room in the same breath. What a boss fight
+       needs is exactly this: six minions and a boss settled in one reply is one big
+       number, and a cap that deleted the remainder turned the player's own pacing
+       rule into a penalty for finishing a fight quickly, so the safe play was to
+       drag the fight over turns. Nothing is discarded and nothing is invented — the
+       bank moves XP the model asked for, it never adds any of its own. A payout
+       only follows a bank of the same sign, so a withheld penalty cannot subsidise
+       a reward. */
+    var owed = Math.floor(Number(before.xpBank) || 0);
+    if (lim.max > 0) {
+      var cap = lim.max;
+      var sign = asked < 0 ? -1 : 1;
+      var now = Math.abs(asked) > cap ? sign * cap : asked;
+      var room = Math.max(0, cap - Math.abs(now));
+      var payout = (room && owed && (owed > 0 ? sign > 0 : sign < 0))
+        ? (Math.abs(owed) > room ? (owed > 0 ? room : -room) : owed) : 0;
+      if (now + payout !== asked || payout) {
+        next.xp = Math.max(0, Math.floor(Number(before.xp) || 0) + now + payout);
+      }
+      if (asked - now) {
+        dropped.push((asked > 0 ? '+' : '') + asked + ' XP in one turn is over the cap of ' + cap +
+          ', so ' + (now >= 0 ? '+' : '') + now + ' was applied and ' + (asked - now >= 0 ? '+' : '') + (asked - now) +
+          ' is held in the bank for the turns that follow');
+      }
+      if (payout) {
+        dropped.push((payout >= 0 ? '+' : '') + payout + ' XP paid out of the bank, leaving ' + (owed - payout) + ' in it');
+      }
+      next.xpBank = owed - payout + (asked - now);
+    } else if (owed) {
+      next.xpBank = 0;
     }
     if (Math.floor(Number(next.xp) || 0) !== Math.floor(Number(before.xp) || 0) &&
         (before.xpBase === undefined || before.xpBase === null)) {
@@ -2479,6 +2516,7 @@
       'Level: ' + String(st.level || '1'),
       'XP: ' + String(Math.max(0, Number(st.xp) || 0))
     ];
+    if (st.xpBank) lines.push('HELD IN THE LEDGER BANK by the per-turn cap, from an earlier proposal: ' + (st.xpBank > 0 ? '+' : '') + st.xpBank + ' XP. The app pays that out at the cap on later turns by itself, so those events are already counted: do not propose them again, and do not split one score across several replies to work around the cap.');
     if (v.curve) lines.push('Level ' + v.level + ' needs ' + lim.cost + ' XP to advance; the next threshold is ' + lim.nextAt + ' total, so ' + lim.toNext + ' to go. Curve: ' + v.text + '. The level and its threshold are computed by the app: never state, set or restate a level or a target of your own. Your own earlier replies are not a source: a window quoted there is a copy of whatever block that turn was given, and it goes stale the moment the player taps. Those lines are removed from the history sent to you, so nothing there is yours to repeat — the numbers in this block are the only ones true as of this request. Quote these, and quote them in a window only if this reply earned one.');
     else if (st.xpToNext !== null && st.xpToNext !== undefined && st.xpToNext !== '') lines.push('XP target for next level: ' + String(st.xpToNext));
     var drift = rpgDriftLine(rows, v);
@@ -2527,7 +2565,7 @@
          settles” — and row 35 settled exactly that, kill and all, no block.
          A promise defers to a future reply; only this reply is read; so a
          promise is now explicitly not a proposal. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; more than that is cut to the cap and the player sees the cut. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/remove with key and value, skills/inventory/notes add/remove with a value. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');

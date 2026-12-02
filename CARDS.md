@@ -280,8 +280,9 @@ player picks them per chat, and the app already puts them in the model's head:
 
 > `Level 3 needs 225 XP to advance; the next threshold is 475 total, so 70 to go. Curve: 100 XP per
 > level, each one ×1.5 the last. The level and its threshold are computed by the app: never state, set
-> or restate a level or a target of your own.` … `One turn may move at most 225 XP; more than that is
-> cut to the cap and the player sees the cut.`
+> or restate a level or a target of your own.` … `One turn may move at most 225 XP; a bigger number is not
+> lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out
+> on later turns by itself, so there is no reason to hold a score back or split it across replies.`
 
 Quoted rather than paraphrased — that is the generated text for a chat at 405 XP on `100 x1.5`, and
 `tests/card-rpg-doc-test.js` rebuilds both sentences from the generator and fails if this prose drifts
@@ -333,10 +334,11 @@ against your name without being asked.
 **The example the app supplies, and why you should not write one.** Since v1.48.21 every request ends
 with a single worked block — `<rpg_update>{"reason":"brief reason","changes":[{"field":"xp","op":"add","value":10}]}</rpg_update>` —
 appended by the app from the same constant that builds its own sentence about the format, so the two can
-never disagree. It is there because the app's own bookkeeping removes the reason it could otherwise be
-learned from: a block is stripped out of a reply as soon as it has been read, so *no* chat history contains
-an example of the shape, however well it has been played, and an instruction with no example has to compete
-with forty rows of prose that never end that way. Two things follow. Do not add your own example block to
+never disagree. It is there because a stored reply keeps no trace of the block — the app's bookkeeping
+lifts it out before the message is saved, so bubbles, exports and the saved chat stay clean prose. Since
+v1.48.26 the request the model reads is a different thing: every reply that proposed a change has its block
+put back on its own line for that request, so a chat that has been played has its own examples to be read
+from. The worked one is still needed for the first turns, which have nothing to imitate yet. Two things follow. Do not add your own example block to
 `post_history_instructions` to reinforce it: the app's is the one that matches the reader, and a second one
 in a different shape is a second authority — the same mistake as hard-coding a level. And do not let the
 placeholder be the whole answer: a reply whose `reason` is still the literal `brief reason` is an unfilled
@@ -365,7 +367,7 @@ second time — nothing your instructions can outvote.
 
 | Field in `changes[]` | Ops | Value the app keeps | Kept when |
 |---|---|---|---|
-| `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then clamped to the turn's cap, which every `xp` row in the turn shares |
+| `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then capped to what one turn may move, a budget every `xp` row in the turn shares — and what does not fit is not lost, it goes to the ledger bank and pays out on later turns |
 | `attributes` | `set` · `remove` | `key` ≤ 48 chars, `value` ≤ 160 chars | always; `remove` needs only the key, and an over-long key or value is cut rather than dropped |
 | `skills` | `add` · `remove` | string ≤ 240 chars | always; added only if that exact string is not already there, ≤ 80 entries |
 | `inventory` | `add` · `remove` | string ≤ 240 chars | as `skills` |
@@ -398,7 +400,7 @@ your prose that survives into the player's *Progress log* — write it as the ev
 citation. And since v1.48.16 it survives into your own prompt too: the next request carries
 `APPROVED BY THE PLAYER in this chat: …` beside the refusals, naming how many of your proposals were
 accepted and what the latest one gave. It is an answer, not a licence — the same line says to score
-each event on the stated scale and never to copy a past amount. And never write `rpgAward`, `rpgStatus`, `xpBase` or `declined` in a reply expecting the app
+each event on the stated scale and never to copy a past amount. And never write `rpgAward`, `rpgStatus`, `xpBase`, `xpBank` or `declined` in a reply expecting the app
 to read them: the reply pipeline reads one tag, `<rpg_update>`, and nothing else, so those names in
 your prose or in your own JSON are simply part of the sentence. Do not claim a change was applied
 either; the prompt forbids it and the player has the counter-evidence in their own sheet.

@@ -202,7 +202,9 @@ function reviewSection() {
     ok('the review shows the proposed change', /\+500 XP/.test(body), body.slice(0, 200));
     ok('it says where the rules come from', /your curve \(100 XP per level, each one ×1\.5 the last, at most 225 XP per turn\)/.test(body), find(/curve \([^)]*\)/, body));
     ok('so the cap shown is the step at the level you are on, not at level 1', /at most 225 XP per turn/.test(body));
-    ok('it shows the cut before it happens', /cut this down/.test(body) && /over the cap of 225/.test(body), find(/cut this down[\s\S]{0,140}/, body));
+    ok('it shows what the cap will hold back before it happens',
+      /will not fit in this turn/.test(body) && /over the cap of 225/.test(body) && /held in the bank/.test(body) &&
+      /XP held back for later turns/.test(body), find(/will not fit in this turn[\s\S]{0,180}/, body));
     ok('it shows the ledger after Apply', /Your ledger after Apply: level 4 · 600 XP · 213 to the next one/.test(body), find(/Your ledger after Apply[\s\S]{0,110}/, body));
     ok('a past dismissal is on the sheet being decided', /Dismissed here are not offered again: \+10 XP/.test(body));
     return press(w3, 0, 'Apply changes', {});

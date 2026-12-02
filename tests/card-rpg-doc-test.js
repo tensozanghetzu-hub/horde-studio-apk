@@ -209,7 +209,7 @@ ok('the section says the transcript carries the ledger, and what that shows',
 ok('one class, and the doc says it is on purpose',
   !/tracks|multiclass/i.test(Object.keys(API.rpgStatusDefaults()).join(' ')) && /One class, on purpose/.test(section));
 same('the ledger is the documented set of keys', Object.keys(API.rpgStatusDefaults()).sort().join(' '),
-  'attributes declined enabled inventory level notes rule skills suggestionsEnabled xp xpBase xpToNext');
+  'attributes declined enabled inventory level notes rule skills suggestionsEnabled xp xpBank xpBase xpToNext');
 
 console.log('\nlevel under a curve, level under manual — as the Kept-when column claims');
 var curved = API.rpgApplyUpdate({ enabled: true, xp: 0, rule: '100' }, [{ field: 'level', op: 'set', value: 'Archmage' }], { at: 3 });

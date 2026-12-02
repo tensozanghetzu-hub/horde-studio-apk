@@ -1,5 +1,55 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.27 — the per-turn cap defers instead of deleting: a fight settled in one reply no longer loses its XP
+
+**Why.** A player killed a boss plus its minions in a single turn, the model proposed the whole score, and the
+cap applied `max` and **threw the rest away** (`rpgApplyUpdate`: `if (lim.max > 0 && Math.abs(asked) > lim.max)`
+→ `next.xp = before.xp + ±lim.max`, the remainder only ever mentioned in a `dropped` note). The consequence is
+a bad instruction the app was silently giving: *spread a fight across turns or be punished for finishing it*.
+That is also the shape of the boss-fight worry the player raised — six minions and a boss in one reply is one
+big number, and under a deleting cap the safe play is to hold awards back, which is the failure mode v1.48.25
+was written to close.
+
+**What.** `xpBank`, a signed balance on the status: what a turn cannot pay goes there
+(`next.xpBank = owed - payout + (asked - now)`) and **drains at the cap on later turns**, including on turns
+whose own ask is `+0` (a loot-only proposal still pays out `min(owed, cap)`), so a balance cannot strand. A
+turn's *total* movement never exceeds the cap — `now + payout` is capped, not `now` — so the player's pacing
+rule stays true instead of being renamed a suggestion. Payout only ever follows a balance **of the same sign**,
+so a withheld penalty cannot subsidise a reward and vice versa; the balance nets, and nothing is discarded.
+Where the cap is not the model's to fight: `rpgNormalize` clears `xpBank` when the rule has no cap at all
+(a manual sheet without `max:` cannot be told it owes XP), and a `decline` writes nothing, so refusing a
+proposal neither banks nor releases. Under a curve the cap defaults to one level's cost
+(`rpgLimits`: `max: r.max > 0 ? r.max : cost`), unchanged, so banking is live by default there.
+
+**Told, not done silently.** Three surfaces, all from the same numbers: `rpgStatusPrompt` puts
+`HELD IN THE LEDGER BANK … the app pays that out at the cap on later turns by itself, so those events are
+already counted: do not propose them again, and do not split one score across several replies to work around
+the cap` in the block the model reads (the round-18 lesson: a fact the model can see beats a rule it has to
+remember); the ask's cap sentence now reads *"a bigger number is not lost, only slowed"* instead of promising a
+deletion; the review sheet previews `' · 80 XP held back for later turns'` and renames its hint from *"The
+curve will cut this down"* to *"What your per-turn cap will not fit in this turn"*, computed by the same
+dry-run `rpgApplyUpdate` that will write it. The `.md` export's ledger line carries
+`· 80 XP held by the cap, paying out on later turns`, so a bank is auditable from a file alone — and
+`award.cut` already recorded the hold in the reply-level log, which is what keeps `rpgLedger`'s
+`floor + Σ` repair agreeing through a whole drain sequence (`changed: false` at every step in the test).
+
+**General, per standing rule.** No card word, no field name from a player's card, no card-specific
+predicate: this is arithmetic on the numbers the model itself proposed, applied to any card that has a leveling
+system. `CARDS.md` was corrected in the same commit because it had become a lie twice over — it quoted the
+old cap sentence verbatim (`tests/card-rpg-doc-test.js` rebuilds that sentence from the generator and it went
+red on contact) and it told card authors that *no* chat history contains a block, which v1.48.26 made false.
+`xpBank` was added to its documented key set (`rpgStatusDefaults()` is the compared list, so a new ledger key
+without a doc row fails the suite).
+
+**Verified.** `tests/rpg-status-test.js` gained a `capDefersInsteadOfDeleting` block: the +120 over a 40 cap
+pays 40 and banks 80; a following `+10` pays 10 and draws 30 (total 40, never 70); a `+0` loot turn drains 40
+more; `+5` empties the bank at 15; the log stays consistent through all of it and the levels came off the
+curve throughout. Plus: a refusal banks and releases nothing; a `-300` penalty banks `-260` with its sign
+intact; a positive balance is **not** spent to soften a penalty; a no-cap manual sheet cannot hold a balance;
+the prompt says the words when a balance exists and says nothing when it does not. Six mutation entries
+(212 total) kill the bank write, the payout, the sign guard, the prompt line, the no-cap clear, and the review
+sheet's deferral wording. 146 suites green, `212 killed, 0 survived, 0 anchors lost`.
+
 ## v1.48.26 — the transcript held zero proof the format exists; blocks now ride their own rows into the request
 
 Rounds 16-18 kept fixing sentences the model reads. The export pattern finally showed the sentence was not
