@@ -476,6 +476,48 @@ assert(bothSides.indexOf('APPROVED BY THE PLAYER') > bothSides.indexOf('REFUSED 
 assert(/never copy a past amount/.test(told2), 'and it says out loud that a yes is not a scale');
 assert(!/level/i.test(API.rpgApprovedLine([awardRow])), 'an approval echo must not speak about levels');
 assert(!/at most \d+/.test(API.rpgApprovedLine([awardRow])), 'nor restate the cap, which the curve owns');
+/* v1.48.26 — the re-attach: what the model wrote is invisible in stored text (the strip at
+   app.js:3726), so the request builder puts the block back on its own row at send time. The
+   assertions go through the REAL reader and the REAL builders, not reimplementations. */
+{
+  const row = { role: 'assistant', text: 'The campfire dies. You keep the spoils.',
+    rpgStatusProposal: { state: 'applied', reason: 'Camp cleared',
+      changes: [{ field: 'xp', op: 'add', value: 25 }] } };
+  const suffix = API.rpgReattachBlock(row);
+  assert(/^\n<rpg_update>[\s\S]*<\/rpg_update>$/.test(suffix), 'the block rides its own row, tag-wrapped');
+  const back = API.parseRpgUpdate(suffix);
+  assert(back && back.reason === 'Camp cleared' && JSON.stringify(back.changes) === JSON.stringify([{ field: 'xp', op: 'add', value: 25 }]),
+    'the re-attached block re-reads through the shipped parser to the same changes and reason');
+  assert(row.text === 'The campfire dies. You keep the spoils.', 'stored text is never mutated — the player and the export still see no block');
+  assert(API.rpgReattachBlock({ role: 'user', text: 'hi', rpgStatusProposal: row.rpgStatusProposal }) === '',
+    'a user row never carries one');
+  assert(API.rpgReattachBlock({ role: 'assistant', text: 'x' }) === '' &&
+         API.rpgReattachBlock({ role: 'assistant', text: 'x', rpgStatusProposal: { state: 'pending', changes: [] } }) === '',
+    'no proposal, or one with nothing in it, adds nothing');
+  assert(API.rpgReattachBlock({ role: 'assistant', text: 'x', rpgStatusProposal: { state: 'dismissed', reason: 'r', changes: [{ field: 'xp', op: 'add', value: 5 }] } }).length > 0,
+    'a dismissed block still demonstrates the shape; the refused-list line handles its content');
+
+  const built = API.buildChat({ name: 'K', examples: '' }, { rpgStatus: SHEET },
+    [{ role: 'user', text: 'go on' }, row, { role: 'assistant', text: 'plain turn' }],
+    { maxTokens: 400, context: 4096 }, '');
+  const turns = built.filter(function (x) { return x.role === 'assistant'; });
+  assert(turns.length === 2 && /<rpg_update>/.test(turns[0].content) && !/<rpg_update>/.test(turns[1].content),
+    'in the built request the block sits on its own turn, and nowhere else');
+
+  const chatml = API.buildPrompt({ name: 'K', examples: '' }, { rpgStatus: SHEET },
+    [{ role: 'user', text: 'go on' }, row], { maxTokens: 400, context: 4096 }, 2000, '');
+  assert(/<rpg_update>/.test(String(chatml.prompt || chatml)), 'the chatml transport re-attaches the same way');
+
+  const cutA = { id: 'a', role: 'assistant', text: 'You swing —', finishReason: 'length' };
+  const cutB = { id: 'b', role: 'assistant', text: 'and the last torch falls.', continuationOf: 'a',
+    rpgStatusProposal: { state: 'applied', reason: 'Torch watch cleared', changes: [{ field: 'xp', op: 'add', value: 15 }] } };
+  const joined = API.buildChat({ name: 'K', examples: '' }, { rpgStatus: SHEET },
+    [{ role: 'user', text: 'go on' }, cutA, cutB], { maxTokens: 400, context: 4096 }, '');
+  const jt = joined.filter(function (x) { return x.role === 'assistant'; });
+  assert(jt.length === 1 && (jt[0].content.match(/<rpg_update>/g) || []).length === 1,
+    'a cut turn merges to one row and its tail-row block rides along exactly once');
+}
+
 /* Nothing to echo, and nothing changes: an unplayed chat, and a chat where the player
    never tapped, get a byte-identical prompt from a build that ships this. */
 assert.strictEqual(API.rpgApprovedLine([]), '');

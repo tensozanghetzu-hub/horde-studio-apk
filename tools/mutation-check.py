@@ -35,6 +35,25 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.26: the format must be demonstrated in the transcript, not just commanded ----
+    ("the re-attach is switched off, restoring the strip-everything history",
+     'api.js',
+     "    if (!p || !Array.isArray(p.changes) || !p.changes.length) return '';",
+     "    if (true) return '';",
+     ['rpg-status-test.js']),
+
+    ("the block rides every assistant row, not just the one that wrote it",
+     'api.js',
+     "    var p = m.rpgStatusProposal;\n    if (!p || !Array.isArray(p.changes) || !p.changes.length) return '';",
+     "    var p = { reason: 'x', changes: [{ field: 'xp', op: 'add', value: 1 }] };\n    if (!p) return '';",
+     ['rpg-status-test.js']),
+
+    ("the cut-tail's proposal is dropped again when turns merge",
+     'api.js',
+     "      if (carriedProp) joined.rpgStatusProposal = carriedProp;",
+     "      if (false) joined.rpgStatusProposal = carriedProp;",
+     ['rpg-status-test.js']),
+
     # ---- v1.48.25: a promise to propose later may not stand in for the block ----
     ("a deferred promise counts as a proposal",
      'api.js',

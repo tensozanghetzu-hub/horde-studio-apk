@@ -2359,6 +2359,14 @@
       if (m.speakerId) joined.speakerId = m.speakerId;
       if (m.speakerName) joined.speakerName = m.speakerName;
       if (m.createdAt !== undefined) joined.createdAt = m.createdAt;
+      /* A proposal lives on the row that wrote it; a cut turn's block often sits on the
+         tail row, and rpgReattachBlock reads only off the joined row. */
+      var carriedProp = m.rpgStatusProposal;
+      for (var ck = 1; ck <= took && !carriedProp; ck++) {
+        var trow = list[i + ck];
+        if (trow && trow.rpgStatusProposal) carriedProp = trow.rpgStatusProposal;
+      }
+      if (carriedProp) joined.rpgStatusProposal = carriedProp;
       if (m.created !== undefined) joined.created = m.created;
       if (m.id) joined.id = m.id;
       out.push(joined); merged++; i = j;
@@ -2442,6 +2450,22 @@
     var n = (beats || []).length;
     return { retry: score >= LOOP_CONTAINMENT || n >= 2, mark: n, exempt: exempt || 0,
              first: n ? String(beats[0].text || '').slice(0, 180) : '' };
+  }
+
+  /* v1.48.26: a stored reply holds no block — app.js:3726 strips it before the store so
+     the player never sees raw JSON — which left the transcript the model imitates with
+     zero demonstrations of the format it is asked to write. Measured cost (round 18): the
+     two test chats parsed nine blocks between them and NONE survives in stored text;
+     awards came in bursts when a reminder landed and decayed after it. Re-attach the
+     stored proposal to its own row when building the request: what is stored, shown and
+     exported stays stripped; what the model reads demonstrates what it actually did.
+     State is not filtered — pending, applied and dismissed rows all prove the shape;
+     the outcome already has its own lines in the block above (APPROVED / REFUSED). */
+  function rpgReattachBlock(m) {
+    if (!m || m.role === 'user') return '';
+    var p = m.rpgStatusProposal;
+    if (!p || !Array.isArray(p.changes) || !p.changes.length) return '';
+    return '\n<rpg_update>' + JSON.stringify({ reason: p.reason, changes: p.changes }) + '</rpg_update>';
   }
 
   function rpgStatusPrompt(session, rows) {
@@ -3078,7 +3102,7 @@
            multi-speaker affordance, so it stays one. */
         if (castNow.length < 2 && sp.name === fallbackName(character)) content = sp.text;
       }
-      return { role: m.role === 'user' ? 'user' : 'assistant', content: content };
+      return { role: m.role === 'user' ? 'user' : 'assistant', content: content + rpgReattachBlock(m) };
     }).filter(function (m) { return m.content.trim(); });
 
     var histBudget = historyBudgetTokens(s,
@@ -3284,7 +3308,7 @@
         return s.userName + ': ' + mine;
       }
       var sp = splitSpeaker(character, session, rpgEchoMask(repairMojibake(m.text || ''), session));
-      return sp.name + ': ' + sp.text;
+      return sp.name + ': ' + sp.text + rpgReattachBlock(m);
     });
     /* computed before the joiner so both shapes read the same block: recall is a
        property of the conversation, not of the transport. */
@@ -5765,6 +5789,7 @@
     parseLorebookFile: parseLorebookFile, aiJson: aiJson,
     statePrompt: statePrompt, parseState: parseState, stripState: stripState,
     rpgStatusPrompt: rpgStatusPrompt, parseRpgUpdate: parseRpgUpdate,
+    rpgReattachBlock: rpgReattachBlock,
     rpgUpdateUnread: rpgUpdateUnread,
     stripRpgUpdate: stripRpgUpdate, hideRpgUpdate: hideRpgUpdate,
     /* Named for what it reads now: a payload standing on its own, anywhere in the

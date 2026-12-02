@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.25
+# Horde Studio — Mobile (Android) · v1.48.26
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,18 +6,18 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.25](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.26](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-> **v1.48.25 needs no reinstall at all: Settings → App updates is the update.** When v1.48.24 made the
-> player-requested tally legal, a test chat's model read the permission, told the player exactly which kills
-> it owed, promised to propose "when the next scored event settles" — and then let the settling reply pass
-> with nothing. This release closes that last door: a promise is explicitly not a proposal, because only the
-> reply being written is ever read. If your ledger owes you numbers, ask for the tally; the amount has to
-> arrive in the reply that admits the debt, and the block now says so.
+> **v1.48.26 needs no reinstall at all: Settings → App updates is the update.** RPG awards kept decaying
+> after a turn or two, and the reason turned out to be structural, not verbal: the app strips every
+> `<rpg_update>` block from stored replies, so the model's own history never once showed the format it is
+> asked to write — nine blocks parsed across two test chats, zero left in the transcript. Blocks now ride
+> their own rows into the request the model reads. What you see stays clean: bubbles, storage and exports
+> keep no raw JSON; only what the model is shown changes.
 > The app loads its
-> interface from the overlay that download swaps in, and the APK's own copy is only the fallback
+> interface from the update download, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.
 > **v1.42.0 through v1.48.12 all install over each other**, no backup needed. The one-time
 > exception is behind you unless it is not: v1.42.0 rotated the signing key, so a phone still on

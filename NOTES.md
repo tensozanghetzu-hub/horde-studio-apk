@@ -1,5 +1,39 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.26 — the transcript held zero proof the format exists; blocks now ride their own rows into the request
+
+Rounds 16-18 kept fixing sentences the model reads. The export pattern finally showed the sentence was not
+the whole cause: **the model's own history never contains an `<rpg_update>` block, because the app strips
+every one from the reply before storing it** (`app.js:3726`, so the player never sees raw JSON). Measured on
+the two test chats: nine parsed blocks between them, **zero** remaining in stored text. So from turn three
+onward the transcript is a continuous demonstration that assistant turns end after the prose, and the ask's
+static example in the system block competes with dozens of in-context counter-examples. That is exactly the
+decay the player reported ("works once or twice, then stops"), and it is why awards came in bursts: whatever
+refreshed the reminder (the approved line, the v1.48.21 example, a direct ask) bought a turn or two, then
+imitation won again. Old chat: bursts at 47/49/53 and 87/94/96 separated by 16- and 34-reply gaps; new chat:
+5 and 11, then twelve silent replies. Same shape, both chats, one mechanism the prompt edits could not reach.
+
+The fix re-attaches, at request time, what the row actually wrote: `rpgReattachBlock(m)` returns
+`\n<rpg_update>{"reason":…,"changes":…}</rpg_update>` from the stored `msg.rpgStatusProposal` (which keeps
+`changes` and `reason` through review, flipping only `state`), and both transports append it to their
+assistant rows (`buildChat`'s message map, `buildPrompt`'s line builder). **Stored text, bubbles, and exports
+are untouched** — this changes only what the model is shown, which is what every fix in this feature has had
+to respect. State is not filtered: pending, applied and dismissed rows all demonstrate the shape; the
+APPROVED and REFUSED lines already carry the outcomes, and the anti-copy sentence rides in the same block.
+`joinCutTurns` gained the matching carry: a cut turn's proposal usually lives on the tail row, so the merged
+row now inherits the first one it finds (head row preferred), and the re-attached block rides the joined
+turn exactly once — the round-13 discovery that a cut reply loses its tail now loses its ledger entry twice
+over if this is missed.
+
+`tests/rpg-status-test.js` grows a block of assertions that go through the shipped functions rather than
+re-implementing them: the suffix re-reads through `API.parseRpgUpdate` to the same changes and reason;
+`API.buildChat` puts the block on its own turn and no other; empty-`changes` proposals (which several older
+tests use) attach nothing; stored text is not mutated; and the cut-pair test asserts exactly one block on the
+one merged turn. Three mutation entries (reattach off — restoring the strip-everything history; the block
+spreading to every assistant row; the cut-tail dropped again) bring the list to 206. This is the first
+RPG-side change that does not touch the prompt block's sentences at all: rounds 14-18 made the instructions
+true and card-free; the remaining failure was that instructions were never the whole mechanism.
+
 ## v1.48.25 — a promise to "propose when the next event settles" is now explicitly not a proposal
 
 v1.48.24 made the player-requested back-tally legal, and the round-17 export shows the model reading that

@@ -1,3 +1,40 @@
+**Nothing to install.** v1.48.26 is signed with the same key as v1.42.0 through v1.48.25, and it fixes why
+RPG awards faded after a turn or two even when every rule in the chat was right. Take it through
+**Settings → App updates → Check for update** (the app also applies it by itself on the next
+start). The APK is attached for a phone that has never had Horde Studio on it.
+
+## The model stopped writing blocks because its own history said blocks don't exist
+
+**The pattern you saw is real, and it was never the model being stubborn.** "Works once or twice, then stops"
+is what the last three test chats all did, and the cause shows up the moment you count the right thing: every
+`<rpg_update>` block the model writes is stripped out of the reply **before it is saved**, so you never see
+raw JSON in a bubble. Your two chats prove the arithmetic — nine proposals were parsed and logged across
+them, and **zero** blocks remain anywhere in the stored conversation. So from the third turn on, the history
+the model reads back is a wall of its own past replies that all end without the block. It is being asked to
+write a format its transcript demonstrates never happens.
+
+That is also why the last five rounds of prompt fixes each bought a burst and then faded: the instructions
+were made true, card-free, and promise-proof, and each refresh renewed the model for a turn or two before
+its own history out-shouted them. The old chat awarded in clusters for exactly this reason — a tap on the
+review chip put fresh evidence into the ledger block (the "approved at turn 11" line), which worked for a
+few turns, then the counter-examples won again.
+
+**The fix changes what the model is shown, and nothing else.** When the app assembles the next request, every
+assistant reply that contained a proposal — approved, dismissed, or still waiting on your tap — gets its
+block re-attached to its own line in that request, exactly as the model wrote it. Your bubbles, your saved
+chats, and your exports keep showing clean prose, as they always have. The model now reads a transcript where
+the behavior actually appears, in context, where imitation learns it. A cut-off reply that continues into a
+second bubble keeps working too: if the block was in the second half, the merged turn carries it.
+
+**What changes for you:** expect the Review status update chip to keep appearing after settled fights and
+found items instead of fading after a turn or two. If a chat has gone quiet on XP, you can still do what you
+did in the test chat — ask the System for the tally — and the transcript itself now reminds the model, turn
+after turn, that this is what its replies look like. Your XP edits on the sheet still recompute the level
+under the curve exactly as before; nothing about how the numbers move changed, only how reliably the model
+proposes them.
+
+---
+
 **Nothing to install.** v1.48.25 is signed with the same key as v1.42.0 through v1.48.24, and it closes the
 last way a model could respect the RPG rules and still pay you nothing. Take it through **Settings → App
 updates → Check for update** (the app also applies it by itself on the next start). The APK is attached for a
