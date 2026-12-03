@@ -1,71 +1,54 @@
-**Nothing to install.** v1.48.35 is signed with the same key as v1.42.0 through v1.48.34, and it changes what the
-diagnosis can prove rather than what your chat does. Take it through **Settings → App updates → Check for update** (the
-app also applies it by itself on the next start).
+**Nothing to install.** v1.48.36 is signed with the same key as v1.42.0 through v1.48.35, and it fixes two things the
+first pair of phone reports proved about the diagnosis itself. Take it through **Settings → App updates → Check for
+update** (the app also applies it by itself on the next start).
 
-## The first report from a phone, and the three things it let us fix
+## What the second report said, and the two lies it caught in my own instrument
 
-**What this release is for.** v1.48.34 put **⋮ → Diagnose this chat** in the running chat. The first file that came back
-was written on a handset — `Solo Leveling RPG (ledger-ready)`, `Registration Request Freelance Hunter`, OpenRouter
-`nvidia/nemotron-3.5-super-vl:free`, temperature 0.85, reply cap 768 — and it answered the question the last thirteen
-rounds could not: **the card is not being crowded out, and nothing was eaten on the way in.**
+**First, the answer to the question.** You ran the test as planned: update, **⋮ → Diagnose this chat** on the same chat
+before sending anything, then one message, then the diagnosis again. The first file settled the case that eleven
+rounds were about. Reply 3 — `1,064 characters · block read · 1 line · state none` — prints **`no card: swiped`**. The
+model *did* emit that block, the app *did* build a card from it, and swiping to another take deleted the card along
+with the take it belonged to (`app.js:7014-7021`). Nothing was lost by the app and nothing was refused by the model. So of
+the nine replies in that chat, six are a model that had nothing to settle on the turn, one is a card you approved, one
+is a card you swiped away from, and one predates the stamps. **`unoffered` — the row that would have meant a bug —
+appears nowhere.**
 
-> · 8 replies · 2 carried a block · 6 did not · **0 unclosed and 0 unreadable**, so no block was cut off by the reply
-> cap and none arrived broken
-> · every one of the 7 stamped replies finished with `stop`, not `length`, and sent 20,259 to 25,382 request bytes of
-> the 128,000 available — **there was room, on every turn, with 80% of it spare.** And in the 60 most recent requests
-> the app had logged on this key, every one was 200 OK with a completion between 7 and 391 tokens, against a cap of
-> 768: nothing in that chat was ever cut off for length
-> · the silent replies are the *longer* ones (median 756 characters against 335), so "it ran out of space" is not what
-> happened here; the length axis points the other way
-> · `sent == turns` on all 7 rows: nothing was dropped by the history budget or the byte cap, and the ask — rule,
-> ceiling, grammar — was in the request from character 11,031 of 26,058
+> · reply 9, the one you sent after updating, is the first end-to-end measurement this project has had: `mode normal`
+> recorded on the phone, block at 68% through a 397-character reply, `changes 1`, `state applied`, and
+> **`answered after 6s (median of 1 timed, 1 from before this build)`** — the tap time working, on your ledger, on
+> your device, six seconds from the offer to your yes.
 
-**What it says instead.** Read against the tails, which the file prints: the six silent replies end *mid-motion* —
-"the screen flickers, waiting to lock onto a result", "the door to Chamber 9 rattles as someone tests the handle",
-"something small and green shifts in the gloom". Nothing settled, so nothing was proposed. The one block that paid for
-that fight arrived **a reply after the fighting read as over** — reply 7 ends "No more green shapes move in the gloom"
-with nothing in it, and reply 8, 335 characters long, is where the +30 XP appears with the reason "Clearing three
-goblins at the edge gate". This model settles an arc once, at its end, rather than in each turn inside it. That is a fact about how a proposal gets
-earned, not about how much room there was for one — and it is the first such fact ever measured on the device players
-actually use.
+**And the two files disagreed about something that had nothing to do with your chat, which is how two defects in the
+instrument got caught.**
 
-**The report itself had three holes, and this release closes them.** They were found by trying to explain one row of
-that file, so they are all of the same kind: the report printed something that looked like a finding and was an
-artifact.
+> **1 · The fingerprint was moving for the wrong reason.** `ahr5k0` in the first file, `tqkbwa` in the second, 37
+> seconds apart, with the card untouched and the rule untouched. The hash covers the ask, and the ask quotes your
+> ledger back at the model — the approved line, the bank, the refusals — so *one approval is enough to change it*. A
+> number that moves when you play cannot attribute a card edit, which is the only job it was built for. There are now
+> **two** hashes: the run hash, unchanged, which is correct for "were these two replies made under identical
+> instructions", and a **card hash** over the rule text and the card's post-history alone, which is the one to compare
+> between chats. The test for this is the real case: play a chat on, the run hash moves, the card hash does not, and
+> one word added to the card moves both.
+> **2 · A swiped row was mixing two takes in one line.** The stamp lives on the take that was *generated*; a swipe
+> replaces the stored text with a different take. So `chars`, `blk` and `at%` on that row came from one text while the
+> quoted tail came from another — and the file never said so. A swiped row now prints its own provenance: `take 2 of 2
+> selected · generated take 1,064 characters, the text now stored 172`, followed by which of the two each number
+> belongs to.
+> **3 · `swiped` was claiming more certainty than an old row can carry.** A re-roll and a swipe both leave the take
+> index off zero, and no timing trick separates them (a stamp is always younger than its row by the whole generation
+> wait — seconds to minutes). Only the `mode` field does, and rows written before v1.48.35 don't have one. So an old
+> row now says **`swiped-or-reroll`** — *the card went with the take, or the new take was never offered one; both are
+> the app behaving as designed, and this file cannot tell which* — instead of picking. Reply 3 of your first report
+> will read that way on the next export, and it is the honest version of what it says today.
 
-> **1 · A reply's mode was never recorded.** The app deliberately does not offer a card on a re-roll, a replaced take
-> or a continuation (it would be a second prompt for the same words), but the report had no field for that. A reply
-> whose block the parser read and no card followed printed `state none`, exactly like a real failure — and the first
-> phone report contains one of those, `1,064 characters · block read · 1 line · state none`, which the file cannot
-> settle in either direction. Each stamp now carries `mode` (`normal`, `reroll`, `replace`, `continuation`), and every reply
-> without a card says why: `spun:continuation`, `swiped`, `unread`, `empty`, or `unoffered` — the last of which is
-> the only one that has no innocent explanation. The summary counts them, so a designed exemption can no longer be
-> mistaken for the fault it resembles.
-> **2 · One field was read that the app never wrote.** `decAt null` in that file is not a missing decision; it is
-> `diagnose.js` asking for `decidedAt`, a field no code path in the app has ever set. So both exits from a card —
-> Apply and Dismiss — now stamp the moment, and the standing row reads `answered after 40s (median of 1 timed)`. A
-> chat from before this build is told the same way it should be: `no tap times in this chat, so how long a card waited
-> is not knowable here`, rather than a null dressed up as a number.
-> **3 · The header's ask size was not comparable to the rows'.** `askChars 5,440` against the rows' `4,914` looks like
-> a measurement error and is neither. The rows are built inside the turn that made each reply; the header rebuilds the
-> ask from the transcript as it stands *now*, and the ask quotes numbers counted off the rows it is given — the
-> report's own rebuild had 15 turns behind it where reply 3 had 4. So the two lengths describe two different requests,
-> and the file already says which row to believe. What was missing was the comparison that means something, and that
-> the report now prints: `the ask each stamped reply was sent with: 4,914 characters · one version only` — one version
-> across a chat means no reply there ran under a different rule, ceiling or suggestions switch, because all three are
-> quoted into that length and the sentence inviting a block is one of them.
+**One sentence got less alarmist too.** Two ask lengths in one chat used to print "these rows are not comparable to one
+another". Yours did exactly that — 4,914 on the old replies, 5,440 on the new one — and the reason is benign: the ask
+grows because it quotes what you approved. It now says so, names both ends, and reserves its concern for the one thing
+a row can actually prove: if the **reply cap** itself differs between rows, that is said out loud as
+`the reply cap itself moved during this chat: 400 → 300 tokens`, because a reply written near the smaller number really
+did have less room.
 
-**Also, for whoever reads the files.** `tools/ledger-audit.py --diagnose <file.hordiag.md>` no longer demands a chat
-export beside it, because a player on a phone usually has only the one file in Downloads. It now opens with **G0, the
-report against itself**: the header's ten counts recomputed from the per-reply rows, the block percentage recomputed
-from the offsets, the turns-sent column checked against the turns available. On the real phone file all of it agreed,
-which is the first time this instrument has been audited on data it did not generate.
-
-**What this release does not do.** It awards nothing, caps nothing and decides nothing: the diagnosis stays
-observation-only, and the offer still comes from the model's block and from nowhere else. Card-side wording is not
-touched — six rounds showed that a sentence which authorises an action cannot also be the sentence that withholds it,
-and nothing in this release pretends otherwise.
-
-**Read it honestly.** `state none` is not a complaint on its own; read the per-reply rows before believing that
-column. A row with no numbers is a reply written before this build, not a clean turn. And the ask printed at the
-bottom of the file is the one for your *next* turn, which is why the two ask numbers are allowed to differ.
+**What did not change:** the card, the ask, the ledger, or anything that decides a proposal. Still detection only.
+Card-side wording stays where eleven rounds left it — a sentence that authorises an action cannot also be the sentence
+that withholds it — and this release has nothing to add to that argument, because the last missing card in the only
+real-world file we have turned out to be a swipe.

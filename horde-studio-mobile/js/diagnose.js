@@ -223,6 +223,11 @@
       var state = of && of.state ? of.state : (m.rpgAward ? 'approved' : '');
       rows.push({
         n: ai, text: raw, g: g, stamped: !!g, len: len, blkAt: blkAt, via: via,
+        /* The stored length, kept beside the stamped one rather than instead of it:
+           on a reply the player swiped to another take the two are lengths of two
+           different texts, and only the stamp saw the one that carried the block. */
+        rawLen: raw.length,
+        alts: int(m.alts && m.alts.length, 0), altIdx: int(m.altIdx, 0),
         pct: (blkAt !== null && len > 0) ? Math.round((blkAt / len) * 100) : null,
         had: blkAt !== null || via === 'bare' || !!m.rpgAward || state === 'dismissed' || state === 'pending'
           || (g && g.read === true),
@@ -382,7 +387,16 @@
     var mode = (g && g.mode) || (m.continuationOf ? 'continuation' : null);
     if (mode && mode !== 'normal') return 'spun:' + mode;
     if (g && g.read === false) return 'unread';
-    if (num(m.altIdx) > 0) return 'swiped';
+    /* `altIdx` off zero means a take was moved to after the first one landed, and two
+       different things do that: a re-roll, where the offer gate never made a card for
+       the new take, and a swipe, where a card existed and was deleted with the take it
+       belonged to (app.js:7014). Nothing about the row's own times separates them — a
+       stamp is always younger than its row by the whole generation wait, seconds to
+       minutes — so the mode field is the only thing that does, and only for a reply
+       written from v1.48.35 on. An older row gets the honest answer instead of a
+       guess: reply 3 of the first phone run is one, and it is still worth saying that
+       either way the model was not the one that stayed silent. */
+    if (num(m.altIdx) > 0) return g && g.mode ? 'swiped' : 'swiped-or-reroll';
     if (g && g.blk !== null && (g.changes || 0) === 0) return 'empty';
     /* A block was read, lines were standing to be offered, and no card exists.
        That one is worth a look, so it gets its own word instead of silence. */
@@ -604,9 +618,20 @@
     out.push(clip(cardTxt || '(none on this character record)', VERBATIM));
     out.push('```');
     out.push('');
+    /* Two fingerprints, because they answer two different questions and one number
+       cannot answer both. The run hash covers the ask, and the ask quotes the ledger
+       — the approved line, the bank, the refusals — so it moves when a chat grows,
+       which is what it is for (two exports of one chat at different moments are
+       different runs). The card hash covers only what the player can edit in the
+       card and the rule, so it is the one that says "same card, same instructions"
+       across two chats at two different XP totals. Proven on the pair of files from
+       the first phone run: `ahr5k0` became `tqkbwa` between two exports 37 seconds
+       apart, with one approval in between and nothing about the card touched. */
     out.push('Fingerprint `' + fingerprint(ask + '\u0000' + rule.rule + '\u0000' + cardTxt) + '` of the ask, the '
-      + 'rule and the card together. Two runs share it only if all three match byte for byte, which is what makes '
-      + 'a card edit attributable instead of a guess about a folder name.');
+      + 'rule and the card together, and `' + fingerprint(rule.rule + '\u0000' + cardTxt)
+      + '` of the rule and the card alone. Two runs share the first only if all three match byte for byte, which is '
+      + 'what makes a card edit attributable instead of a guess about a folder name; the second is the one to compare '
+      + 'across chats, because it does not move when the ledger does.');
     var note = input.character && input.character.systemPrompt ? String(input.character.systemPrompt) : '';
     if (note.trim()) {
       out.push('');
@@ -698,8 +723,21 @@
       out.push(asks.length === 1
         ? '  one version only — every reply on this page was handed the same rule, ceiling and invitation, so a '
           + 'silent row is not a chat that had its settings changed under it'
-        : '  ' + asks.length + ' versions of the ask were in force at once, so these rows are not comparable to '
-          + 'one another and the header cannot say which turn got which');
+        : '  ' + asks.length + ' versions, ' + asks[0].toLocaleString() + ' on the earliest stamped reply and '
+          + asks[asks.length - 1].toLocaleString() + ' on the latest. Growing is expected and means nothing was '
+          + 'touched: the ask quotes the ledger back at the model, so an approval, a banked amount or a refusal each '
+          + 'add a line. The per-turn ceiling is stamped beside it and either agrees across the run or says so '
+          + 'below; what no row can show is the rule text or the suggestions switch moving mid-chat, because those '
+          + 'are not stamped — they only ever show up as the ask changing size for a reason other than growth');
+      var caps = [];
+      shown.forEach(function (r) {
+        var c = r.g ? num(r.g.replyCap) : null;
+        if (c !== null && caps.indexOf(c) < 0) caps.push(c);
+      });
+      if (caps.length > 1) {
+        out.push('  and the reply cap itself moved during this chat: ' + caps.join(' → ')
+          + ' tokens, so a reply near the smaller number was written under different room than one near the larger');
+      }
     }
     if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
     if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
@@ -719,6 +757,13 @@
         + (st.noCard.unoffered === 1 ? 'has' : 'have') + ' no card at all and no exemption either. That is the '
         + 'one row on this page worth opening the chat for.');
     }
+    if (st.noCard['swiped-or-reroll']) {
+      var ind = st.noCard['swiped-or-reroll'];
+      out.push('- ' + ind + ' ' + plural(ind, 'reply') + ' with a block and a take moved after it landed, on a row '
+        + 'written before the mode was recorded: either the swipe deleted the card that belonged to the take it '
+        + 'replaced, or the new take was never offered one. Both are the app behaving as designed, and the file '
+        + 'says it cannot tell which rather than picking one.');
+    }
 
     out.push(h('Every reply that did not land'));
     out.push('The rows worth reading, one per reply that stayed silent or was refused. `why` is what the model '
@@ -727,7 +772,8 @@
       + 'the difference, because a chat file drops both the reason and the refused lines. `no card` names why a '
       + 'reply that could have produced one did not: `spun:continuation` and `spun:reroll` are the app '
       + 'deliberately not offering twice on the same words, `swiped` is a card deleted along with the take it '
-      + 'belonged to, and `unoffered` is the case with no innocent reading.');
+      + 'belonged to, `swiped-or-reroll` is that same situation on a row too old to have recorded its mode, and '
+      + '`unoffered` is the case with no innocent reading.');
     out.push('');
     /* A reply with no card behind it belongs here even when the reply itself was
        fine: the interesting half of `block read · state none` is the reason, and it
@@ -762,6 +808,22 @@
         out.push('  - dropped: `' + cell(d, 200) + '`');
       });
       out.push('  - ends `' + cell(r.text.slice(-TAIL), TAIL) + '`');
+      /* A swipe swaps the whole text and deletes the card with it (`app.js:7016`),
+         while the stamp stays on the take that was generated. On reply 3 of the
+         first phone run that is the difference between "this reply carried a block"
+         and "the reply you are looking at carries a block" — and the row has to say
+         which one it is measuring, because both lengths are real and only one of
+         them is the text on the screen. */
+      if (r.altIdx > 0 && r.alts > 0) {
+        out.push('  - take ' + (r.altIdx + 1) + ' of ' + r.alts + ' selected · generated take '
+          + r.len.toLocaleString() + ' characters, the text now stored ' + r.rawLen.toLocaleString()
+          + (r.len === r.rawLen ? ' (the same length, which is a coincidence and not a measurement)' : ''));
+        out.push('    the numbers on this row were taken on the take that was generated, not the one on screen; '
+          + (r.whyNoCard === 'swiped'
+            ? 'and a swipe deletes the card that belonged to the take it replaced, which is what happened here'
+            : 'and this row predates the mode stamp, so whether the card was deleted by the swipe or was never '
+              + 'made for the new take cannot be told from the file'));
+      }
     });
 
     out.push(h('How much room there was'));
@@ -836,6 +898,9 @@
       })(),
       fingerprint: fingerprint((ctx.ask || '') + '\u0000' + rule.rule + '\u0000'
         + (char ? char.postHistory || '' : '')),
+      /* The same hash without the ask in it, so two chats on one card can be compared
+         without the ledger's own progress being mistaken for a card edit. */
+      fingerprintCard: fingerprint(rule.rule + '\u0000' + (char ? char.postHistory || '' : '')),
       rule: rule.rule, ruleRaw: rule.raw, ruleInput: rule.input,
       askChars: (ctx.ask || '').length, ask: ctx.ask || null,
       ruleCurve: rule.curve, ruleCap: rule.cap || null,

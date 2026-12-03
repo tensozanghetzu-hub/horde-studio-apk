@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.35
+# Horde Studio — Mobile (Android) · v1.48.36
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,9 +6,22 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.35](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.36](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
+
+> **Two exports of one chat, 37 seconds apart, and what they gave back.** The same-chat test came back with an answer
+> and two corrections. The answer: the one reply that had a block the parser read, a line standing to be offered, and no
+> card, now prints **`no card: swiped`** — the block was emitted, the card was built, and swiping to another take
+> deleted the card with the take it belonged to (`app.js:7014-7021`). Nothing was lost by the app; every reply in that
+> chat is accounted for by something other than a failure, and `unoffered` — the word that would have meant a bug —
+> appears nowhere. The corrections, both in this build: the **fingerprint** moved between the two exports with the card
+> untouched, because it covers the ask and the ask quotes your approvals back at the model, so there are now two hashes
+> and the card-only one is the number to compare between chats; and a **swiped row** was mixing two texts in one line
+> (the numbers from the generated take, the quoted tail from the take you ended on), so it now says
+> `take 2 of 2 selected · generated take 1,064 characters, the text now stored 172` and which half belongs to which.
+> A row too old to have recorded its mode says `swiped-or-reroll` rather than picking one, because nothing on that row
+> can tell them apart. And the first tap-to-tap number this project has ever had: `answered after 6s`.
 
 > **The first report off a real phone, and what it settled.** A player ran **⋮ → Diagnose this chat** on a chat played
 > under the ledger-ready Solo Leveling card and uploaded the file. Eight replies, two blocks, six without — and the
@@ -30,15 +43,17 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > written from the stored row, and the stored row is written after the block has been stripped out of the text — so it
 > carries no model, no caps, no provider token counts, not one word of your rule text, and nothing about where in the
 > reply a block sat. **⋮ → Diagnose this chat** now writes one `.hordiag.md` to Downloads with all of it: the build
-> and the settings that ran, **your rule text and your card's instructions verbatim** with a fingerprint over both
-> (so a card edit is attributable instead of inferred from a folder name), **how far into each reply the block
+> and the settings that ran, **your rule text and your card's instructions verbatim**, with two fingerprints over
+> them — one over the ask too, which changes when the ledger changes, and one over the rule and the card alone,
+> which is the one that attributes a card edit (from v1.48.36; before it the moving one was doing both jobs, so a
+> chat that had simply grown looked like a card that had been edited), and **how far into each reply the block
 > opened**, and whether a block was never emitted, emitted and never closed, or emitted and unreadable; the per-turn
 > context numbers as the build that made them recorded them, the provider's prompt and completion counts, and which
 > offered lines your own rules dropped. It is detection only: nothing in it awards, caps, re-prices or touches the
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.35 needs no reinstall: ⋮ → App updates → Check for update**.
+> *unrecorded*, not *nothing happened*. **v1.48.36 needs no reinstall: ⋮ → App updates → Check for update**.
 
 Tap this on your phone and it downloads without any further clicking:
 

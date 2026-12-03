@@ -200,6 +200,33 @@ ok('the build, so a run can be tied to a release', txt.indexOf(L.Store.VERSION) 
 ok('…and that number was read out of store.js, not from a fallback written here',
   L.Store.VERSION !== 'test' && /^[0-9]+\.[0-9]+\.[0-9]+$/.test(L.Store.VERSION), L.Store.VERSION);
 ok('a fingerprint of the two strings that set the era', /Fingerprint `[a-z0-9]+`/.test(txt));
+/* The pair of phone reports 37 seconds apart proved the run hash was not the number
+ * people would reach for: the ask quotes the ledger, so one approval between two
+ * exports moved the fingerprint with nothing about the card touched. The card-only
+ * hash is the one that survives a chat growing. */
+function fpOf(text, key) {
+  var m = text.match(new RegExp('"' + key + '":"([a-z0-9]+)"'));
+  return m ? m[1] : null;
+}
+var grew = chat().concat([msg('user', 'and the scouts arrive', 90),
+  msg('assistant', API.stripRpgUpdate(GOOD), 91, { gen: D.factsFor(GOOD, SESSION, []),
+    rpgAward: { xp: 10, from: 0, at: 91 } })]);
+var later = D.report({ session: SESSION, character: L.CARD, messages: grew }).text;
+ok('playing on changes the run fingerprint, because the ask quotes the ledger',
+  fpOf(txt, 'fingerprint') !== fpOf(later, 'fingerprint'),
+  [fpOf(txt, 'fingerprint'), fpOf(later, 'fingerprint')]);
+ok('…and the card hash is the one that does not move, so a chat can be matched to a card',
+  fpOf(txt, 'fingerprintCard') === fpOf(later, 'fingerprintCard')
+  && /^[a-z0-9]+$/.test(fpOf(txt, 'fingerprintCard') || ''),
+  [fpOf(txt, 'fingerprintCard'), fpOf(later, 'fingerprintCard')]);
+ok('a word added to the card moves the card hash, which is the whole point of it',
+  fpOf(later, 'fingerprintCard') !== fpOf(D.report({
+    session: SESSION,
+    character: Object.assign({}, L.CARD, { postHistory: L.CARD.postHistory + ' Score nothing on odd turns.' }),
+    messages: grew
+  }).text, 'fingerprintCard'));
+ok('the file prints both, and says which is which',
+  /of the ask, the rule and the card together, and `[a-z0-9]+` of the rule and the card alone/.test(txt));
 var other = D.report({
   session: Object.assign({}, SESSION, { rpgStatus: Object.assign({}, SESSION.rpgStatus, { rule: 'A clean win scores 10, twice over.' }) }),
   character: L.CARD, messages: msgs
@@ -368,6 +395,42 @@ ok('a card that was made ends the accusation',
   spunUnder(null, CONT_OFFER).indexOf('no card:') < 0);
 ok('a swipe is named as a swipe, because the take it replaced had the card on it',
   /no card: swiped/.test(spunUnder(null, null, { altIdx: 2 })));
+/* The row that answers "so was the model silent, or did you swipe?" has to be honest
+ * about WHICH text it measured: `gen` describes the take that was generated, the
+ * stored row is now the take that was swiped to, and only one of them is on screen. */
+var SWIPED = D.report({ session: SESSION, character: L.CARD, messages: [
+  msg('user', 'go on', 19),
+  msg('assistant', 'a different take entirely, with no block in it anywhere at all.', 20, {
+    gen: D.factsFor(GOOD, SESSION, []), alts: ['first take', 'a different take entirely, with no block in it anywhere at all.'],
+    altIdx: 1 })
+] }).text;
+ok('a swiped row says which take its numbers came from',
+  /take 2 of 2 selected/.test(SWIPED) && /the numbers on this row were taken on the take that was generated/.test(SWIPED),
+  SWIPED.split('\n').filter(function (l) { return /selected|generated/.test(l); }).slice(0, 2));
+ok('…naming both lengths instead of pretending one is the other',
+  /generated take \d+ characters, the text now stored \d+/.test(SWIPED));
+ok('…and a reply nobody swiped is not given the sentence',
+  !/selected:/.test(D.report({ session: SESSION, character: L.CARD, messages: [
+    msg('user', 'go on', 19),
+    msg('assistant', API.stripRpgUpdate(GOOD), 20, { gen: D.factsFor(GOOD, SESSION, []) })
+  ] }).text));
+/* A re-roll and a swipe both leave `altIdx` off zero and they want opposite
+ * conclusions, so the split is made on the one field that can make it — the mode —
+ * and an older row is named as indeterminate rather than guessed at. (An age test
+ * was written here first and thrown out: a stamp is always younger than its row by
+ * the whole generation wait, which on a slow provider is minutes.) */
+var PLAIN_TAKEN = msg('assistant', API.stripRpgUpdate(GOOD), 40, {
+  alts: [API.stripRpgUpdate(GOOD), 'the take you swiped to, with nothing in it'], altIdx: 1,
+  gen: D.factsFor(GOOD, SESSION, []) });
+ok('a plain turn whose take moved is a swipe, because the mode says it was not spun',
+  /no card: swiped/.test(D.report({ session: SESSION, character: L.CARD,
+    messages: [msg('user', 'go on', 39), PLAIN_TAKEN] }).text));
+var OLD_TAKEN = msg('assistant', API.stripRpgUpdate(GOOD), 50, {
+  alts: [API.stripRpgUpdate(GOOD), 'the take you swiped to, with nothing in it'], altIdx: 1 });
+var OLD_TXT = D.report({ session: SESSION, character: L.CARD, messages: [msg('user', 'go on', 49), OLD_TAKEN] }).text;
+ok('a row from before the mode stamp is called indeterminate, not swiped',
+  /no card: swiped-or-reroll/.test(OLD_TXT) && /cannot tell which/.test(OLD_TXT),
+  OLD_TXT.split('\n').filter(function (l) { return /swiped/.test(l); }).slice(0, 3));
 ok('…but a reply that was both swiped and spun is reported as spun, which is the stronger fact',
   /no card: spun:continuation/.test(spunUnder({ continueFor: { id: 'm' } }, null, { altIdx: 2 })));
 ok('a continuation is still recognisable in a chat that predates the stamp',
@@ -381,6 +444,24 @@ ok('a silent reply is not handed a no-card reason it has not earned',
 ok('one ask across the chat is stated, and read as the settings gate being innocent',
   /the ask each stamped reply was sent with/.test(txt) && /one version only/.test(txt),
   txt.split('\n').filter(function (l) { return /the ask each/.test(l); }));
+/* The pair of files from the phone showed this for real: the old replies stamped 4,914
+ * and the new one 5,440, because the ask quotes the approval back at the model. That
+ * is growth, not a changed setting, and the sentence has to say so — while still
+ * catching a cap that actually moved, which is the one change a row can prove. */
+var GREW = D.report({ session: SESSION, character: L.CARD, messages: [
+  msg('user', 'one', 51), msg('assistant', SILENT, 52, { gen: { ask: 100, replyCap: 400, len: SILENT.length } }),
+  msg('user', 'two', 53), msg('assistant', SILENT, 54, { gen: D.factsFor(SILENT, SESSION, []) })
+] }).text;
+ok('a longer ask on a later reply is called growth, in order, with both numbers named',
+  /2 versions, 100 on the earliest stamped reply and [\d,]+ on the latest/.test(GREW)
+  && /an approval, a banked amount or a refusal each add a line/.test(GREW),
+  GREW.split('\n').filter(function (l) { return /versions|growth/.test(l); }).slice(0, 2));
+ok('and a reply cap that really did move is named as the thing that is not growth',
+  /the reply cap itself moved during this chat: 400 → 300 tokens/.test(D.report({
+    session: SESSION, character: L.CARD, messages: [
+      msg('user', 'one', 55), msg('assistant', SILENT, 56, { gen: { ask: 100, replyCap: 400, len: 10 } }),
+      msg('user', 'two', 57), msg('assistant', SILENT, 58, { gen: { ask: 100, replyCap: 300, len: 10 } })
+    ] }).text));
 
 /* The tap time is worth one line: an offer nobody answered and an offer answered
    in four seconds are the same row without it, and until this build the field it

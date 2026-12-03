@@ -267,16 +267,16 @@ def diag_table(dd):
                                                     dd.get('model'), dd.get('fingerprint')))
     print('   rule %d chars · card %d chars · ledger %s'
           % (len(dd.get('rule') or ''), dd.get('cardChars') or 0, dd.get('ledgerOn')))
-    print('   %-4s %7s %6s %5s %9s %6s %6s %9s' %
-          ('n', 'chars', 'blkAt', 'at%', 'finish', 'sent', 'cap', 'state'))
+    print('   %-4s %7s %6s %5s %9s %6s %6s %9s %s' %
+          ('n', 'chars', 'blkAt', 'at%', 'finish', 'sent', 'cap', 'state', 'no card'))
     for r in rep:
         p_ = r.get('p') or {}
-        print('   %-4d %7s %6s %5s %9s %6s %6s %9s%s' % (
+        print('   %-4d %7s %6s %5s %9s %6s %6s %9s %s%s' % (
             r.get('n'), r.get('len'),
             '·' if r.get('blk') is None else r.get('blk'),
             '·' if r.get('atPct') is None else '%d%%' % r.get('atPct'),
             p_.get('finish') or '·', p_.get('sent', '·'), p_.get('replyCap', '·'),
-            r.get('state') or 'none',
+            r.get('state') or 'none', r.get('whyNoCard') or '·',
             '  BARE' if r.get('via') == 'bare' else
             ('  UNCLOSED' if r.get('closed') is False else
              ('  UNREADABLE' if r.get('read') is False else ''))))

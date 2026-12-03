@@ -1,5 +1,79 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.36 — two exports of one chat, 37 seconds apart, retired a fingerprint and a label
+
+**Why.** The instruction at the end of v1.48.35 was: update, diagnose the same chat *before* sending anything, then
+send one message and diagnose again. That was done, and both files are in `uploads/` —
+`…Registration_Request_Freelance_Hu-202612031746.hordiag.md` and `…202612031747.hordiag.md`, `app 1.48.35 · files
+be317ec9883b · Store v1.48.35`, so the web overlay reached the phone and the report could read its own build back.
+The first file closed the case; the pair exposed two defects in the instrument, and one of them was in a number this
+project has been quoting since v1.48.34.
+
+**The case, closed.** Reply 3 — 1,064 characters, block at 87%, `changes 1`, `state none`, the row that three
+hypotheses were spent on — prints `no card: swiped`. A re-roll or a swipe replaces `msg.text` with another take and
+deletes `rpgStatusProposal` with it (`app.js:7014-7021`), so the block was emitted, the card was built, and the player's
+own gesture removed it. `unoffered`, the one word that would have meant an offer-layer bug, appears in neither file, and
+`stats.noCard` is `{swiped: 1}` in both. Accounting for all nine replies: six with nothing settled on the turn, one
+approved card, one swipe-deleted card, one reply predating the stamps. The chat is *correct*, and the model's arc-end
+pricing (reply 7 ends the fight silently, reply 8 pays it) stands as the only real behavioural finding.
+
+**Defect 1 · the fingerprint moved when nothing was edited.** `ahr5k0` → `tqkbwa` between two exports of the same chat
+37 seconds apart. `fingerprint(ask + NUL + rule + NUL + postHistory)` covers the ask, and the ask quotes the ledger —
+`APPROVED BY THE PLAYER in this chat: …` is assembled by `rpgApprovedLine` from the rows in the request — so one
+approval rewrites the hash. Two of the claims shipped with v1.48.34 are therefore false as written: the hash does not
+identify a card era, and "two runs share it only if all three match byte for byte" cannot attribute a card edit,
+because a run also moves it. The fix is to stop asking one number to do two jobs: the run hash stays (it is exactly
+right for "were these two replies made under identical instructions", which is what §45 used it for) and
+`fingerprintCard(rule + NUL + postHistory)` is added beside it, in the header sentence and in the machine block, as
+the one that survives a chat growing. `tests/diagnose-test.js` proves all three halves of that on the real case:
+playing a chat on moves the run hash, leaves the card hash alone, and one word added to the card's post-history moves
+both.
+
+**Defect 2 · a swiped row mixed two texts in one line.** `gen` is stamped on the take the model generated; the swipe
+then replaces the stored `text` with a different alt. `replyRows` takes `len` from the stamp and `text` from the row,
+so on that one row `chars`, `blk`, `at%` describe one text and the quoted tail another, and nothing said so — the same
+class of artifact as the ask-size "discrepancy", found the same way. The row now carries `rawLen`, `alts` and `altIdx`
+and prints `take 2 of 2 selected · generated take 1,064 characters, the text now stored 172`, with the sentence
+naming which measurement belongs to which text, and the coincidence-guard when the two lengths happen to match.
+
+**Defect 3 · `swiped` over-claimed on a row too old to have a mode.** A re-roll and a swipe both leave `altIdx` off
+zero. An age rule was written first — a re-roll restamps `gen` onto a row whose `createdAt` belongs to the first take
+— and it was thrown out before it shipped: `gen.at` is always younger than the row by the entire generation wait,
+which on this provider runs to minutes (reply 3's own `wait` is 3m), so every slow plain reply would have been called
+a re-roll. The mode field is the only sound separator, and pre-1.48.35 rows do not have one, so the label splits:
+`swiped` when the mode was recorded and says `normal`, `swiped-or-reroll` when it was not, with a summary line saying
+plainly that the file cannot tell them apart. Reply 3 reads `swiped-or-reroll` on the next export. That is a weaker
+claim about the past and a true one.
+
+**Also: the ask-version line stopped crying wolf.** Two ask lengths printed `these rows are not comparable to one
+another`, and in this pair the difference (4,914 → 5,440) is the ask quoting a fresh approval — growth, not a changed
+setting. The line now names both ends, says growth is expected and why, and keeps its alarm for the one thing a row
+can prove: a `replyCap` that differs across the run prints `the reply cap itself moved during this chat: 400 → 300
+tokens`. The rule text and the suggestions switch still cannot be checked per reply — they only ever show up as the ask
+changing size for a reason that is not growth — and the sentence says that instead of implying coverage it does not
+have.
+
+**The first proposal ever measured from tap to tap.** Reply 9, sent after the update: `mode normal · blk 271 · atPct
+68 · changes 1 · state applied · ask 5,440 · sent 16/16`, and `proposals | 2 approved for 60 in total · … · answered
+after 6s (median of 1 timed, 1 from before this build)`. Six seconds between the offer and the yes, and the untimed
+one correctly labelled as predating the field rather than counted as instant. `withBlockMed` moved 335 → 397 and the
+silent-versus-block gap narrowed from 126% to 90% on one more data point — direction of the §46 reading, not proof of
+it.
+
+**Gates.** `tests/diagnose-test.js` 103 → **114 assertions, 0 failed** (+11: the swipe provenance and its two
+lengths, `swiped-or-reroll` on an unstamped row and `swiped` on a stamped one, the absence of the sentence when nobody
+swiped, the three fingerprint halves, the growth sentence, the cap-movement sentence). Four `tools/mutation-check.py`
+entries added (261 total, each individually killed): the mode-less `swiped` shortcut, the provenance block switched
+off, `fingerprintCard` deleted, the cap check disabled. `tools/ledger-audit.py` gained a `no card` column so the word
+sits beside the row instead of below it, and its G0 line reads `every row that could have produced a card says why it
+did not` on both device files.
+
+**Still open, and it is a product question now, not a diagnostic one.** The mechanism that swallowed reply 3 is
+silent by design: swiping to another take deletes its card and says nothing. A one-line toast (`that take had an
+unanswered status card — it goes with it`) would cost nothing and is the obvious next thing; it is UI, not ledger, so
+it does not touch the veto. Held back pending a yes or no, because everything else in this thread is now settled.
+
+
 ## v1.48.35 — the first report from a phone: capacity exonerated, and the report learned to say why
 
 **Why.** v1.48.34 built the instrument and said, in its own release notes, that a sandbox fixture is not evidence: the
