@@ -56,7 +56,7 @@ This chat stays at 60 XP and level 4 — nothing here refunds a duplicate, and n
 you approved. Detection stayed detection-only in every place it matters; for the first time in this thread the ask
 itself gained a sentence, because a measurement said the ask was the channel the duplicate travelled through.
 
-**Gates.** `tests/rpg-status-test.js` gained 14 assertions over the new clause (356 in the file before, 370 after) and passes; `rpg-log-test.js` 54,
+**Gates.** `tests/rpg-status-test.js` gained 15 assertions over the new clause (283 in the file before, 298 after) and passes; `rpg-log-test.js` 54,
 `transcript-rpg-test.js` 73, `rpg-progression-test.js` 63, `card-rpg-doc-test.js` 130, `diagnose-test.js` 114, all 0
 failed; `tools/mutation-check.py` 261 → **267**, each new break killed individually. The build is verified byte for
 byte against the tree by `tests/version-consistency-test.js`, which is the check that stops a release whose version

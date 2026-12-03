@@ -37,15 +37,42 @@ reports it on the row like `the ledger holds no such item, so nothing was taken 
 the app must not do, and it would be wrong when the goblins genuinely come back — only the prose knows, and the
 player reads the prose. So the card still asks and the tap still pays; the ask now says what the ledger already holds.
 
-**Gates.** `tests/rpg-status-test.js` +14 assertions on the clause (named once; not quoted in the amount clause;
+**Gates.** `tests/rpg-status-test.js` +15 assertions on the clause (named once; not quoted in the amount clause;
 +30 and +25 for one deed fold to one entry with the newest wording kept; four deeds print three, newest first; a cut
-row and a bare-amount row list nothing; one line only), 356 assertions in the file before this round and 370 after,
+row and a bare-amount row list nothing; one line only), 283 assertions in the file before this round and 298 after,
 0 failed. `rpg-log-test.js` 54, `transcript-rpg-test.js` 73, `rpg-progression-test.js` 63, `card-rpg-doc-test.js` 130,
 `diagnose-test.js` 114, all 0 failed; `tools/mutation-check.py` **261 → 267 entries**, the six new breaks killed
 individually with `--only`. `tests/version-consistency-test.js` is what makes an `api.js` edit incomplete until
 `build.sh` and `build-channel.py` have run: it opens the APK on the channel and compares `assets/js/app.js` and
 `assets/js/api.js` with the tree byte for byte, so a release whose version string is new and whose code is last
 week's fails the run (it caught this one at `1 != 2` before the stamp, and passes at 2/2 after).
+
+**One mutation entry went stale the way it is supposed to.** `the echo writes its own award wording instead of the
+ledger's` — a v1.48.30 break aimed at `var what = last ? (rpgAwardText(last) || …)` — reported `found 0 times, want 1`
+the moment I rewrote that line, because its anchor is a quote of the source it is meant to break. That is the check
+doing its job rather than failing: a list of 267 breaks is only worth what its anchors are, and an anchor that no
+longer exists means nobody re-read the entry when the code moved. It is now aimed at the fallback branch, and a new
+assertion makes that branch non-decorative — with no deed listable, the clause must still print the ledger's own
+sentence, `+5 XP · turn 7 (cut down: the cap left 15 XP in the bank)`, which a hand-rolled `'+5 XP'` cannot.
+`tests/mutation-harness-test.js` (the anchor self-check the release runs on) went 5/1 → 6/0, and
+`tools/mutation-check.py` finished at **267 killed / 0 survived / 0 anchors lost**.
+
+**Publish record (same turn).** `sync-github.sh` pushed `b2b3129..2bd372b`; tag `v1.48.37` carries both assets at
+634,413 bytes, and the downloaded copy hashes to
+`c18722bb3a1b245f3dca0411d9c6823a747c1abd7a57eae50209303d2916741f`, the local build byte for byte. Pages:
+`apk 1.48.37 / code 241 / web 1.48.37 / rev 03fed1de742d / 26 files / web.zip 510,980 B`; the release body is the new
+`RELEASE-NOTES.md` at 5,607 characters. The shipped APK was opened and read back: 30 assets, 30 byte-identical to the
+tree, and `Already settled and paid for in this chat` is present in its `assets/js/api.js`. Gates on the shipped tree:
+`rpg-status-test.js` and `card-rpg-doc-test.js` 130/0, `diagnose-test.js` 114/0, `version-consistency-test.js` 28/0,
+`mutation-harness-test.js` 6/0, whole battery with no suite failing, `tools/ledger-audit.py --diagnose` still clean on
+both device files. Root APK is now `HordeStudio-v1.48.37.apk` (the 1.48.36 copy deleted; only the newest release keeps
+files attached).
+
+**What the next export can actually settle.** Two numbers, and neither is the block rate. (1) Whether any second
+approval carries a `reason` already on the settled list — the clause earns its place only if that stays at zero. (2)
+Whether reply 3 of the first report now reads `swiped-or-reroll` rather than `swiped`, which is the instrument
+admitting what it cannot know about a row it did not stamp. The product call that is still nobody's but the user's:
+swiping away from an unanswered card deletes that card silently, and a toast is one yes away.
 
 ## v1.48.36 — two exports of one chat, 37 seconds apart, retired a fingerprint and a label
 
