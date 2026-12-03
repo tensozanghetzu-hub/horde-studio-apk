@@ -69,7 +69,7 @@ report against itself** — the header's ten counts recomputed from the per-repl
 and 7 of 7 stamped rows sent every turn they had. G0 also prints, on that file, that no-card reasons are absent because
 it was written by v1.48.34 — a report from this build will not be able to hide that.
 
-**Gates.** `tests/diagnose-test.js` 82 → **103 assertions, 0 failed** (+20: the four modes, the mode's inability to move
+**Gates.** `tests/diagnose-test.js` 82 → **103 assertions, 0 failed** (+21: the four modes, the mode's inability to move
 `blk` or `changes` — observation only — each `whyNoCard` word, that a card which was made ends the accusation, that a
 spun reply stays spun after a swipe, that a silent reply is handed no reason it did not earn, and the three timed-row
 cases). Four of those are load-bearing in `tools/mutation-check.py` (257 mutations, each killing at least one suite):
@@ -78,12 +78,23 @@ removing the dismiss-side timestamp. The `1.48.34` literal in the test is gone: 
 out of `js/store.js`, so the assertion checks that the shipping number reaches the file rather than that a release
 happened.
 
+
 **Still open, and it is not a code problem.** Capacity, parsing and the strip are finished hypotheses; card-side
 eligibility wording is the proven dead end (six rounds: any condition sharing the trigger sentence drops proposals from
 70–80% to 22% to 0%, because a sentence that authorises an action cannot also be the sentence that withholds it). What
 is left is whether an ask can make a model price the *middle* of an arc as well as its end without breaking the end —
 and the only honest way to test that is a second phone report on this build, which will also show, for the first time,
 which of the replies in that chat were never eligible for a card at all.
+
+**Publish record (same turn).** `sync-github.sh` pushed `eb53ef9..a92cabe`; the release workflow created tag
+`v1.48.35` with both assets (`HordeStudio-latest.apk` and `HordeStudio-v1.48.35.apk`, 634,413 bytes each) and the
+downloaded copy hashes to `c069938e18544ddc1f37adc90f90491de877410186628d1d33851f3e20b0b9f5`, which is the local
+build byte for byte. Pages `version.json` re-read after publishing: `apk 1.48.35 / code 239 / web 1.48.35 / rev
+be317ec9883b / 26 files / apkSize 634,413`, notes 6,392 characters taken from `RELEASE-NOTES.md`. The published
+asset was unzipped and read back rather than trusted: `mode` and `whyNoCard` are in its `js/diagnose.js` and both
+`proposal.decidedAt = Date.now()` writes are in its `js/app.js`. What the record does not cover: the three fixes in
+this release are unverified on a handset — unlike the report they came out of, which was written on one. The next
+`.hordiag.md` is the one that either shows a `no card: unoffered` row or closes the question for good.
 
 ## v1.48.34 — a chat can be diagnosed from inside itself
 
