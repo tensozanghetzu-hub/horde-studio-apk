@@ -368,10 +368,10 @@ second time — nothing your instructions can outvote.
 | Field in `changes[]` | Ops | Value the app keeps | Kept when |
 |---|---|---|---|
 | `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then capped to what one turn may move, a budget every `xp` row in the turn shares — and what does not fit is not lost, it goes to the ledger bank and pays out on later turns |
-| `attributes` | `set` · `remove` | `key` ≤ 48 chars, `value` ≤ 160 chars | always; `remove` needs only the key, and an over-long key or value is cut rather than dropped |
-| `skills` | `add` · `remove` | string ≤ 240 chars | always; added only if that exact string is not already there, ≤ 80 entries |
+| `attributes` | `set` · `add` · `remove` | `key` ≤ 48 chars, `value` ≤ 160 chars | always; `remove` needs only the key, and an over-long key or value is cut rather than dropped. `add` is the one op the app *arithmetic* for you: the value must be a whole number, and it is added to what the ledger holds under that name (11 with `add` 2 is `13`), written back to the name **as the ledger spells it**, because `attributes` names match on case and spacing alone since v1.48.30. Refused in the sheet, never guessed: no stat of that name held, a held value that is not a whole number, a change of zero, or a total past ±1000000 (which is applied as far as it fits and says so) |
+| `skills` | `add` · `remove` | string ≤ 240 chars | always; a name is held **once**, matched on case and spacing alone (v1.48.30), so `add` of a skill already counted is refused where the player can read it rather than swallowed, and `remove` of a name the list does not hold says so too. ≤ 80 entries |
 | `inventory` | `add` · `remove` | string ≤ 240 chars, and it **counts**: a trailing `×N` (also `xN`, `*N`) is the quantity, a bare name is one | `add` raises the stack held under that name, `remove` spends N from it and clears the line at zero; a name the ledger does not hold is refused where the player can see it, and `×0` neither adds nor spends — it is refused, not rounded to one. The review sheet shows the remainder of every bag row before you tap (`→ 1 left in the bag`), because a bare name spending one of a stack has to be visible at the moment of the choice. ≤ 80 **lines**, whatever they count |
-| `notes` | `add` · `remove` | string ≤ 240 chars | as `skills`; the player sees this list as *Player notes* |
+| `notes` | `add` · `remove` | string ≤ 240 chars | string compared **exactly**, case and all, because a note is the player's own sentence and the app will not decide two spellings are one meaning; `add` of the same string twice is a no-op with no refusal, `remove` of a string not held likewise. ≤ 80 entries. The player sees this list as *Player notes* |
 | `level` | `set` | string ≤ 40 chars | parsed always, **applied only while the chat's curve is `manual`**; under a curve the review shows it as refused |
 | `xpToNext` | — | — | **never**: the parser does not know the field, so a change naming it is dropped silently |
 
@@ -430,6 +430,18 @@ model will be asked for the removal again next turn as if it had never happened.
 sheet says so before the player taps — `Nothing in this update touches the bag`, with what is still in it
 listed — because a sale that removed nothing looked, to the person reading it, like a removal the app had
 refused to carry out.
+
+**Names, and what the app does with them (v1.48.30).** `attributes` and `skills` match a name the way the bag
+does: case and spacing aside, `Strength` and `strength` are one stat and `Devour` twice is one skill, and a
+`remove` finds the entry it means whatever the capitalisation in the reply was. What still splits an entry is a
+*different wording* — `Goblin ear` and `Ear of a goblin` are two names, in the bag as anywhere — so a card's
+one obligation is to call a thing one thing, consistently, and that is the whole of it. Nothing in a stat is a
+number to the app except through `attributes` `add`, which is the only place this ledger does arithmetic: it
+takes a whole number, adds it to what is held under that name, and writes the total back. A held value of
+`Wary`, a name nothing is held under, a change of zero, or a total past ±1000000 is refused as a line the
+player can read, never guessed at — so a card that says *Strength rises by 2* is better served by `add` with
+`2` than by a `set` of a total the model may have miscounted. `notes` keeps exact strings on purpose: two
+sentences a player wrote are theirs, not something for the app to merge.
 
 Say a quantity when one *reply* settles several of the same thing (`loot three bodies` → `Goblin ear ×3`),
 and let `remove` be a single unit unless the event itself is plural — the app will not invent a number to

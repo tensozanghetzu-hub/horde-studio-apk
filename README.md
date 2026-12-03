@@ -10,13 +10,16 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-**The Progress log and your exports now tell the truth about a busy turn.** An award that moved XP *and*
-> items used to print the number alone — so the turn that sold three things read as a turn that sold nothing,
-> and that line is the one everyone reads back. v1.48.30 keeps the changes beside the number.
-> **v1.48.29 needs no reinstall at all: Settings → App updates is the update**, and neither release changes how
-> the ledger counts: every inventory row shows its remainder (`1 left in the bag`, `gone from the bag`), an
-> award that reaches no bag row says `Nothing in this update touches the bag`, and a `×0` is refused in both
-> directions instead of being read as one.
+**One release, two silences closed.** An award that moved XP *and* items used to print the number alone —
+> the turn that sold three things read as a turn that sold nothing; v1.48.30 keeps the changes beside the
+> number. And the Attributes and Skills fields have joined the bag's rules: `Strength` and `strength` are one
+> stat now, a skill asked for twice is one skill with the sentence *the ledger already counts it*, a stat the
+> model wants *raised* is raised by the app (`add 2` on 11 is 13) instead of guessed at, and a line that
+> names a stat with no colon bounces the save with an explanation instead of quietly deleting that stat.
+> **v1.48.30 needs no reinstall at all: Settings → App updates is the update.** Nothing about how the ledger
+> counts changed: every inventory row still shows its remainder (`1 left in the bag`, `gone from the bag`),
+> an award that reaches no bag row still says `Nothing in this update touches the bag`, and a `×0` is still
+> refused in both directions instead of being read as one.
 > > The app loads its
 > interface from the update download, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.

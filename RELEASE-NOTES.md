@@ -1,8 +1,9 @@
-**Nothing to install.** v1.48.30 is signed with the same key as v1.42.0 through v1.48.29, and it fixes the one
-line you read back when you want to know what a turn actually did. Take it through **Settings → App updates →
-Check for update** (the app also applies it by itself on the next start).
+**Nothing to install.** v1.48.30 is signed with the same key as v1.42.0 through v1.48.29, and it closes the two
+silences you found in it: the log line that hid what a turn changed, and the Attributes and Skills fields that
+could not say *the change did not happen*. Take it through **Settings → App updates → Check for update** (the
+app also applies it by itself on the next start).
 
-## Your export now lists what a turn changed, not just what it scored
+## An award says what it changed — and a stat or a skill now says when it did not
 
 **What was wrong.** In your last file, the turn where Blu sells to the association is recorded as
 `+20 XP` and nothing else — while the same turn, in the chat's own data, says it also took out
@@ -23,6 +24,38 @@ only loot (`+0 XP inventory + …`) and awards that only score (`+20 XP`) read e
 **One bound worth knowing, now that it is written down.** That sentence holds the first **4** changes of a
 turn and at most **160** characters, so a turn that moves six things describes four of them — the bag itself
 still gets all six. `CARDS.md` says so where it lists what `msg.rpgAward` carries.
+
+## And the two fields that had stayed behind
+
+**The asymmetry, in one sentence.** Since v1.48.28 the bag knows that `Goblin ear` and `goblin  EAR` are one
+thing, that spending what you hold leaves a remainder you can see, and that a removal of something you never
+held gets said out loud. Attributes and skills had none of it: `Strength` and `strength` were two different
+stats, a skill added twice disappeared silently, and removing a skill the ledger never counted did nothing and
+said nothing. Your four questions this round were all the same question wearing different hats — *does the app
+read what I wrote?* — and for those two fields the honest answer had been "sometimes".
+
+**Names, now.** `attributes` and `skills` match the way the bag does: whatever the capitalisation, whatever the
+extra spaces. `Strength → 15` overwrites the `Strength` you hold instead of standing beside it as a second
+entry; `Devour` asked for twice is one skill, and the sheet says *the ledger already counts Devour, so nothing
+was added*; taking out a skill that was never there says *the ledger holds no such skill, so nothing was taken
+out*. `notes` keeps your sentences exactly as you wrote them, merged by nobody.
+
+**A raise is now a raise.** When the reply proposes `attributes: Strength, add 2`, the app looks up what
+`Strength` is in the ledger, adds 2, and writes the total — the review row reads `Raise Strength by 2`, not an
+arrow to a number the model may have miscounted. If there is no `Strength` to add to, or it holds a word like
+`Wary`, or the change is not a whole number, the app does not guess: the sheet carries the sentence saying
+which, and your numbers stay yours. That is the only arithmetic this ledger does for you; XP still comes from
+the curve, and a total the model states is still the number you read and approve or refuse.
+
+**The Character sheet, at last.** `Strength: 10`, `strength : 10` and `- Strength: 10` all read the same —
+bullet and number markers are stripped like they always were in the Skills box. And a line with no colon no
+longer costs you a stat: saving now bounces with *Nothing saved — 1 attribute line needs a colon (Strength: 8).
+First one: “Strength 12”*, because a box that rewrites itself from what it could not read is a deletion
+dressed as a save. If you type more lines than the sheet can hold (40 attributes, 80 of anything else), the
+save toast says how many lines the cap did not keep.
+
+---
+
 
 **The inventory behaviour from v1.48.29 stands, unchanged:** a row that spends from the bag shows
 `→ 1 left in the bag` or `→ gone from the bag` before you tap, an award that touches no bag row says so and

@@ -418,5 +418,46 @@ ok('the sheet sentence the doc quotes is the sentence the app prints',
   'the doc promises a line the sheet does not say');
 
 
+console.log('\nthe v1.48.30 paragraph: names, and what the app does with them');
+(function () {
+  var para = (cards.match(/\*\*Names, and what the app does with them[\s\S]*?\n\n/) || [''])[0];
+  ok('the paragraph exists where the bag section ends', para.length > 200, 'not found at all');
+  ok('it does not promise an op the parser refuses', /`attributes` `add`|attributes` `add`/.test(para) &&
+    probe('attributes', 'add'), 'the paragraph leans on `attributes add` and the parser dropped it');
+  /* One applied change list per claim in the paragraph, run against rpgApplyUpdate. */
+  var raised = API.rpgApplyUpdate(Object.assign({ enabled: true, level: '1', xp: 0, rule: 'manual',
+    attributes: { Strength: '11' }, skills: [], notes: [], inventory: [] }),
+    [{ field: 'attributes', op: 'add', key: 'Strength', value: '2' }], {});
+  same('`add` `2` on a held 11 is 13, as the paragraph says', raised.status.attributes.Strength, '13');
+  var folded = API.rpgApplyUpdate(Object.assign({ enabled: true, level: '1', xp: 0, rule: 'manual',
+    attributes: { Strength: '11' }, skills: [], notes: [], inventory: [] }),
+    [{ field: 'attributes', op: 'add', key: '  strength\t ', value: '2' }], {});
+  ok('a name padded or re-cased is still the same entry', folded.status.attributes.Strength === '13' &&
+    Object.keys(folded.status.attributes).length === 1, JSON.stringify(folded.status.attributes));
+  var runFold = API.rpgApplyUpdate(Object.assign({ enabled: true, level: '1', xp: 0, rule: 'manual',
+    attributes: { 'Second Wind': '1' }, skills: [], notes: [], inventory: [] }),
+    [{ field: 'attributes', op: 'add', key: 'Second   wind', value: '2' }], {});
+  ok('runs of spaces fold; a name with different WORDS still does not',
+    runFold.status.attributes['Second Wind'] === '3' && Object.keys(runFold.status.attributes).length === 1,
+    JSON.stringify(runFold.status.attributes));
+  var twice = API.rpgApplyUpdate(Object.assign({ enabled: true, level: '1', xp: 0, rule: 'manual',
+    attributes: {}, skills: ['Devour'], notes: [], inventory: [] }),
+    [{ field: 'skills', op: 'add', value: 'DEVOUR' }], {});
+  ok('a skill is held once, whatever the reply\u2019s case', twice.status.skills.length === 1 &&
+    twice.status.skills[0] === 'Devour' && twice.dropped.length === 1, JSON.stringify(twice.status.skills));
+  var two = API.rpgApplyUpdate(Object.assign({ enabled: true, level: '1', xp: 0, rule: 'manual',
+    attributes: {}, skills: [], notes: ['Oath'], inventory: [] }),
+    [{ field: 'notes', op: 'add', value: 'oath' }], {});
+  ok('notes are the exception the paragraph admits', two.status.notes.length === 2,
+    'the app merged two sentences — the paragraph says it must not');
+  ok('the bound the paragraph names is the bound in the code', /±1000000/.test(para) &&
+    /Math\.max\(-1000000, Math\.min\(1000000/.test(apiSrc), 'the paragraph quotes a number the code does not use');
+  var big = API.rpgApplyUpdate(Object.assign({ enabled: true, level: '1', xp: 0, rule: 'manual',
+    attributes: { Strength: '999999' }, skills: [], notes: [], inventory: [] }),
+    [{ field: 'attributes', op: 'add', key: 'Strength', value: '5' }], {});
+  same('and a total past it is applied as far as it fits', big.status.attributes.Strength, '1000000');
+  ok('with the remainder said, not swallowed', big.dropped.length === 1, JSON.stringify(big.dropped));
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

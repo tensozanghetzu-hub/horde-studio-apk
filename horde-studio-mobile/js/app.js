@@ -2197,13 +2197,44 @@
     return Object.keys(attrs || {}).map(function (key) { return key + ': ' + attrs[key]; }).join('\n');
   }
 
+  /* The list markers a player pastes out of the story are decoration on the line, not
+     part of the stat: keeping them produced attributes named "- Strength", which then
+     matched nothing the model ever proposed. Two boxes disagreeing about what a line looks
+     like is how a sheet fills up with entries nobody can remove. */
+  function rpgAttrLine(line) {
+    return String(line || '').replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim();
+  }
+
+  function rpgAttrPair(line) {
+    var m = rpgAttrLine(line).match(/^([^:=]{1,48})\s*[:=]\s*(.{1,160})$/);
+    return m ? { key: m[1].trim(), value: m[2].trim() } : null;
+  }
+
   function parseRpgAttributes(text) {
     var out = {};
     String(text || '').split(/\r?\n/).slice(0, 40).forEach(function (line) {
-      var match = line.match(/^\s*([^:=]{1,48})\s*[:=]\s*(.{1,160})\s*$/);
-      if (match) out[match[1].trim()] = match[2].trim();
+      var pair = rpgAttrPair(line);
+      if (pair) out[pair.key] = pair.value;
     });
     return out;
+  }
+
+  /* Lines the box cannot read, checked before anything is written. A stat lost to a
+     missing colon used to look like a save that worked, and the difference only turned up
+     later, as a field that had quietly emptied. */
+  function rpgUnreadableAttrs(text) {
+    var bad = [];
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      var t = rpgAttrLine(line);
+      if (!t || rpgAttrPair(t)) return;
+      bad.push(t.slice(0, 48));
+    });
+    return bad;
+  }
+
+  function rpgClipped(text, cap) {
+    var n = String(text || '').split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
+    return n > cap ? n - cap : 0;
   }
 
   function continuityRows(items, fields, statusField) {
@@ -2393,8 +2424,8 @@
             refusedLine +
           '</div>' + logHtml +
           '<div class="group"><div class="group-title">Character sheet</div>' +
-            '<div class="field"><label>Attributes <span class="hint">one per line: Strength: 8</span></label><textarea id="rpg-attributes" class="tall" placeholder="Strength: 8\nAgility: 6">' + esc(rpgAttributesText(current.attributes)) + '</textarea></div>' +
-            '<div class="field"><label>Skills <span class="hint">one per line</span></label><textarea id="rpg-skills" class="tall" placeholder="Swordsmanship\nPersuasion">' + esc(current.skills.join('\n')) + '</textarea></div>' +
+            '<div class="field"><label>Attributes <span class="hint">one per line, `Name: value` · up to 40 · a name matches whatever its case is</span></label><textarea id="rpg-attributes" class="tall" placeholder="Strength: 8\nAgility: 6">' + esc(rpgAttributesText(current.attributes)) + '</textarea></div>' +
+            '<div class="field"><label>Skills <span class="hint">one per line · up to 80 · the ledger holds each name once</span></label><textarea id="rpg-skills" class="tall" placeholder="Swordsmanship\nPersuasion">' + esc(current.skills.join('\n')) + '</textarea></div>' +
             '<div class="field"><label>Inventory <span class="hint">one item per line; end a line with ×3 to hold three, and ×0 to drop it</span></label><textarea id="rpg-inventory" class="tall" placeholder="Iron sword\nHealing potion">' + esc(current.inventory.join('\n')) + '</textarea></div>' +
             '<div class="field"><label>Notes <span class="hint">one per line</span></label><textarea id="rpg-notes" class="tall" placeholder="Quest clues, rules, status details">' + esc(current.notes.join('\n')) + '</textarea></div>' +
           '</div>' +
@@ -2414,6 +2445,16 @@
           });
         }
         if (typeof result !== 'object') return;
+        /* Writing this box rewrites every stat, so a line the parser cannot read is a stat
+           deleted. That is not a save with a warning, it is a loss with a toast on it. */
+        var unread = rpgUnreadableAttrs(result.attributes);
+        if (unread.length) {
+          UI.toast('Nothing saved — ' + unread.length + ' attribute line' + (unread.length === 1 ? ' needs' : 's need') +
+            ' a colon (Strength: 8). First one: “' + unread[0] + '”', 4200);
+          return;
+        }
+        var cut = rpgClipped(result.attributes, 40) + rpgClipped(result.skills, 80) +
+          rpgClipped(result.inventory, 80) + rpgClipped(result.notes, 80);
         session.rpgStatus = API.rpgNormalize({
           enabled: true,
           level: result.level, xp: result.xp,
@@ -2432,7 +2473,8 @@
         });
         return Store.putSession(session).then(function () {
           if (App.state.session && App.state.session.id === session.id) App.state.session = session;
-          UI.toast(wasEnabled ? 'RPG status saved' : 'RPG status tracking started');
+          UI.toast((wasEnabled ? 'RPG status saved' : 'RPG status tracking started') +
+            (cut ? ' — ' + cut + ' line' + (cut === 1 ? '' : 's') + ' past the cap were not kept' : ''));
         });
       });
     });
@@ -2457,7 +2499,14 @@
     if (!change) return '';
     if (change.field === 'xp') return (change.op === 'add' && change.value >= 0 ? '+' : '') + change.value + ' XP' + (change.op === 'set' ? ' (set total)' : '');
     if (change.field === 'level') return 'Level → ' + change.value;
-    if (change.field === 'attributes') return change.op === 'remove' ? 'Remove attribute: ' + change.key : change.key + ' → ' + change.value;
+    if (change.field === 'attributes') {
+      if (change.op === 'remove') return 'Remove attribute: ' + change.key;
+      if (change.op === 'add') {
+        var dv = String(change.value || '').trim();
+        return (dv.charAt(0) === '-' ? 'Lower ' : 'Raise ') + change.key + ' by ' + dv.replace(/^[+-]/, '');
+      }
+      return change.key + ' → ' + change.value;
+    }
     var label = change.field === 'inventory' ? 'Item' : (change.field === 'skills' ? 'Skill' : 'Note');
     return (change.op === 'add' ? 'Add ' : 'Remove ') + label + ': ' + change.value;
   }
@@ -2548,7 +2597,7 @@
           '<div class="hint">Your ledger after Apply: level ' + esc(String(after.status.level)) + ' · ' + after.status.xp + ' XP' + (after.status.xpToNext == null ? '' : ' · ' + Math.max(0, after.status.xpToNext - after.status.xp) + ' to the next one') +
             (after.status.xpBank ? ' · ' + after.status.xpBank + ' XP held back for later turns' : '') + '</div>' +
           '<div class="hint">' + (after.award ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.' : 'Nothing in this moves your XP, so there is nothing to log.') + '</div>' +
-          (after.dropped && after.dropped.length ? '<div class="hint">What your per-turn cap will not fit in this turn: ' + esc(after.dropped.join('; ')) + '</div>' : '') +
+          (after.dropped && after.dropped.length ? '<div class="hint">What the ledger will not take from this update: ' + esc(after.dropped.join('; ')) + '</div>' : '') +
           (v.status.declined && v.status.declined.length ? '<div class="hint">Dismissed here are not offered again: ' + esc(v.status.declined.map(function (d) { return d.label; }).join('; ')) + '</div>' : ''),
         actions: [
           { label: 'Later', cls: 'ghost', value: null },
@@ -2586,7 +2635,7 @@
           }
           UI.toast(choice === 'apply'
             ? 'RPG status updated' + (notes.award ? ' · logged on that reply' : ' · nothing to log') +
-              (notes.dropped && notes.dropped.length ? ' — the curve refused: ' + notes.dropped.join('; ') : '')
+              (notes.dropped && notes.dropped.length ? ' — the ledger refused: ' + notes.dropped.join('; ') : '')
             : 'Dismissed — the model was told not to ask for that again', 3800);
         });
       });

@@ -1,6 +1,6 @@
 # Horde Studio Mobile — release notes
 
-## v1.48.30 — the award line printed the number and hid the changes beside it
+## v1.48.30 — two silences: the award line hid the changes, and stats and skills hid their refusals
 
 **Why.** The turn-31 export forced a re-read of the turn-30 conclusion, and the earlier conclusion was wrong.
 I had counted `inventory` operations in the `.md` footers, found 14 `+` and no `-`, and reported that no
@@ -33,10 +33,44 @@ compared against what the renderer produces rather than typed by hand.
 **Verified.** `tests/rpg-status-test.js` renders six `API.rpgAwardText` cases (mixed award keeps removals, the
 number said once, reason beside it, loot-only unchanged, XP-only unchanged, `(cut down: …)` intact);
 `tests/card-rpg-doc-test.js` lifts `4` and `160` out of `rpgDeclinedLabel` and requires the doc to state those
-numbers (**119 checks**, was 117), and requires the doc's quoted line to equal the rendered line. Two mutation
-entries take the list to **227** — suppress the push, and remove the strip so the number doubles — both
-killed. 146 suites green; the unzipped `HordeStudio-v1.48.30.apk` still carries no word from the player's
-card in `api.js`/`app.js`, and the round-22 sheet lines are all still in the shipped bytes.
+numbers, and requires the doc's quoted line to equal the rendered line. 146 suites green; the unzipped
+`HordeStudio-v1.48.30.apk` still carries no word from the player's card in `api.js`/`app.js`, and the
+round-22 sheet lines are all still in the shipped bytes.
+
+**Why the second half.** Round 23 asked four questions of the ledger and three of them were answered "the app
+does not read that". Learning *Stealth* from a scroll reaches `skills` only if the model happens to emit a
+line; a manually typed `Devour` changes nothing the model is told beyond the name; and `Strength:11` with no
+colon, saved once, deletes the stat — because the box's parser reads only `Name: value` lines and saving
+rewrites the whole field from what it could read. The bag had been given case-insensitive matching, counted
+stacks and narrated refusals in v1.48.28; attributes and skills had been left with exact-string comparisons
+that produced *two* entries for one name (`set key=strength` on a held `Strength: 11` stored
+`{"Strength":"11","strength":"15"}`) and *zero* words when a `remove` hit the wrong entry. Same asymmetry,
+same fix: one name rule for every named field.
+
+**What.** Six pieces, all pinned in `tests/rpg-status-test.js` against the shipped functions:
+`parseRpgUpdate`'s attributes branch now accepts `add` (a line dropped at the parser is a proposal that never
+exists — the model is not even told, and asks again next turn); `rpgApplyUpdate` folds names through
+`rpgNameKey` (case, trim, whitespace runs) for `attributes` and `skills` while `notes` deliberately keeps exact
+strings; `attributes add` is the only place the ledger does arithmetic — a whole number added to a held whole
+number, refused with a sentence on any other shape, clamped at ±1000000 *and saying so* when it clamps;
+duplicate `skills add` and unheld `skills remove` each get their `dropped.push`, shown on the review sheet
+under *What the ledger will not take from this update* (retitled from the cap-only wording — refusals are not
+all cap) and in the log line as *the ledger refused* (was *the curve refused*); `rpgChangeLabel` spells a
+raise `Raise Strength by 2` / `Lower Vigor by 3` instead of an arrow to a total nobody computed; and the
+Character sheet strips `[-*•]` and `1.`-style markers in the Attributes box the way the Skills box always
+has, bounces a save containing a colonless line with a toast that names it instead of deleting the stat
+silently, and counts the lines the 40/80 caps will cut into the save toast. `rpgDeclinedLabel`'s `+ +3`
+double-sign is gone. `CARDS.md` gained an *attributes add* row in the table, a paragraph on names, and the
+doc test that drives the table both ways now exercises `add` as a promise; eleven new mutation entries (list
+at **238**, was 227) each break one of these and are each killed by at least one suite; `card-rpg-doc-test.js`
+is at **130 checks** (was 119) and `rpg-status-test.js` grew a v1.48.30 block of assertions. The prompt
+sentence telling the model the rules gained the `add` contract in backticks — not single quotes, which closed
+the JS string early; `node --check` caught it before anything shipped.
+
+**Design line kept.** No app-side award heuristics: `add` does not decide what a stat *should* be, it adds
+the number the change names to the number the ledger holds, and every case where that is undefined is a
+refusal the player reads, not a guess. Loot-only and XP-only award rendering is untouched and still asserted
+byte-identical. No new CSS: the refusals ride the sheet lines v1.48.29 already renders.
 
 ## v1.48.29 — a spend you approve shows its remainder, and `×0` is refused in both directions
 

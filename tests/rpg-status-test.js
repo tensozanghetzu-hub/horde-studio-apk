@@ -598,7 +598,7 @@ assert(!/at most \d+/.test(API.rpgApprovedLine([awardRow])), 'nor restate the ca
   assert(/id="rpg-bank"/.test(ui), 'the sheet shows the balance while it lasts');
   assert(/xpBank: \(body\.querySelector\('#rpg-bank'\)/.test(ui), 'and the sheet can clear it, because the player outranks the ledger');
   assert(/held back for later turns/.test(ui), 'the review sheet previews the hold before Apply');
-  assert(/What your per-turn cap will not fit in this turn/.test(ui), 'and does not call it a cut');
+  assert(/What the ledger will not take from this update/.test(ui), 'and does not call every refusal a cap cut');
   assert(/XP held by the cap, paying out on later turns/.test(ui), 'the export carries it, so a file can be audited');
 })();
 
@@ -797,6 +797,115 @@ assert(API.buildChat(character, session, messages, settings).some(m => m.role ==
 assert(API.buildPrompt(character, session, messages, settings).includes('PLAYER RPG STATUS'));
 /* A chat that is not being tracked contributes no ledger block at all. */
 assert(!API.buildPrompt(character, { rpgStatus: Object.assign({}, status, { enabled: false }) }, messages, settings).includes('PLAYER RPG STATUS'));
+
+/* v1.48.30 — skills and attributes behave like the bag: names that mean the same thing
+   are one entry, changes that cannot be made are said out loud, and a stat the model wants
+   raised is raised by the app instead of guessed at. All of it asserted against the shipped
+   functions, not against a paraphrase of them. */
+function loadAppHelpers() {
+  const src = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/app.js'), 'utf8');
+  function one(name) {
+    const at = src.indexOf('  function ' + name + '(');
+    assert(at !== -1, 'app.js still owns ' + name);
+    const end = src.indexOf('\n  }', at);
+    assert(end > at, name + ' still closes as a plain top-level function');
+    return src.slice(at, end + 4) + '\n';
+  }
+  const box = { console, JSON, Math, Date, Object, Array, String, Number, RegExp, isNaN, parseInt, parseFloat };
+  box.globalThis = box;
+  vm.runInNewContext(
+    ['rpgAttrLine', 'rpgAttrPair', 'parseRpgAttributes', 'rpgUnreadableAttrs', 'rpgClipped'].map(one).join(''),
+    box, { filename: 'rpg-attr-helpers.js' }
+  );
+  return box;
+}
+const helpers30 = loadAppHelpers();
+/* A pasted bullet is decoration on the line, not part of the stat's name. */
+assert(JSON.stringify(helpers30.parseRpgAttributes('- Strength: 10')) === '{"Strength":"10"}',
+  'a bullet no longer becomes part of an attribute name');
+assert(JSON.stringify(helpers30.parseRpgAttributes('* Vigilance: 2\n2) Second wind: 1')) === '{"Vigilance":"2","Second wind":"1"}',
+  'stars and list numbers are stripped the way the Skills box strips them');
+assert(JSON.stringify(helpers30.parseRpgAttributes('Strength :   15')) === '{"Strength":"15"}',
+  'the spacing round the colon still does not matter');
+assert(helpers30.parseRpgAttributes('Strength 10').Strength === undefined,
+  'a stat with no colon is still not a stat');
+assert(helpers30.rpgUnreadableAttrs('Strength: 10\nStrength 12\n').join('|') === 'Strength 12',
+  'and the sheet finds the line that would have eaten it, naming that line');
+assert(helpers30.rpgClipped('a\nb\nc', 2) === 1 && helpers30.rpgClipped('a\nb', 2) === 0,
+  'a save counts the lines the cap will cut');
+
+function apply30(status, changes, limit) {
+  return API.rpgApplyUpdate(Object.assign({
+    enabled: true, level: '1', xp: 0, rule: 'manual',
+    attributes: {}, skills: [], notes: [], inventory: []
+  }, status), changes, limit || {});
+}
+/* `attributes add` is a raise, done by the app on the number it is handed. */
+const raise30 = apply30({ attributes: { Strength: '11' } }, [{ field: 'attributes', op: 'add', key: 'Strength', value: '2' }]);
+assert(raise30.status.attributes.Strength === '13' && !raise30.dropped.length,
+  'an add on a held stat computes the total and refuses nothing');
+const dropCase30 = apply30({ attributes: { Strength: '11' } }, [{ field: 'attributes', op: 'add', key: 'strength', value: '2' }]);
+assert(dropCase30.status.attributes.Strength === '13' && Object.keys(dropCase30.status.attributes).length === 1,
+  'a lower-case name raises the stat it means instead of writing a second one beside it');
+const setCase30 = apply30({ attributes: { Strength: '11' } }, [{ field: 'attributes', op: 'set', key: 'STRENGTH', value: '15' }]);
+assert(setCase30.status.attributes.Strength === '15' && Object.keys(setCase30.status.attributes).length === 1,
+  'and a set overwrites in the ledger spelling, not in the spelling of the reply');
+const rmCase30 = apply30({ attributes: { Strength: '11', Agility: '8' } }, [{ field: 'attributes', op: 'remove', key: 'strength' }]);
+assert(rmCase30.status.attributes.Strength === undefined && rmCase30.status.attributes.Agility === '8' && !rmCase30.dropped.length,
+  'a remove in any case deletes the stat the ledger holds, with nothing to say about it');
+/* Every refusal is a sentence the player reads — none of them invents a value. */
+const noStat30 = apply30({ attributes: { Strength: '11' } }, [{ field: 'attributes', op: 'add', key: 'Charisma', value: '+3' }]);
+assert(noStat30.dropped.length === 1 && /holds no Charisma to add to/.test(noStat30.dropped[0]) &&
+  JSON.stringify(noStat30.status.attributes) === '{"Strength":"11"}',
+  'an add on a stat that is not there refuses the line instead of creating it');
+const word30 = apply30({ attributes: { Mood: 'wary' } }, [{ field: 'attributes', op: 'add', key: 'Mood', value: '2' }]);
+assert(word30.dropped.length === 1 && /not a number to add to/.test(word30.dropped[0]) && word30.status.attributes.Mood === 'wary',
+  'a stat that holds a word is left holding that word, with the reason beside it');
+const part30 = apply30({ attributes: { Strength: '11' } }, [{ field: 'attributes', op: 'add', key: 'Strength', value: '1.5' }]);
+assert(part30.dropped.length === 1 && /not a whole number/.test(part30.dropped[0]) && part30.status.attributes.Strength === '11',
+  'a fraction is refused rather than rounded by the app on someone else\u2019s behalf');
+const zero30 = apply30({ attributes: { Strength: '11' } }, [{ field: 'attributes', op: 'add', key: 'Strength', value: '0' }]);
+assert(zero30.dropped.length === 1 && /change of zero/.test(zero30.dropped[0]), 'and so is a change of nothing');
+const big30 = apply30({ attributes: { Strength: '999999' } }, [{ field: 'attributes', op: 'add', key: 'Strength', value: '5' }]);
+assert(big30.status.attributes.Strength === '1000000' && big30.dropped.length === 1 && /stops at 1000000/.test(big30.dropped[0]),
+  'a total the ledger cannot store is applied as far as it fits and says so');
+/* Skills are held once, and both ways of missing are narrated. */
+const dup30 = apply30({ skills: ['Devour'] }, [{ field: 'skills', op: 'add', value: ' devour ' }]);
+assert(dup30.status.skills.join('|') === 'Devour' && dup30.dropped.length === 1 && /already counts Devour/.test(dup30.dropped[0]),
+  'an add of a skill the ledger holds is the ledger\u2019s spelling, and says so in words the app is allowed to say');
+const miss30 = apply30({ skills: ['Devour'] }, [{ field: 'skills', op: 'remove', value: 'Flight' }]);
+assert(miss30.status.skills.join('|') === 'Devour' && miss30.dropped.length === 1 && /holds no such skill/.test(miss30.dropped[0]),
+  'and taking out a skill that was never there is not silence');
+const add30 = apply30({ skills: ['Devour'] }, [{ field: 'skills', op: 'add', value: 'Stealth' }]);
+assert(add30.status.skills.join('|') === 'Devour|Stealth' && !add30.dropped.length, 'a new skill arrives without a fuss');
+/* Notes are the player\u2019s own sentences, and exact strings is the right rule for them. */
+const notes30 = apply30({ notes: ['Oath'] }, [{ field: 'notes', op: 'add', value: 'oath' }]);
+assert(notes30.status.notes.join('|') === 'Oath|oath' && !notes30.dropped.length,
+  'notes still keep exact strings — the app will not decide what two sentences mean');
+/* A raise reaches the sheet at all: the parser keeps the line, so the player can read it. */
+const parsed30 = API.parseRpgUpdate('<rpg_update>' + JSON.stringify({
+  reason: 'The giant blood is drunk', changes: [{ field: 'attributes', op: 'add', key: 'Strength', value: 2 }]
+}) + '</rpg_update>');
+assert(parsed30 && parsed30.changes.length === 1 && parsed30.changes[0].op === 'add',
+  'an `attributes add` survives parsing — a line dropped here never becomes a proposal at all');
+const labelBox30 = { console, JSON, Math, String, Number, Object, Array, RegExp };
+labelBox30.globalThis = labelBox30;
+{
+  const src30 = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/app.js'), 'utf8');
+  const at30 = src30.indexOf('  function rpgChangeLabel(change) {');
+  assert(at30 !== -1, 'app.js still owns rpgChangeLabel');
+  const end30 = src30.indexOf('\n  }', at30);
+  vm.runInNewContext(src30.slice(at30, end30 + 4) + '\nglobalThis.label = rpgChangeLabel;', labelBox30,
+    { filename: 'rpg-change-label.js' });
+}
+assert(labelBox30.label(parsed30.changes[0]) === 'Raise Strength by 2',
+  'the sheet names a raise a raise, not an arrow to a total nobody computed');
+assert(labelBox30.label({ field: 'attributes', op: 'add', key: 'Vigor', value: '-3' }) === 'Lower Vigor by 3',
+  'and a negative raise is a lowering in the same sentence shape');
+assert(labelBox30.label({ field: 'attributes', op: 'set', key: 'Strength', value: '15' }) === 'Strength \u2192 15',
+  'a set keeps its old wording — v1.48.22 players read that arrow every day');
+assert(labelBox30.label({ field: 'skills', op: 'add', value: 'Stealth' }) === 'Add Skill: Stealth',
+  'and skills keep theirs; the case rule changed matching, not the vocabulary');
 
 const views = {
   console, JSON, Math, Date, Promise, Object, Array, String, Number, RegExp, Error,
