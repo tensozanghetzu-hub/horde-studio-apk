@@ -40,8 +40,27 @@ asserted), and the `| rule setting |` row's curve reads `20 max:40` and not `man
 it compares shipped assets against the APK, `diagnose.js` is new and `app.js` moved, so it goes green the moment
 this version is built.
 
-**Ship state.** v1.48.34, versionCode 238, `tools/stamp-version.py stamp` run, same signing key, no reinstall.
-Not built in the sandbox before this entry was written — see the next entry for the build.
+**Ship state.** v1.48.34, versionCode 238, `tools/stamp-version.py stamp` run, same signing key
+(`a1b0e423…105f6`, verified against `apk-build/signing-identity.txt` by `build.sh`), no reinstall.
+Built here: `HordeStudio-v1.48.34.apk`, sha256 `e4c99be0cc8fa3a42b4aaa2339e9939568fd0672f2ead4c30f7a9167eed4fc0f`
+— identified by hash, not by size — 630,317 bytes on the wire. Assets inside it match the tree file for file
+(`diff -rq` clean), and the packaged `diagnose.js` carries the `rpgRuleInput(nr)` fix, `app.js` carries
+`Diagnose this chat` + `data-a="diagnose"` + `Diagnose.factsFor`, `index.html:232` loads the module, `store.js`
+says 1.48.34 and `sw.js` caches `horde-studio-v1.48.34`. Whole battery 147/147 green after the build — including
+`version-consistency-test.js`, which was the gate that had been red. `python3 tools/mutation-check.py` run whole
+for the first time in three rounds: **253 killed, 0 survived, 0 anchors lost** (it refuses a whole run while any
+named suite is red, so the rebuild was what unlocked it).
+
+**Publish record (same turn).** `sync-github.sh` pushed `8b5add6..0ac184d`; the release workflow created tag
+`v1.48.34` with both assets (`HordeStudio-latest.apk` and `HordeStudio-v1.48.34.apk`, 630,317 bytes each; the
+downloaded copy hashes to the build above) and 4,139 characters of notes from `RELEASE-NOTES.md`. Pages
+`version.json` re-read after publishing: `apk 1.48.34 / code 238 / web 1.48.34 / rev ff0210a78fed / 26 files`.
+`build-channel.py` printed `channel (no Pages address yet)` because it runs before the sandbox re-adds the git
+remote, and that is the one place the address comes from — harmless here, since `update.js:16` already holds
+`https://tensozanghetzu-hub.github.io/horde-studio-apk/`, which `bake_default_url` leaves alone rather than
+clearing. What the record does not cover: nothing in this release has been run on a phone yet. The stamps exist
+only once this build is installed, and the first `.hordiag.md` that says anything new is the one the player
+uploads from a chat played after it.
 
 ## v1.48.33 — a refusal names the deed, and an event with no number under it is scenery
 
