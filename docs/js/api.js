@@ -2370,7 +2370,45 @@
     var one = n === 1;
     var sum = entries.reduce(function (k, e) { return k + e.xp; }, 0);
     var last = entries[entries.length - 1];
-    var what = last ? (rpgAwardText(last) || ((last.xp >= 0 ? '+' : '') + last.xp + ' XP')) : '';
+    /* Name the DEED, not only the amount, and name each one exactly once. A round-38
+       export is what this is for: turn 15 paid “Clearing three goblins at the edge
+       gate” and turn 17 — whose story opened a DIFFERENT gate with two orcs that were
+       never fought — paid the identical reason again, +30 for the same event, level 4
+       off 60 XP. Nothing in the ask told the model that event was closed: this line
+       quoted the most recent award whole and then forbade copying its AMOUNT, which is
+       the single part a re-count of the same deed would not have had to copy. So the
+       amount stays in the sentence above and the deed lives here, once — a string that
+       appears twice in one block reads more like an example to reuse than a list of
+       what is finished. */
+    var deeds = [], seenDeeds = [];
+    for (var q = entries.length - 1; q >= 0 && deeds.length < 3; q--) {
+      var en = entries[q];
+      if (!en || Number(en.xp) <= 0) continue;   /* a refused or zero row sets no precedent */
+      /* Bounded where the log bounds it — rpgAwardIn already trimmed the reason to 200
+         and squeezed its whitespace — so no second, different limit is invented here. */
+      /* The reason is the deed. A row from an older chat has no reason, only the label,
+         and when the label is nothing but the amount it names no event at all — listing
+         “+15 XP” as a closed deed would be noise dressed as a warning, and the fold
+         below would treat every two such rows as the same event. A label that says more
+         than the number (a bag or note change rides on it) is still worth naming. */
+      var lbl = String(en.label || '').trim();
+      var deed = String(en.reason || '');
+      if (!deed && !/^[+-]?\d+ XP$/.test(lbl)) deed = lbl;
+      if (!deed) continue;
+      /* Folded on the DEED alone, on purpose the other way round from the refusal
+         list above: `declined` must keep +30 for a traversal apart from +30 for a
+         slay, because what is refused there is a number for a kind of event, and the
+         label is what carries it. Here the number is the thing being warned about —
+         the deed was paid at some price, and a proposal that re-prices it at another
+         is still a re-count, so keying on the label would let +25 through under the
+         very name the ledger already holds. */
+      var dk = deed.toLowerCase();
+      if (seenDeeds.indexOf(dk) >= 0) continue;
+      seenDeeds.push(dk);
+      deeds.push('\u201c' + deed + '\u201d');
+    }
+    var what = !last ? '' : (deeds.length ? ((last.xp >= 0 ? '+' : '') + last.xp + ' XP')
+      : (rpgAwardText(last) || ((last.xp >= 0 ? '+' : '') + last.xp + ' XP')));
     var line = 'APPROVED BY THE PLAYER in this chat: ' + (one ? 'one' : String(n)) +
       ' of your proposals ' + (one ? 'was' : 'were') + ' accepted';
     if (!one && entries.length) line += ', ' + (sum >= 0 ? '+' : '') + sum + ' XP in total';
@@ -2386,6 +2424,10 @@
       var shown = entries.length ? 'the total above cannot show ' + (quiet === 1 ? 'it' : 'them')
         : 'no number above reflects ' + (quiet === 1 ? 'it' : 'them');
       line += ' ' + who + ' for something other than XP, so ' + shown + '.';
+    }
+    if (deeds.length) {
+      line += ' Already settled and paid for in this chat: ' + deeds.join(', ') +
+        '. An event on that list is closed — the ledger holds it, so a later reply that only walks past it, loots it or re-describes it earns nothing, and a new proposal must be for a different event this reply actually narrates.';
     }
     line += ' A yes here is not a promise about the next one: score this event on the scale the ' +
       'stated rules give it, and never copy a past amount.';

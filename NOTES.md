@@ -1,5 +1,52 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.37 — the transcript answered the harder question: one deed, priced twice, and no sentence anywhere saying it was closed
+
+**Why.** v1.48.36 closed the missing card as a swipe and left one loose end: reply 9 of the device pair carried
+`promptChars 10` and a second `+30 XP`, and I asked what those ten characters were. The answer came as the plain
+transcript — `uploads/Solo_Leveling_RPG_ledger-ready-Registration_Request_Freelance_Hunter.md`, 7,857 B, 92 lines,
+exported 8:15:11 PM — and it was `I continue`, not a request to price the same fight again. Which is worse, not
+better: the prose on that turn opens *another* gate (`The purple sky dims as another gate pulses open behind you …
+two green orcs shamble forward`) where nothing falls, and the award attached to it repeats the previous turn's
+byte for byte — `*(+30 XP “Clearing three goblins at the edge gate” · turn 17 → 60 XP · level 4)*` against the
+`· turn 15 → 30 XP · level 2` line under `I loot the bodies`. `state applied` twice, `rule '20 XP per level' ·
+ruleCap 40`, standing `level 4 · 60 into it`. One deed, paid for twice, with the player's yes on both.
+
+**A working hypothesis of mine, dropped on the way.** I had assumed the `· turn 15` in the note meant a second award
+renderer, since `rpgLedgerNotes` writes `API.rpgAwardText(e) + ' \u2192 ' + total + ' XP' + ' · level ' + \u2026`
+(`app.js:2935`) with no `turn` in it. There is one renderer: `rpgAwardText` itself appends `· turn N`
+(`api.js:1982`), beside the reason at 1980 and the speaker at 1981. That matters for evidence hygiene — note text
+proves nothing about double payment, since a row can only produce one note; the *totals* do (30, then 60), and so does
+`ruleCap 40` sitting beside two 30s on consecutive turns.
+
+**The channel.** `rpgApprovedLine` (`api.js:2371-2427`) is the only place in the request that holds the exact deed
+string, and it quoted it whole inside a sentence that then forbade copying *the amount* — the one component a re-count
+of the same event has no use for. `what = rpgAwardText(last)` was the culprit line, and `never copy a past amount`
+the one rule the duplicate did not violate. The `declined` list has had the right shape since v1.48.33: fold by deed
+(`label.toLowerCase() + '@@' + why.toLowerCase().slice(0, 40)`, `api.js:2090`) and tell the model `do not offer again
+in this chat`. The approved side had a number.
+
+**The fix, and the veto I took back out.** Shipped: the settled deeds are now named as closed, each one exactly once,
+and `what` degrades to `+30 XP` when there is a deed list to carry the name — three most recent, newest first, rows
+with `xp <= 0` or a `cut` skipped because a veto is not a precedent, a label that is nothing but `+15 XP` treated as
+naming no event at all, the reason bounded by `rpgAwardIn`'s own 200 and by nothing else. Folded on the **deed
+alone**, deliberately the other way round from `declined`: what is refused there is a number for a kind of event, what
+is settled here is an event, and keying on the label would have let a `+25` re-count through under the very name the
+ledger holds. Written and then removed: the mirror check in `rpgApplyUpdate` that zeroes a duplicate award and
+reports it on the row like `the ledger holds no such item, so nothing was taken out`. It decides a proposal, which
+the app must not do, and it would be wrong when the goblins genuinely come back — only the prose knows, and the
+player reads the prose. So the card still asks and the tap still pays; the ask now says what the ledger already holds.
+
+**Gates.** `tests/rpg-status-test.js` +14 assertions on the clause (named once; not quoted in the amount clause;
++30 and +25 for one deed fold to one entry with the newest wording kept; four deeds print three, newest first; a cut
+row and a bare-amount row list nothing; one line only), 356 assertions in the file before this round and 370 after,
+0 failed. `rpg-log-test.js` 54, `transcript-rpg-test.js` 73, `rpg-progression-test.js` 63, `card-rpg-doc-test.js` 130,
+`diagnose-test.js` 114, all 0 failed; `tools/mutation-check.py` **261 → 267 entries**, the six new breaks killed
+individually with `--only`. `tests/version-consistency-test.js` is what makes an `api.js` edit incomplete until
+`build.sh` and `build-channel.py` have run: it opens the APK on the channel and compares `assets/js/app.js` and
+`assets/js/api.js` with the tree byte for byte, so a release whose version string is new and whose code is last
+week's fails the run (it caught this one at `1 != 2` before the stamp, and passes at 2/2 after).
+
 ## v1.48.36 — two exports of one chat, 37 seconds apart, retired a fingerprint and a label
 
 **Why.** The instruction at the end of v1.48.35 was: update, diagnose the same chat *before* sending anything, then

@@ -1033,4 +1033,74 @@ assert(API.rpgAwardText({ xp: 20, label: '+20 XP' }).trim() === '+20 XP', 'an XP
 assert(API.rpgAwardText({ xp: 60, label: '+60 XP', cut: ['the cap would not fit 20 XP'] }).includes('(cut down: the cap would not fit 20 XP)'),
   'a trimmed award still says so, and in the same words the sheet used');
 
+/* v1.48.37: the settled-deed list. The device exports of round 36 showed one deed
+   priced twice — +30 XP \u201cClearing three goblins at the edge gate\u201d on turn 15, then
+   the same reason again on turn 17, whose story opened a different gate and fought
+   nothing at all \u2014 level 4 off 60 XP. The ask had said never copy a past AMOUNT, which
+   is the one part a re-count of the same event does not need. So the paid deeds are now
+   named, once each, as closed. */
+const paidRow = function (xp, reason, at) {
+  return {
+    role: 'assistant', text: 'x', rpgProposalState: 'applied',
+    rpgAward: { xp: xp, from: 0, at: at, label: '+' + xp + ' XP', reason: reason }
+  };
+};
+const GOBLINS = 'Clearing three goblins at the edge gate';
+const twicePaid = API.rpgApprovedLine([paidRow(30, GOBLINS, 15), paidRow(30, GOBLINS, 17)]);
+assert(twicePaid.split('\n').length === 1, 'the settled list cannot grow the prompt a second line');
+assert(/Already settled and paid for in this chat: \u201cClearing three goblins at the edge gate\u201d\./.test(twicePaid),
+  'the deed the ledger already paid for is named as closed');
+assert.strictEqual((twicePaid.match(/Clearing three goblins at the edge gate/g) || []).length, 1,
+  'and named once, so the block holds no copyable sentence carrying that string');
+assert(/the most recent was \+30 XP\./.test(twicePaid),
+  'the number the ledger moved is still stated, without the deed riding on it');
+assert(!/the most recent was \+30 XP \u201c/.test(twicePaid),
+  'which is exactly the clause that used to quote it whole');
+/* A re-price of the same event folds with it, because the thing that is closed is the
+   event: keying on the label as `declined` does would let +25 through under a name the
+   ledger already holds, which is how the round-38 duplicate would keep arriving. */
+const repriced = API.rpgApprovedLine([paidRow(30, GOBLINS, 15), paidRow(25, '  clearing three goblins at the edge gate ', 17)]);
+assert(/settled and paid for in this chat: \u201cclearing three goblins at the edge gate\u201d\./.test(repriced),
+  'two prices for one deed are one closed deed, spacing and case aside (the newest wording is the one kept)');
+assert.strictEqual((repriced.match(/goblins at the edge gate/gi) || []).length, 1,
+  'and the fold leaves the string nowhere else in the line to be copied back');
+assert(/\+55 XP in total/.test(repriced), 'while the total still says what was actually paid');
+/* Distinct deeds are all listed, newest first, and only three of them: this is one line
+   of a request, not a changelog. */
+const three = API.rpgApprovedLine([
+  paidRow(20, 'Reaching the second gate', 3),
+  paidRow(30, GOBLINS, 15),
+  paidRow(10, 'Surviving the ambush', 19),
+  paidRow(5, 'Finding a copper coin', 21)
+]);
+assert(/: \u201cFinding a copper coin\u201d, \u201cSurviving the ambush\u201d, \u201cClearing three goblins at the edge gate\u201d\./.test(three),
+  'the three most recent settled deeds, newest first');
+assert(!/Reaching the second gate/.test(three), 'and no fourth: the older ones are out of the window');
+/* A row that paid nothing sets no precedent — it is the record of a veto, and a veto is
+   not a reason to refuse the deed a turn later. */
+const vetoOnly = API.rpgApprovedLine([{
+  role: 'assistant', text: 'x', rpgProposalState: 'applied',
+  rpgAward: { xp: 0, from: 0, at: 4, label: '+40 XP', reason: 'Slaying the red orc', cut: ['the cap would not fit 40 XP'] }
+}]);
+assert(!/Already settled/.test(vetoOnly), 'a cut award is not a paid deed');
+assert(/one of your proposals was accepted/.test(vetoOnly), 'while it still counts as an approval');
+/* A chat whose rows were written before reasons travelled with them has nothing to name,
+   and must say nothing rather than recite the amount back as a deed. */
+/* And the fallback keeps its plumbing. With no deed listable, the amount clause is
+   `rpgAwardText(last)`, the same sentence the log and the sheet print, so a remainder the
+   cap banked still shows up here; a hand-rolled "+N XP" would quietly drop it. */
+const fallbackEcho = API.rpgApprovedLine([{
+  role: 'assistant', text: 'x', rpgProposalState: 'applied',
+  rpgAward: { xp: 5, from: 0, at: 7, label: '+5 XP', cut: ['the cap left 15 XP in the bank'] }
+}]);
+assert(/the most recent was \+5 XP \u00b7 turn 7 \(cut down: the cap left 15 XP in the bank\)\./.test(fallbackEcho),
+  'with no deed to name, the amount clause keeps the ledger’s own sentence rather than a hand-rolled one');
+const noReason = API.rpgApprovedLine([{
+  role: 'assistant', text: 'x', rpgProposalState: 'applied',
+  rpgAward: { xp: 15, from: 0, at: 13, label: '+15 XP' }
+}]);
+assert(!/Already settled/.test(noReason), 'a bare amount names no event, so nothing is listed as closed');
+assert(/the most recent was \+15 XP \u2014/.test(noReason) === false && /the most recent was/.test(noReason),
+  'and that row falls back to the wording it always had');
+
 console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, counted bag with a visible remainder, a log line that keeps the changes beside an award, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');

@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.36
+# Horde Studio — Mobile (Android) · v1.48.37
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,9 +6,22 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.36](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.37](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
+
+> **One deed, paid twice.** The pair of phone reports closed the missing card as a swipe and left one number
+> unexplained: `promptChars 10`, the turn `I continue`. The plain transcript that came back with it answers the harder
+> question. That turn's story opens a *different* gate where nothing falls, and the award attached to it repeats the
+> previous turn's word for word — `+30 XP “Clearing three goblins at the edge gate”` paid on turn 15 and paid again on
+> turn 17, `level 4 · 60 into it` under a 40-XP-a-turn cap. Nothing in the ask had ever said the first deed was
+> *closed*: the only line holding that exact string quoted it as an example (`the most recent was +30 XP “…”`) and
+> then forbade copying **the amount**, which is the one part a re-count does not need. **v1.48.37** names the settled
+> deeds instead — three most recent, newest first, folded on the deed so a `+25` for a paid event is the same closed
+> event, rows that paid nothing excluded, a bare `+15 XP` treated as naming no event — and stops quoting the deed in
+> the amount clause, so the string appears once, in the warning. What it deliberately does not do is veto anything: the
+> card still asks and your tap still pays, because sometimes the goblins really do come back and only the prose knows.
+> No stored XP is rewritten and no duplicate is refunded.
 
 > **Two exports of one chat, 37 seconds apart, and what they gave back.** The same-chat test came back with an answer
 > and two corrections. The answer: the one reply that had a block the parser read, a line standing to be offered, and no
@@ -53,7 +66,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.36 needs no reinstall: ⋮ → App updates → Check for update**.
+> *unrecorded*, not *nothing happened*. **v1.48.37 needs no reinstall: ⋮ → App updates → Check for update**.
 
 Tap this on your phone and it downloads without any further clicking:
 

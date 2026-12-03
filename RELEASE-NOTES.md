@@ -1,54 +1,69 @@
-**Nothing to install.** v1.48.36 is signed with the same key as v1.42.0 through v1.48.35, and it fixes two things the
-first pair of phone reports proved about the diagnosis itself. Take it through **Settings → App updates → Check for
-update** (the app also applies it by itself on the next start).
+**Nothing to install.** v1.48.37 is signed with the same key as v1.42.0 through v1.48.36, and it fixes the one real defect
+the phone reports exposed once the missing card turned out to be a swipe: **the same deed paid for twice**. Take it through
+**Settings → App updates → Check for update** (the app also applies it by itself on the next start).
 
-## What the second report said, and the two lies it caught in my own instrument
+## The duplicate award, and the sentence that was never in the ask
 
-**First, the answer to the question.** You ran the test as planned: update, **⋮ → Diagnose this chat** on the same chat
-before sending anything, then one message, then the diagnosis again. The first file settled the case that eleven
-rounds were about. Reply 3 — `1,064 characters · block read · 1 line · state none` — prints **`no card: swiped`**. The
-model *did* emit that block, the app *did* build a card from it, and swiping to another take deleted the card along
-with the take it belonged to (`app.js:7014-7021`). Nothing was lost by the app and nothing was refused by the model. So of
-the nine replies in that chat, six are a model that had nothing to settle on the turn, one is a card you approved, one
-is a card you swiped away from, and one predates the stamps. **`unoffered` — the row that would have meant a bug —
-appears nowhere.**
+**What your transcript proved.** I had asked what the ten characters of reply 9 were, and guessed either a deliberate
+re-price or a lazy reason label. It was neither: the turn is `I continue`, and the story on it opens a *different* gate
+with two orcs that are never fought. The award attached to it is byte-identical to the previous turn's —
 
-> · reply 9, the one you sent after updating, is the first end-to-end measurement this project has had: `mode normal`
-> recorded on the phone, block at 68% through a 397-character reply, `changes 1`, `state applied`, and
-> **`answered after 6s (median of 1 timed, 1 from before this build)`** — the tap time working, on your ledger, on
-> your device, six seconds from the offer to your yes.
+```
+*(+30 XP “Clearing three goblins at the edge gate” · turn 15 → 30 XP · level 2)*     I loot the bodies
+*(+30 XP “Clearing three goblins at the edge gate” · turn 17 → 60 XP · level 4)*     I continue
+```
 
-**And the two files disagreed about something that had nothing to do with your chat, which is how two defects in the
-instrument got caught.**
+`state applied` both times, `level 4 · 60 into it`, under a rule that caps a turn at 40. One deed, priced twice, and the
+player paid the second one. So the card question is closed and this is the live one, from the same two files.
 
-> **1 · The fingerprint was moving for the wrong reason.** `ahr5k0` in the first file, `tqkbwa` in the second, 37
-> seconds apart, with the card untouched and the rule untouched. The hash covers the ask, and the ask quotes your
-> ledger back at the model — the approved line, the bank, the refusals — so *one approval is enough to change it*. A
-> number that moves when you play cannot attribute a card edit, which is the only job it was built for. There are now
-> **two** hashes: the run hash, unchanged, which is correct for "were these two replies made under identical
-> instructions", and a **card hash** over the rule text and the card's post-history alone, which is the one to compare
-> between chats. The test for this is the real case: play a chat on, the run hash moves, the card hash does not, and
-> one word added to the card moves both.
-> **2 · A swiped row was mixing two takes in one line.** The stamp lives on the take that was *generated*; a swipe
-> replaces the stored text with a different take. So `chars`, `blk` and `at%` on that row came from one text while the
-> quoted tail came from another — and the file never said so. A swiped row now prints its own provenance: `take 2 of 2
-> selected · generated take 1,064 characters, the text now stored 172`, followed by which of the two each number
-> belongs to.
-> **3 · `swiped` was claiming more certainty than an old row can carry.** A re-roll and a swipe both leave the take
-> index off zero, and no timing trick separates them (a stamp is always younger than its row by the whole generation
-> wait — seconds to minutes). Only the `mode` field does, and rows written before v1.48.35 don't have one. So an old
-> row now says **`swiped-or-reroll`** — *the card went with the take, or the new take was never offered one; both are
-> the app behaving as designed, and this file cannot tell which* — instead of picking. Reply 3 of your first report
-> will read that way on the next export, and it is the honest version of what it says today.
+**What the ask was actually saying.** One place in the whole request holds that exact deed string, and it was holding
+it up as an example:
 
-**One sentence got less alarmist too.** Two ask lengths in one chat used to print "these rows are not comparable to one
-another". Yours did exactly that — 4,914 on the old replies, 5,440 on the new one — and the reason is benign: the ask
-grows because it quotes what you approved. It now says so, names both ends, and reserves its concern for the one thing
-a row can actually prove: if the **reply cap** itself differs between rows, that is said out loud as
-`the reply cap itself moved during this chat: 400 → 300 tokens`, because a reply written near the smaller number really
-did have less room.
+> APPROVED BY THE PLAYER in this chat: one of your proposals was accepted **— the most recent was +30 XP “Clearing
+> three goblins at the edge gate”.** A yes here is not a promise about the next one: score this event on the scale the stated
+> rules give it, **and never copy a past amount.**
 
-**What did not change:** the card, the ask, the ledger, or anything that decides a proposal. Still detection only.
-Card-side wording stays where eleven rounds left it — a sentence that authorises an action cannot also be the sentence
-that withholds it — and this release has nothing to add to that argument, because the last missing card in the only
-real-world file we have turned out to be a swipe.
+The ban covers the *amount* — the one component a re-count of the same event does not need to copy. The deed is what it
+repeats, and nothing anywhere said the deed was finished. The refusal side of the ledger has had that half for four
+releases (`REFUSED BY THE PLAYER, do not offer again in this chat`, folded by deed so a number cannot hide behind a new
+phrasing). The approval side had an amount.
+
+**The fix is one clause, and it names each settled deed exactly once.** The amount stays in the first sentence; the
+deed moves into a list of what is closed:
+
+> APPROVED BY THE PLAYER in this chat: one of your proposals was accepted — the most recent was +30 XP. **Already
+> settled and paid for in this chat: “Clearing three goblins at the edge gate”. An event on that list is closed — the
+> ledger holds it, so a later reply that only walks past it, loots it or re-describes it earns nothing, and a new
+> proposal must be for a different event this reply actually narrates.** A yes here is not a promise about the next
+> one: score this event on the scale the stated rules give it, and never copy a past amount.
+
+Four rules in that list are deliberate, because it is model-visible text: the three most recent deeds, newest first —
+one line of a request, not a changelog (the sample above costs 540 → 556 characters, and this whole clause is 220);
+folded on the **deed alone**, so a re-price of a paid event folds with it, which is the opposite of how `declined`
+folds and for the opposite reason (a refusal is a number for a kind of event, a payment is an event); rows that paid
+nothing are skipped, since a cap veto is not a precedent; and a row whose only text *is* a bare `+15 XP` names no
+event, so nothing is listed — older chats read exactly as they did.
+
+**What I did not ship.** The tempting version was a check inside `rpgApplyUpdate` that refuses the second payment
+outright and says so on the row, in the same shape as `the ledger holds no such item, so nothing was taken out`. I
+wrote it, tested it, and removed it. It decides a proposal, which this app does not do — and it would be wrong on the
+one case that matters: sometimes the goblins really do come back, only the prose knows, and the reader of the prose is
+you. The card still appears on a duplicate. A tap still pays it. The app's job is to make sure the model is not the
+only party that does not know the ledger already holds that event.
+
+**What did not change:** the stored ledger, your XP, your level, the card's own wording, or how a proposal is parsed.
+This chat stays at 60 XP and level 4 — nothing here refunds a duplicate, and no later version will rewrite a history
+you approved. Detection stayed detection-only in every place it matters; for the first time in this thread the ask
+itself gained a sentence, because a measurement said the ask was the channel the duplicate travelled through.
+
+**Gates.** `tests/rpg-status-test.js` gained 14 assertions over the new clause (356 in the file before, 370 after) and passes; `rpg-log-test.js` 54,
+`transcript-rpg-test.js` 73, `rpg-progression-test.js` 63, `card-rpg-doc-test.js` 130, `diagnose-test.js` 114, all 0
+failed; `tools/mutation-check.py` 261 → **267**, each new break killed individually. The build is verified byte for
+byte against the tree by `tests/version-consistency-test.js`, which is the check that stops a release whose version
+string is new and whose code is last week's.
+
+**Two things to watch on the next export, and one call still yours.** (1) The number that settles whether this clause
+earns its place is not the block rate: it is whether any *second* approval ever carries a reason already on the
+settled list. (2) Reply 3 of your first report should now read `swiped-or-reroll` instead of `swiped` — the
+instrument admitting what it cannot know about a row it did not stamp. (3) Swiping away from an unanswered card
+deletes that card silently (`app.js:7014-7021`); a toast is one decision away, and it is your decision.
