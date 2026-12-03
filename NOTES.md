@@ -31,9 +31,17 @@ object that comment's own `remove` example used); the inventory-`add` comment qu
 `v1.48.19` notes on stale level-facts named the test player inside the remembered sentence; and the
 `v1.48.13` note about tags that must not be stripped named the card it was learned from. All five now describe
 the behaviour without the case's nouns, and `grep -in "goblin\|mana stone\|bone dice\|rusted chain\|Blu\|Solo
-Leveling" horde-studio-mobile/js/*.js` returns nothing in the shipped app. The scrub is worth doing because the
-audit that catches card vocabulary in `js/` runs over comments too, and because a comment that cites one chat
-invites the next fix to name it — which is how a private vocabulary ends up in a public binary. `tests/generic-check.js` derives its banned names from the cards on disk, and with
+Leveling" horde-studio-mobile/js/*.js` returns nothing in the shipped app.
+
+**And the class is checked now, not cleaned by hand.** `tests/generic-check.js` derived its banned names from
+cards' *names* only, which could not have caught any of the five: a card on disk does not own the loot a play
+invents, and this card's suggested inventory is empty. It reads the `inventory` lists of the recorded exports
+under `uploads/` too (8 phrases, 4 exports, derived by the same rule that strips a stack count), and it decides
+"this word is app vocabulary, so it may appear" from **comments removed** — prompts, strings and UI text only.
+That last part is the fix: the old filter let a name become "vocabulary" the moment it was written into a
+comment, which licensed every later comment to reuse it. Sabotage-tested — one round-24 item name pasted back
+into an `api.js` comment fails the check by line number; the same name in a fixture's bag with the comment
+removed does not, because a word the prompt needs is a word the app has. `tests/generic-check.js` derives its banned names from the cards on disk, and with
 `character-cards/` holding the rebuilt card it compares 576 card strings against `js/`; that is the check that
 catches this class, and it now runs for real instead of printing `skip`.
 

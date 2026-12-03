@@ -181,6 +181,108 @@ if (derivedNames.size) {
     leaks.slice(0, 6).join('\n         '));
 }
 
+/* v1.48.32: the same idea one field down. A card's ledger opens with a bag —
+   `hs_rpg.rpgStatus.inventory` is what the app suggests as starting items, and
+   `exampleInvites` is what a card offers as sample turns. Both are the play's
+   objects, and a comment or prompt that illustrates a rule with one of them
+   teaches the next reader that naming a chat's loot in shipped code is normal.
+   This was found by hand, grepping api.js for one round-24 item; it is a check
+   now, so it cannot come back. Multi-word names only, and a phrase the shipped
+   code already uses as its own words is vocabulary, not a leak — the same rule
+   that keeps "One Lonely Boarding House" from forbidding "lonely". */
+var COUNT_MARK = /[\u00d7\u2715xX*][ \t]*[0-9]{1,6}[ \t]*$/;   /* the stack count, stripped both sides */
+function uncountOne(s) {
+  var t = String(s || '');
+  var cut = t.search(COUNT_MARK);
+  if (cut > -1) t = t.slice(0, cut);
+  return t.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+const uncount = uncountOne;
+const cardPhrases = new Set();
+const addPhrase = s => {
+  const t = uncount(s);
+  if (t.split(/\s+/).length > 1 && t.length >= 6) cardPhrases.add(t);
+};
+cardDocs.forEach(d => {
+  const rpg = d && d.hs_rpg && d.hs_rpg.rpgStatus;
+  if (rpg && Array.isArray(rpg.inventory)) rpg.inventory.forEach(addPhrase);
+  [d && d.exampleInvites, d && d.example_messages, d && d.cc_design?.exampleInvites]
+    .forEach(list => { if (Array.isArray(list)) list.forEach(addPhrase); });
+});
+/* A card on disk does not know what a play ended up carrying, and it is the play's
+   loot that shows up in a comment. The recorded exports under uploads/roundNN/ are
+   the other half of the dictionary: same derivation (strip the count, keep the
+   name), same rule that the fixture is optional so no release depends on it. */
+let fixtureFiles = 0;
+(function readFixtureDir(dir) {
+  if (!fs.existsSync(dir)) return;
+  fs.readdirSync(dir, { withFileTypes: true }).forEach(e => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return readFixtureDir(p);
+    if (e.name !== 'chat.json') return;
+    let doc = null;
+    try { doc = JSON.parse(fs.readFileSync(p, 'utf8')); } catch (err) { return; }
+    fixtureFiles++;
+    (function walk(node) {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== 'object') return;
+      Object.keys(node).forEach(k => {
+        if (k === 'inventory' && Array.isArray(node[k])) node[k].forEach(addPhrase);
+        else walk(node[k]);
+      });
+    })(doc);
+  });
+})(path.join(ROOT, 'uploads'));
+/* Vocabulary, decided where the app's real vocabulary lives: prompts, strings and
+   UI text. Comments are EXCLUDED on purpose — a name once written into a comment
+   would otherwise "become vocabulary" and license itself (and every later comment)
+   to keep using it, which is exactly how one player's loot ended up cited in three
+   places here. A phrase outside comments is a word the app needs; a phrase inside
+   them is an anecdote. */
+const NO_COMMENT = SHIPPED.map(f => {
+  const p = path.join(JS, f);
+  if (!fs.existsSync(p)) return '';
+  return fs.readFileSync(p, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')      /* block comments */
+    .replace(/(^|[\s({[;,:])\/\/(?![*]).*$/gm, '$1 ');   /* line comments */
+}).join('\n');
+const vocabPlain = uncount(NO_COMMENT);
+/* If the stripping above ever stops stripping, the vocabulary set silently becomes
+   "everything a comment ever mentioned" and this whole check turns decorative. Proven
+   behaviourally, not by regex archaeology: api.js documents its stack notation with
+   the words "not a member of a set" — a phrase that exists in no prompt, string or
+   UI text — so it must vanish from the comment-free view of that same file. */
+const apiRaw = fs.readFileSync(path.join(JS, 'api.js'), 'utf8');
+const apiStripped = apiRaw
+  .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  .replace(/(^|[\s({[;,:])\/\/(?![*]).*$/gm, '$1 ');
+check(apiRaw.indexOf('not a member of a set') !== -1 &&
+      apiStripped.indexOf('not a member of a set') === -1,
+  'the comment-free view drops comment prose (proved on a phrase that lives only in one)');
+const itemLeaks = [];
+cardPhrases.forEach(phrase => {
+  if (vocabPlain.indexOf(phrase) !== -1) return;      /* app's own words */
+  SHIPPED.forEach(f => {
+    const p = path.join(JS, f);
+    if (!fs.existsSync(p)) return;
+    fs.readFileSync(p, 'utf8').split('\n').forEach((line, i) => {
+      if (uncount(line).indexOf(phrase) !== -1) {
+        itemLeaks.push(`${f}:${i + 1} illustrates a rule with a card's item (${phrase}): ${line.trim().slice(0, 80)}`);
+      }
+    });
+  });
+});
+check(itemLeaks.length === 0, 'no shipped line illustrates itself with a card\'s bag or a recorded play\'s loot (' +
+  cardPhrases.size + ' phrases, ' + fixtureFiles + ' exports read)',
+  itemLeaks.slice(0, 6).join('\n         '));
+/* The check must not be vacuous while a fixture is on disk: names are read off the
+   exports by the same rule that reads them off cards, so an empty set with four
+   exports present means the derivation broke, not that the app is clean. */
+if (fixtureFiles) {
+  check(cardPhrases.size >= 3, 'the loot vocabulary is really derived, not hand-typed (' +
+    Array.from(cardPhrases).slice(0, 4).join(', ') + ' …)');
+}
+
 /* Precise leak test: no long run of text from any card kept on this machine
    may appear in the shipped app. Shape-based checks cannot tell an app prompt
    from card prose; this compares against the cards themselves. */
