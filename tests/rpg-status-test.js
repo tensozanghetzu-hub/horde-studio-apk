@@ -173,6 +173,18 @@ assert(/do not carry a row forward to a later reply that only counts, collects o
   'and it forbids deferring a row to a later reply of the same scene');
 assert(/either is read — WHERE inside the reply is free/.test(ask),
   'the freedom and the bound are in one sentence, so they cannot be read apart');
+/* v1.48.33: the enumeration of scoring events was the loose half. Round 30's export
+   has the receipts — 9 approved awards, every one a kill or a learned skill, and 7
+   dismissed proposals whose replies read "You leave the rail yard and walk into the
+   city streets", "You cross the rubble-strewn floor", "You pick up three pebbles".
+   A card clause ("travel, waiting, talk and weather earn nothing") lost to this
+   sentence, so this sentence is what had to change. */
+assert(/SCORED here means the rule states a number for THIS kind of event/.test(ask),
+  'the enumeration is bounded by a test, not extended with more examples');
+assert(/an event-shaped moment with no number under it is scenery/.test(ask),
+  'and it says so in the model\'s own terms, next to the list it qualifies');
+assert(/crossing a floor, arriving, walking into a room, looking, waiting, weather and talk earn nothing/.test(ask),
+  'the traversal set is named here too, because these are the replies the player was made to tap');
 assert(/costs the player one tap to refuse/.test(ask) &&
        /grants nothing by itself: the ledger learns of the story only through your proposals/.test(ask),
   'both halves of the trade are stated: a wrong offer is cheap, and the app cannot count the scene itself');

@@ -2067,12 +2067,27 @@
     /* The refused list is the model's only memory of a dismissal, because the tag
        is stripped from the reply before the reply is stored: without it the same
        +10 comes back every turn for ever. Bounded, newest first, and shown back
-       verbatim — which is why the label is built here and nowhere else. */
+       verbatim — which is why the label is built here and nowhere else.
+       v1.48.33: the label is an AMOUNT ("+30 XP"), and a round-30 export showed what
+       that costs — the player refused +30/+15/+20 and the model answered with +25
+       twice, because a number teaches nothing about which deed was refused. So the
+       reason travels with the entry, and dedup stays on the label: two refusals of
+       "+30 XP" are still one line, and the first one's deed is the one kept. */
     var dec = [];
     (Array.isArray(out.declined) ? out.declined : []).forEach(function (e) {
       var label = String(typeof e === 'string' ? e : (e && e.label) || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-      if (!label || dec.some(function (x) { return x.label === label; })) return;
-      dec.push({ label: label, at: Math.max(0, Math.floor(Number(e && e.at) || 0)) });
+      if (!label) return;
+      var why = String((e && e.reason) || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (!why || why === label) why = '';
+      /* Keyed on the deed as well as the amount, and the key is a PREFIX: a chat
+         saved by the old build has no reason on any row, so those still fold to one
+         entry each, and two refusals of "+30 XP" whose phrasing shares a stem fold
+         too. What must NOT fold is a refused traversal and an approved slay that both
+         happen to cost 30 — keying on the label alone let the newer entry displace
+         the older one and left the model reading "do not offer +30 XP for slaying". */
+      var key = label.toLowerCase() + '@@' + why.toLowerCase().slice(0, 40);
+      if (dec.some(function (x) { return x.key === key; })) return;
+      dec.push({ label: label, reason: why, key: key, at: Math.max(0, Math.floor(Number(e && e.at) || 0)) });
     });
     out.declined = dec.slice(0, 5);
     out.suggestionsEnabled = out.suggestionsEnabled !== false;
@@ -2157,10 +2172,12 @@
       : (rpgStanding(Math.max(0, Math.floor(Number(before.xp) || 0)), rule0).cost || 0));
     /* A refusal writes nothing but the record of itself. The label is built from
        the very changes the player said no to, so what the model is told not to
-       offer again is exactly what was offered. */
+       offer again is exactly what was offered — and so is `o.reason`, the deed the
+       proposal named, which is the half that the label cannot carry. */
     if (o.decline) {
       var dl = rpgDeclinedLabel(changes);
-      var dec = (dl ? [{ label: dl, at: Math.floor(Number(o.at) || 0) }] : []).concat(before.declined || []);
+      var why = String(o.reason || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      var dec = (dl ? [{ label: dl, reason: why, at: Math.floor(Number(o.at) || 0) }] : []).concat(before.declined || []);
       return { status: rpgNormalize(Object.assign({}, before, { declined: dec })), dropped: [], label: dl };
     }
     (changes || []).forEach(function (c) {
@@ -2682,7 +2699,9 @@
     if (drift) lines.push(drift);
     /* The refusals the model cannot otherwise see: its tag is stripped from the
        reply before the reply is stored, so a dismissal leaves no trace. */
-    if (Array.isArray(st.declined) && st.declined.length) lines.push('REFUSED BY THE PLAYER, do not offer again in this chat: ' + st.declined.map(function (d) { return d.label; }).join('; '));
+    if (Array.isArray(st.declined) && st.declined.length) lines.push('REFUSED BY THE PLAYER, do not offer again in this chat: ' + st.declined.map(function (d) {
+      return d && d.reason ? d.label + ' for ' + d.reason : (d && d.label) || '';
+    }).join('; ') + '. A refusal names the deed as much as the number: a row for that deed was refused, so that deed earns no row, and re-pricing it at another number is the same offer.');
     /* The other half of the player's answer, counted off the rows the request is about
        to send rather than off the session: an approval lives on the reply that earned
        it, and that reply is what `rows` holds here (v1.48.16). */
@@ -2724,7 +2743,7 @@
          settles” — and row 35 settled exactly that, kill and all, no block.
          A promise defers to a future reply; only this reply is read; so a
          promise is now explicitly not a proposal. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside the reply is free. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — and SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment with no number under it is scenery: crossing a floor, arriving, walking into a room, looking, waiting, weather and talk earn nothing however grand the room is — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside the reply is free. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');

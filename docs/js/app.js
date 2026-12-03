@@ -2384,7 +2384,7 @@
           (v.curve ? ' · level ' + esc(String(v.level)) + ' at ' + v.xp + ' XP' : '') + '</div>'
         : '';
       var refusedLine = (v.status.declined && v.status.declined.length)
-        ? '<div class="hint">Not offered again after you dismissed them: ' + esc(v.status.declined.map(function (d) { return d.label; }).join('; ')) + '</div>' : '';
+        ? '<div class="hint">Not offered again after you dismissed them: ' + esc(v.status.declined.map(function (d) { return d.label + (d.reason ? ' for ' + d.reason : ''); }).join('; ')) + '</div>' : '';
       var logged = ledger.entries.slice(-8).reverse().map(function (e) {
         return '<div class="opt" style="white-space:normal">' + esc(API.rpgAwardText(e)) + '</div>';
       }).join('');
@@ -2598,7 +2598,7 @@
             (after.status.xpBank ? ' · ' + after.status.xpBank + ' XP held back for later turns' : '') + '</div>' +
           '<div class="hint">' + (after.award ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.' : 'Nothing in this moves your XP, so there is nothing to log.') + '</div>' +
           (after.dropped && after.dropped.length ? '<div class="hint">What the ledger will not take from this update: ' + esc(after.dropped.join('; ')) + '</div>' : '') +
-          (v.status.declined && v.status.declined.length ? '<div class="hint">Dismissed here are not offered again: ' + esc(v.status.declined.map(function (d) { return d.label; }).join('; ')) + '</div>' : ''),
+          (v.status.declined && v.status.declined.length ? '<div class="hint">Dismissed here are not offered again: ' + esc(v.status.declined.map(function (d) { return d.label + (d.reason ? ' for ' + d.reason : ''); }).join('; ')) + '</div>' : ''),
         actions: [
           { label: 'Later', cls: 'ghost', value: null },
           { label: 'Dismiss', cls: 'ghost', value: 'dismiss' },
@@ -2625,7 +2625,7 @@
              is not a refusal and stays out of this list. */
           proposal.state = 'dismissed';
           session.rpgStatus = API.rpgApplyUpdate(session.rpgStatus, proposal.changes, {
-            decline: true, at: session.messageCount || 0
+            decline: true, at: session.messageCount || 0, reason: proposal.reason || ''
           }).status;
         }
         return Promise.all([Store.putSession(session), Store.updateMessage(message)]).then(function () {

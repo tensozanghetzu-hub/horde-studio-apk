@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.32
+# Horde Studio — Mobile (Android) · v1.48.33
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,24 +6,24 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.32](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.33](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-**An award now lands on the reply that earned it, not on the next one.** A fresh play on a ledger-ready card
-> killed three goblins and got nothing for them; the XP appeared two turns later, on the reply that searched
-> the bodies, with the slaying named as its reason. The app's own instruction was the leak: it asks for the
-> block "right after the moment it settles", and a collection scene settles a kill just as well as the fight
-> does, so the model was reading it correctly. v1.48.32 bounds the freedom in the same sentence — where the
-> block sits inside a reply stays free, *which* reply carries it is the reply that narrates the event — and
-> says out loud not to hand a row to a later reply that only counts, collects or sells. Nothing counts for
-> you, nothing is guessed: the veto is unchanged and the ledger still learns only through proposals. And no
-> card's vocabulary is in the app: that sentence, its three new checks and the mutation that proves them are
-> all general, so any scoring card benefits. **It needs no reinstall: Settings → App updates is the
-> update** — and everything v1.48.31 and v1.48.30 brought stands with it: a fact the ceiling cuts says where
-> it was cut and repairs itself on read, award lines keep their changes beside the number, names in
-> `attributes` and `skills` match whatever their case, a raise is computed by the app and a refusal is read
-> in words, and a colonless attribute line bounces the save instead of eating the stat.
+**A refusal now says which deed you refused, and scenery stops being scoreable.** A fresh play put a block on 16 of its
+> 27 replies, and 7 of them were XP for walking — cross a floor, pick up three pebbles, leave the rail yard — every
+> one correctly dismissed by hand, one tap at a time. Two sentences in the app carry that. The list of scoring events
+> is now bounded: *SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment
+> with no number under it is scenery*. And the refused list stopped being a list of amounts: it holds the deed beside
+> the number, so `+30 XP` no longer reads as "never offer 30" and re-pricing a refused moment at `+25` is named for
+> what it is — the same offer. A bug older than this died with it: refusals were folded on the amount alone, so a
+> dismissed traversal could overwrite a dismissed kill of the same price and the model was told off for something you
+> never refused. Nothing counts for you and nothing is guessed: the veto is the only way anything enters the ledger,
+> and your play confirmed it — 220 XP approved, 220 XP held, level 12, no award from a travel reply. **v1.48.33 needs
+> no reinstall: ⋮ → App updates → Check for update** — and everything v1.48.32, v1.48.31 and v1.48.30 brought
+> stands with it: an award lands on the reply that earned it, a fact the ceiling cuts says where it was cut, award
+> lines keep their changes beside the number, names in `attributes` and `skills` match whatever their case, and a
+> colonless attribute line bounces the save instead of eating the stat.
 
 Tap this on your phone and it downloads without any further clicking:
 

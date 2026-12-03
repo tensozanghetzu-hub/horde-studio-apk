@@ -242,7 +242,39 @@ function refusalSection() {
     ok('remembered with the turn it happened on', st && st.declined[0].at === 12, st && ('at ' + st.declined[0].at));
     var prompt = w4.API.rpgStatusPrompt({ rpgStatus: st });
     ok('and it reaches the next prompt', /REFUSED BY THE PLAYER/.test(prompt) && /\+10 XP/.test(prompt), prompt.slice(0, 200));
-
+    /* v1.48.33: the label is an AMOUNT, and a round-30 export showed what that costs —
+       the player refused +30/+15/+20 for walking and the model answered with +25 twice.
+       The deed now travels with the refusal, so a number is not a licence. */
+    ok('the refusal reaches the model with the DEED it refused',
+      /\+10 XP for A tidy hour of practice\./.test(prompt), prompt.slice(prompt.indexOf('REFUSED'), 220));
+    ok('and it says that re-pricing the same deed is the same offer',
+      /re-pricing it at another number is the same offer/.test(prompt));
+    /* Two deeds, one amount: these must NOT fold, or a dismissed traversal erases a
+       dismissed slay (or the reverse) and the model reads the wrong thing as refused. */
+    var w4b = world({
+      status: Object.assign({}, MANUAL, { declined: [{ label: '+30 XP', reason: 'Slaying the red orc', at: 20 }] }),
+      proposal: { state: 'pending', reason: 'Crossing the rubble-strewn floor to the chamber', changes: [{ field: 'xp', op: 'add', value: 30 }] }
+    });
+    w4b.App.reviewRpgStatusProposal(w4b.message);
+    return tickAll().then(function () { return press(w4b, 0, 'Dismiss', {}); }).then(function () {
+      var two = w4b.seen.put[0] && w4b.seen.put[0].rpgStatus;
+      ok('a refused traversal does not displace a refused kill of the same price',
+        two && two.declined.length === 2 && two.declined.some(function (d) { return d.reason === 'Slaying the red orc'; }) &&
+        two.declined.some(function (d) { return /rubble/.test(d.reason || ''); }), JSON.stringify(two && two.declined));
+      var p2 = w4b.API.rpgStatusPrompt({ rpgStatus: two });
+      ok('both deeds are legible in the next prompt',
+        /\+30 XP for Slaying the red orc/.test(p2) && /\+30 XP for Crossing the rubble/.test(p2),
+        p2.slice(p2.indexOf('REFUSED'), 260));
+      /* A chat written by the previous build has no reason on its rows: nothing about
+         those may change, and the sentence must not grow a dangling "for ". */
+      var old = w4b.API.rpgNormalize({ enabled: true, declined: [{ label: '+5 XP', at: 9 }, '+15 XP'] });
+      var p3 = w4b.API.rpgStatusPrompt({ rpgStatus: old });
+      ok('a legacy refusal with no deed reads as it always did',
+        /REFUSED BY THE PLAYER, do not offer again in this chat: \+5 XP; \+15 XP\./.test(p3),
+        p3.slice(p3.indexOf('REFUSED'), 120));
+      ok('and the legacy rows still fold on the amount alone', old.declined.length === 2, JSON.stringify(old.declined));
+    });
+  }).then(function () {
     /* Later is not a refusal: nothing is written and the model hears nothing, so
        a player who changes their mind can still find the row in the chat. */
     var w5 = world({

@@ -35,6 +35,30 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.33: "scored" means a rule names a number, and a refusal names a deed ----
+    ('the enumeration of scoring events is left unbounded again, so scenery reads as scoreable',
+     'api.js',
+     " and SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment "
+     "with no number under it is scenery: crossing a floor, arriving, walking into a room, looking, waiting, "
+     "weather and talk earn nothing however grand the room is \u2014 ",
+     '',
+     ['rpg-status-test.js']),
+    ('a refusal is sent back to the model as an amount only, which is how +25 answered a refused +30',
+     'api.js',
+     "return d && d.reason ? d.label + ' for ' + d.reason : (d && d.label) || '';",
+     "return d && d.label;",
+     ['rpg-progression-test.js']),
+    ('refusals fold on the amount alone again, so a dismissed traversal overwrites a dismissed kill',
+     'api.js',
+     "var key = label.toLowerCase() + '@@' + why.toLowerCase().slice(0, 40);",
+     "var key = label.toLowerCase();",
+     ['rpg-progression-test.js']),
+    ('the re-pricing sentence is dropped, so the number is all the model is told',
+     'api.js',
+     ". A refusal names the deed as much as the number: a row for that deed was refused, so that deed earns "
+     "no row, and re-pricing it at another number is the same offer.",
+     '',
+     ['rpg-progression-test.js']),
     # ---- v1.48.32: which reply carries a row is the contract, not the scene -------------
     ('the ask stops naming the reply that earns the row, so a later collection reply may carry it',
      'api.js',

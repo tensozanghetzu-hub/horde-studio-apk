@@ -1,5 +1,43 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.33 — a refusal names the deed, and an event with no number under it is scenery
+
+**Why.** Round 30 was a fresh play on v1.48.32 with the v3 card, and the export measures it exactly: 27
+assistant replies, 16 with a block (9 approved, 7 dismissed), 11 with nothing. Approved Σ 220 XP == final 220,
+level 12 on a 20-per-level curve, 0 echoes of the status window, 0 stray tags in stored text, and the bag
+holding the three rows the loot reply named. The ledger was honest; the asking was not. All 7 dismissals were
+traversal or scenery — *walk into the city streets*, *sign the waiver*, *pick up three pebbles*, *cross the
+rubble-strewn floor* — and 4 more refusals had already scrolled out of the model's five-row memory.
+
+**What changed, in the prompt.** The enumeration of scoring events got a test attached to it, not more
+examples: *SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment
+with no number under it is scenery: crossing a floor, arriving, walking into a room, looking, waiting, weather
+and talk earn nothing however grand the room is.* v1.48.32's freedom (position inside a reply is free, which
+reply is the contract) is untouched and sits in the same sentence family.
+
+**What changed, in the record.** `{label, at}` became `{label, reason, key, at}`: the refused row now carries
+the model's own reason, shown to the model ("+30 XP for crossing the rubble-strewn floor…") and in the sheet
+and review hints. The reason is stored where the label already was — `rpgApplyUpdate(…, {decline:true})` — so
+no new write path, and no heuristics: the app still never decides whether an event is worth anything.
+
+**The bug that fell out of it.** `rpgNormalize` folded the refused list on the LABEL alone. Labels are amounts
+(`+30 XP`), so two refusals of different deeds collapsed into one entry, and because the new entry is prepended
+the OLDER refusal was the one discarded — a dismissed traversal could delete a dismissed kill worth the same
+number, and the model could be told not to offer an award the player had approved. Measured on the round-30
+shape before the fix: 3 distinct refusals at +30 arrived as 1 row. Keyed on amount + deed prefix now; identical
+phrasings still fold, and a legacy row without a reason folds on the amount exactly as it used to.
+
+**How it is held.** Three assertions in `tests/rpg-status-test.js` for the bound; six in
+`tests/rpg-progression-test.js` driving the real review→Dismiss path, including the legacy-shape case and the
+two-deeds-one-amount case that the old fold got wrong. Four entries in `tools/mutation-check.py`: drop the bound,
+drop the re-pricing sentence, send the amount only, or fold on the label again — each turns a suite red.
+
+**Not done.** Whether the bound changes what a model writes is measurable only on a phone, in a play, on the
+next export. The rate to look for is in `uploads/round30/notes.md`: 16/27 replies with a block, 7 of them
+dismissed-for-walking. If a later run still proposes on travel, the next lever is the enumeration itself
+(removing "a gate … cleared" from the app's list, since a card is the right place to name a game's events) —
+and that is a decision to make with a measurement, not with a hunch.
+
 ## v1.48.32 — the ask named the reply, not the scene: an award may not wait for the loot
 
 **Why.** Round 27 was a fresh play on the ledger-ready card, and the export is exact: 23 rows, two approved
