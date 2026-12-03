@@ -35,6 +35,27 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.31: a fact the ceiling cuts has to say so --------------------------------
+    ('the read-time repair is switched off, and stored 200-slices dangle again',
+     'api.js',
+     "if (s.length !== CHAT_FACT_TEXT_MAX) return s;",
+     "if (true) return s;",
+     ['chatfacthistory-test.js']),
+    ('the dangling connector survives the cut — "…and a " comes back',
+     'api.js',
+     "while (CHAT_FACT_DANGLING.test(cut)) cut = cut.replace(CHAT_FACT_DANGLING, '');",
+     "while (false) cut = cut.replace(CHAT_FACT_DANGLING, '');",
+     ['chatfacthistory-test.js']),
+    ('the writer stores the raw slice again, unmarked, exactly as the old build did',
+     'api.js',
+     "var text = chatClipFact((raw && raw.text) || raw);",
+     "var text = String((raw && raw.text) || raw || '').replace(/\\s+/g, ' ').trim().slice(0, 200);",
+     ['chatfacthistory-test.js']),
+    ('the writer stops clipping at all, and long facts grow past the ceiling they are asserted at',
+     'api.js',
+     "if (!s || (!forceCut && s.length <= CHAT_FACT_TEXT_MAX)) return s;",
+     "if (!s || s.length <= CHAT_FACT_TEXT_MAX * 4) return s;",
+     ['chatfacthistory-test.js']),
     # ---- v1.48.30: skills and attributes join the bag's rules ---------------------------
     ('names stop folding — `Strength` and `strength` are two stats again',
      'api.js',

@@ -273,5 +273,39 @@ eq('the mill fact is retired', past(old).length, 1);
 ok('the new mill truth is current', /reopened/.test(current(old).join(' | ')), current(old).join(' | '));
 ok('and the prompt carries only the new truth', promptOf(old).indexOf('closed for repairs') === -1);
 
+console.log('\nv1.48.31: the ceiling cuts length, never honesty');
+(function () {
+  var STORY = 'Blu carries a mana stone, thick hide, a pouch of frostbitten fingers, an obsidian ' +
+    'dragon scale, a dragon mana stone, three goblin ears, a frost shard, a notched iron cleaver, ' +
+    'cracked bone dice, and a short length of rusted chain';
+  ok('the player\u2019s own fact overruns the ceiling', STORY.length > 200, 'len ' + STORY.length);
+  var clip = API.chatClipFact(STORY);
+  ok('a clipped fact fits', clip.length <= 200, 'len ' + clip.length);
+  ok('is marked at the cut', /\u2026$/.test(clip), JSON.stringify(clip.slice(-24)));
+  ok('cuts on a word, not inside one', /[A-Za-z0-9]\u2026$/.test(clip), JSON.stringify(clip.slice(-16)));
+  ok('leaves no dangling connector', !/\s(?:and|or|a|an|the|of|in|on|at|by|for|with|to|from)\s*\u2026$/i.test(clip),
+    JSON.stringify(clip.slice(-18)));
+  ok('leaves no stray punctuation before the mark', !/[,\s:;]\u2026$/.test(clip), JSON.stringify(clip.slice(-12)));
+  eq('clipping twice changes nothing', API.chatClipFact(clip), clip);
+  eq('and unclipping twice changes nothing', API.chatUnclipFact(API.chatUnclipFact(clip)), API.chatUnclipFact(clip));
+  /* The old data: sessions store the raw 200-slice, and nothing rewrites disk.
+     The read path repairs it, which is what fixes a transcript the player already has. */
+  var legacy = { id: 'L', messageCount: 90, memAt: 88, summary: '', facts: [STORY.slice(0, 200)] };
+  ok('a stored 200-exact slice ends where the app cut, not mid-clause',
+    /\u2026$/.test(current(legacy)[0]) && !/and a\s*\u2026$/.test(current(legacy)[0]),
+    JSON.stringify(current(legacy)[0].slice(-20)));
+  eq('the retired list is repaired the same way', past({ id: 'R', messageCount: 90, memAt: 88, summary: '',
+    facts: [{ id: 'f1', text: STORY.slice(0, 200), from: 10, to: 40, by: null }] })[0], current(legacy)[0]);
+  /* What must not move: facts the app never clipped. */
+  eq('a short fact is byte-identical', API.chatUnclipFact('Blu is a C-rank hunter'), 'Blu is a C-rank hunter');
+  var ender = 'x'.repeat(199) + '.';
+  eq('a full sentence stored at exactly the ceiling is left alone', API.chatUnclipFact(ender), ender);
+  /* The writer now stores the marked cut, so new facts are born clean. */
+  var fresh = { id: 'N', messageCount: 9, memAt: 8, summary: '', facts: [] };
+  writeMem(fresh, { facts: [{ text: STORY }] });
+  eq('the writer stores the clipped fact itself', fresh.facts[0].text, clip);
+  ok('and reading it back adds nothing further', current(fresh)[0] === clip);
+})();
+
 console.log('\n' + (fail ? 'FAILED' : 'ok') + ' — ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

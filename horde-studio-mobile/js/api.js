@@ -5178,6 +5178,40 @@
     });
     return 'f' + (n + 1);
   }
+  /* Facts are the chat's only record of what it remembered, so the ceiling that
+     bounds them may cut their length but not their honesty. A hard 200-character
+     slice used to end a stored fact on a dangling article, silently — and an item
+     named only after that point then existed nowhere in memory at all, with
+     nothing on the line to say the app rather than the model had lost it. Cut on
+     a word now, drop a dangling connector, and mark the cut. The same clip
+     repairs already-stored facts at read time (they cannot exceed the cap, so one
+     sitting at it to the character with a mid-word or dangling end was clipped by
+     the old slice), which means an old chat's exports fix themselves without a
+     migration. */
+  var CHAT_FACT_TEXT_MAX = 200;
+  var CHAT_FACT_DANGLING = /\s+(?:and|or|but|nor|a|an|the|of|in|on|at|by|for|with|to|from|as|then|that|which|its|his|her|their)$/i;
+  function chatClipFact(text, forceCut) {
+    var s = String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!s || (!forceCut && s.length <= CHAT_FACT_TEXT_MAX)) return s;
+    var cut = s.slice(0, CHAT_FACT_TEXT_MAX);
+    var sp = cut.lastIndexOf(' ');
+    if (sp > 24) cut = cut.slice(0, sp);
+    while (CHAT_FACT_DANGLING.test(cut)) cut = cut.replace(CHAT_FACT_DANGLING, '');
+    cut = cut.replace(/[,;:\u2014-]+\s*$/, '').trim();
+    if (cut.length > CHAT_FACT_TEXT_MAX - 1) cut = cut.slice(0, CHAT_FACT_TEXT_MAX - 1);
+    return cut + '\u2026';
+  }
+  function chatUnclipFact(text) {
+    var s = String(text || '');
+    if (s.length !== CHAT_FACT_TEXT_MAX) return s;
+    var t = s.trim();
+    if (/\u2026$/.test(t)) return s;
+    /* A stored fact that ends on real sentence punctuation is either complete or
+       lost only an unimportant space; leave those alone and repair the rest. */
+    if (/[.!?"'\u201d\u2019\u2026]$/.test(t)) return s;
+    return chatClipFact(s, true);
+  }
+
   /** A chat written before facts had ids carried plain strings. They become
    *  records stamped with the count the memory was last written at - the best
    *  date the chat still has. Read-only: nothing on disk is rewritten. */
@@ -5186,11 +5220,11 @@
     var from = typeof (session && session.memAt) === 'number' ? session.memAt : 0;
     return list.map(function (f, i) {
       if (f && typeof f === 'object') {
-        return { id: f.id || ('f' + (i + 1)), text: String(f.text || ''),
+        return { id: f.id || ('f' + (i + 1)), text: chatUnclipFact(String(f.text || '')),
                  from: typeof f.from === 'number' ? f.from : from,
                  to: (f.to === undefined ? null : f.to), by: f.by || null };
       }
-      return { id: 'f' + (i + 1), text: String(f || ''), from: from, to: null, by: null };
+      return { id: 'f' + (i + 1), text: chatUnclipFact(String(f || '')), from: from, to: null, by: null };
     }).filter(function (f) { return f.text; });
   }
   /** What the chat holds true now, oldest first. */
@@ -5236,7 +5270,7 @@
     });
 
     ((mem && mem.facts) || []).forEach(function (raw) {
-      var text = String((raw && raw.text) || raw || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      var text = chatClipFact((raw && raw.text) || raw);
       if (!text) return;
       var match = null, how = '';
       currentOf().forEach(function (f) { if (!match) { var v = chatSameFact(f.text, text); if (v) { match = f; how = v; } } });
@@ -6006,6 +6040,7 @@
     emptyContinuity: emptyContinuity, normalizeContinuity: normalizeContinuity,
     /* v1.39.104: chat facts keep a history, the same way a world's do */
     chatFactObjects: chatFactObjects, currentChatFacts: currentChatFacts,
+    chatClipFact: chatClipFact, chatUnclipFact: chatUnclipFact,
     pastChatFacts: pastChatFacts, applyChatMemory: applyChatMemory,
     chatSameFact: chatSameFact,
     continuityPrompt: continuityPrompt, parseContinuityUpdate: parseContinuityUpdate,

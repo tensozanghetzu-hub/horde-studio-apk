@@ -1,7 +1,35 @@
-**Nothing to install.** v1.48.30 is signed with the same key as v1.42.0 through v1.48.29, and it closes the two
-silences you found in it: the log line that hid what a turn changed, and the Attributes and Skills fields that
-could not say *the change did not happen*. Take it through **Settings → App updates → Check for update** (the
-app also applies it by itself on the next start).
+**Nothing to install.** v1.48.31 is signed with the same key as v1.42.0 through v1.48.30, and it fixes the one
+place your turn-46 export proved the app still broke a sentence it did not have to. Take it through
+**Settings → App updates → Check for update** (the app also applies it by itself on the next start).
+
+## A remembered fact that had to be shortened now says where the cut is
+
+**What was wrong.** Your chat remembers facts — *what the party carries, what is true now* — and one of them,
+written at the turn where the camp was searched, was longer than the 200 characters this record holds. The app
+did what fixed-length fields do: it kept the first 200 characters and threw the rest away, silently,
+mid-clause. So your export's *Still true* list ends with:
+
+- `Blu carries a mana stone, thick hide, … cracked bone dice, and a`
+
+…`and a` what? The words that followed were the only place the **rusted chain** existed in that chat's memory
+— the model never gave it a bag row, so when the fact was cut, the item was gone, and nothing said the app
+was the one that lost it.
+
+**What you get now.** A fact that must be shortened is cut at a **word**, a dangling connector at the end is
+dropped, and the cut is **marked**: that same fact now ends on `cracked bone dice…` — the `…` says
+*something was here*, which is all an honest truncation can promise. Facts already stored under
+the old rule are repaired **when they are read** — panels, the transcript, the model's prompt — not rewritten
+on disk, so opening an old chat shows the fixed line while the file stays exactly what it was. A fact that
+was never cut is untouched byte for byte, including one that happens to end at exactly the limit.
+
+**The ledger is unchanged by this release.** Everything v1.48.30 brought stands: award lines keep their
+changes beside the number, `Strength` and `strength` are one stat, `attributes add` is a raise the app
+computes and refuses in words, list markers and missing colons bounce the save instead of eating a stat, and
+every inventory row still shows its remainder.
+
+---
+
+
 
 ## An award says what it changed — and a stat or a skill now says when it did not
 

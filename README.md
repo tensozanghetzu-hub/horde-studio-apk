@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.30
+# Horde Studio — Mobile (Android) · v1.48.31
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,20 +6,19 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.30](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.31](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-**One release, two silences closed.** An award that moved XP *and* items used to print the number alone —
-> the turn that sold three things read as a turn that sold nothing; v1.48.30 keeps the changes beside the
-> number. And the Attributes and Skills fields have joined the bag's rules: `Strength` and `strength` are one
-> stat now, a skill asked for twice is one skill with the sentence *the ledger already counts it*, a stat the
-> model wants *raised* is raised by the app (`add 2` on 11 is 13) instead of guessed at, and a line that
-> names a stat with no colon bounces the save with an explanation instead of quietly deleting that stat.
-> **v1.48.30 needs no reinstall at all: Settings → App updates is the update.** Nothing about how the ledger
-> counts changed: every inventory row still shows its remainder (`1 left in the bag`, `gone from the bag`),
-> an award that reaches no bag row still says `Nothing in this update touches the bag`, and a `×0` is still
-> refused in both directions instead of being read as one.
+**Your chat's memory says so now when the app cuts a fact.** The turn-46 export carried a remembered fact ending
+> mid-clause — `…cracked bone dice, and a` — because the app trimmed every fact at exactly 200 characters and
+> left no mark where it had cut; that unmarked cut is how the rusted chain vanished from the record it was the
+> only copy of. v1.48.31 cuts on a word, drops the dangling tail, marks the cut with `…`, and repairs facts
+> stored by the old rule when they are next read — your existing chats' panels and exports fix themselves, no
+> migration, nothing rewritten on disk. **v1.48.31 needs no reinstall at all: Settings → App updates is the
+> update** — and everything v1.48.30 brought stands with it: award lines keep their changes beside the number,
+> names in `attributes` and `skills` match whatever their case, a raise is computed by the app and a refusal
+> is read in words, and a colonless attribute line bounces the save instead of eating the stat.
 > > The app loads its
 > interface from the update download, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.

@@ -1,5 +1,42 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.31 — the fact ceiling cut sentences and did not say so
+
+**Why.** Round 24's audit was aimed at the fields that shipped in v1.48.30, and the fields held: the four
+stats and two skills in the turn-46 export are clean single-case entries, the award chain replays to 470 XP
+without a unit of drift, five dismissed proposals left three unique labels in `declined` (the dedup is by
+label, which is the design), and every award footer in the `.md` now carries its rows. What the audit found
+instead was in the memory layer, in a line the export quoted verbatim: fact 13 of 15 read
+`Blu carries a mana stone, … cracked bone dice, and a` — a stored fact of exactly 200 characters ending on a
+dangling article. `applyChatMemory` clipped every fact with `.trim().slice(0, 200)`, so a longer fact lost its
+tail with no marker; in this chat the lost tail was `short length of rusted chain`, which was also the only
+place the chain existed in memory at all: the model had omitted it from the block twice (rows 69 and 85 narrate
+the loot, the labels carry no `inventory +` row for it), and the bag's `Rusted chain ×2` exists only because
+the player typed it. The clip was the app's own damage, on top of a card-side omission, and this is the half
+we can fix here: the app must not silently unwrite the one record that contradicts the omission it inherits.
+
+**What.** `chatClipFact` (api.js): word-boundary cut, a `CHAT_FACT_DANGLING` loop that drops a trailing
+connector/article/preposition (`and a` — the shape that read as corruption), trailing punctuation trimmed, the
+cut marked with `…`, the result guaranteed ≤200. `chatUnclipFact` is the read-time repair the old data needs:
+a stored fact at exactly 200 that does not end on sentence punctuation is re-cut through the same function —
+`chatFactObjects` is the one reader the sheet, the `.md`/`.txt` exports and the model's prompt all share, so
+repair happens everywhere at once and nothing is rewritten on disk; a fact the app never clipped, and one that
+legitimately ends at the bound on real punctuation, are byte-identical. The writer now stores the clipped,
+marked fact, so new chats are born clean and the reader repair converges rather than diverging: the 193-char
+result of clipping the player's own chain fact re-clips to itself and un-clips to itself (both asserted
+idempotent). No migration exists for this repo and none was invented: read-time repair is the migration.
+Four mutation entries (242 now, was 238) break the reader repair, the dangling-connector loop, the marked
+write, and the writer's bound itself; `chatfacthistory-test.js` grew fourteen checks (85, was 71), including
+the player's exact 228-character fact as fixture.
+
+**What round 24 also settled, recorded here so it is not relitigated.** The card in play is the round-2 fix
+and nothing since: §3 through §36 of the fixer brief were never pasted, by the player's choice, waiting for
+the functions to be finished. That fully explains the model's prose-then-silence behavior (loot lines omitted,
+turn 59's six sold items reduced to three rows, no `attributes`/`skills` line ever proposed, a `pair of dice`
+sent as one) — it is not a regression, and no app change can fix it without becoming a prose parser, which
+the rules refuse. What the release must instead do is keep its half of the bargain, which is what this
+section is; and when the app is declared complete, the fixer gets ONE consolidated paste, not thirty rounds —
+that is §37 of the brief.
 ## v1.48.30 — two silences: the award line hid the changes, and stats and skills hid their refusals
 
 **Why.** The turn-31 export forced a re-read of the turn-30 conclusion, and the earlier conclusion was wrong.
