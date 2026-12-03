@@ -68,8 +68,11 @@ function load() {
     postHistory: 'Write in past tense. Never speak for Sam.',
     systemPrompt: '', loreBookBudget: 0
   };
+  /* Read off the shipping file rather than typed here: the assertion below is
+     "the build number reaches the report", and a literal copied into a test
+     proves that a release happened, which is a different claim. */
   sandbox.Store = {
-    VERSION: '1.48.34',
+    VERSION: (fs.readFileSync(path.join(JS, 'store.js'), 'utf8').match(/var VERSION = '([\d.]+)'/) || [, 'test'])[1],
     settings: settings(),
     characters: [CARD],
     getCharacter: function () { return CARD; },
@@ -193,7 +196,9 @@ ok('the rule text, verbatim', txt.indexOf('A clean win scores 10.') >= 0);
 ok('the card text, verbatim', txt.indexOf('Write in past tense. Never speak for Sam.') >= 0);
 ok('the model', txt.indexOf('nvidia/nemotron-3.5-super-vl:free') >= 0);
 ok('the caps and the sampling', /temperature 0\.85/.test(txt) && /reply cap 400/.test(txt));
-ok('the build, so a run can be tied to a release', txt.indexOf('1.48.34') >= 0);
+ok('the build, so a run can be tied to a release', txt.indexOf(L.Store.VERSION) >= 0, L.Store.VERSION);
+ok('…and that number was read out of store.js, not from a fallback written here',
+  L.Store.VERSION !== 'test' && /^[0-9]+\.[0-9]+\.[0-9]+$/.test(L.Store.VERSION), L.Store.VERSION);
 ok('a fingerprint of the two strings that set the era', /Fingerprint `[a-z0-9]+`/.test(txt));
 var other = D.report({
   session: Object.assign({}, SESSION, { rpgStatus: Object.assign({}, SESSION.rpgStatus, { rule: 'A clean win scores 10, twice over.' }) }),
@@ -315,10 +320,108 @@ ok('a pipe in a tail does not split the table',
     messages: [msg('assistant', 'a | b | c | d | e | f | g | h | i | j', 0)] }).text
     .indexOf('a | b | c') < 0);
 
+/* ------------------------------------------------------------------ *
+ * 4. which reply this was — the one thing the first phone report could not say
+ *
+ * Reply 3 of the first diagnosis on a real handset carried a block, the parser
+ * read it, one line was standing to be offered, and no card existed. That is
+ * either "the model answered and the app is not offering" or "this was a
+ * re-roll, which is never offered on purpose" — two opposite findings, one row.
+ * The app skips the offer for a spun reply (app.js:3866), so the only fix that
+ * does not touch the ledger is to record the mode and say which of the two it
+ * was. These are that sentence, checked from both directions.
+ * ------------------------------------------------------------------ */
+
+console.log('\nthe mode a reply was generated in');
+ok('a plain turn is a plain turn', D.factsFor(GOOD, SESSION, []).mode === 'normal');
+ok('a re-roll says so', D.factsFor(GOOD, SESSION, [], { rerollFor: { id: 'x' } }).mode === 'reroll');
+ok('a continuation says so', D.factsFor(GOOD, SESSION, [], { continueFor: { id: 'x' } }).mode === 'continuation');
+ok('and a continuation being re-spun is neither',
+  D.factsFor(GOOD, SESSION, [], { replaceBubble: { id: 'x' } }).mode === 'replace');
+ok('the mode observes only: the block is found in the same place either way',
+  D.factsFor(GOOD, SESSION, [], { continueFor: { id: 'x' } }).blk === g.blk
+  && D.factsFor(GOOD, SESSION, [], { rerollFor: { id: 'x' } }).changes === g.changes,
+  [D.factsFor(GOOD, SESSION, [], { rerollFor: {} }).blk, g.blk]);
+ok('a turn with no options object at all still stamps',
+  D.factsFor(GOOD, SESSION, [], undefined).mode === 'normal');
+
+function spunUnder(opts, offer, extra) {
+  var t = API.stripRpgUpdate ? API.stripRpgUpdate(GOOD) : GOOD;
+  var m = msg('assistant', t, 20, Object.assign({ gen: D.factsFor(GOOD, SESSION, [], opts) }, extra || {}));
+  if (offer) m.rpgStatusProposal = offer;
+  return D.report({ session: SESSION, character: L.CARD, messages: [msg('user', 'go on', 19), m] }).text;
+}
+var CONT_OFFER = { state: 'pending', reason: 'a clean win', changes: [{ op: 'add', field: 'xp', value: 10 }],
+  createdAt: Date.now() - 500 };
+
+ok('a block read on a continuation is reported as a design choice, not a miss',
+  /no card: spun:continuation/.test(spunUnder({ continueFor: { id: 'm' } }))
+  && /re-rolled or continued/.test(spunUnder({ continueFor: { id: 'm' } })),
+  spunUnder({ continueFor: { id: 'm' } }).split('\n').filter(function (l) { return /no card/.test(l); }));
+ok('…and it is not allowed to sound like a fault',
+  spunUnder({ continueFor: { id: 'm' } }).indexOf('no card at all and no exemption') < 0);
+ok('the same reply in a plain turn IS the fault, and says so',
+  /no card: unoffered/.test(spunUnder(null)) && /no card at all and no exemption/.test(spunUnder(null)));
+ok('…in the machine block too, so a second pass need not re-read the prose',
+  /"whyNoCard":"unoffered"/.test(spunUnder(null)));
+ok('a card that was made ends the accusation',
+  spunUnder(null, CONT_OFFER).indexOf('no card:') < 0);
+ok('a swipe is named as a swipe, because the take it replaced had the card on it',
+  /no card: swiped/.test(spunUnder(null, null, { altIdx: 2 })));
+ok('…but a reply that was both swiped and spun is reported as spun, which is the stronger fact',
+  /no card: spun:continuation/.test(spunUnder({ continueFor: { id: 'm' } }, null, { altIdx: 2 })));
+ok('a continuation is still recognisable in a chat that predates the stamp',
+  /no card: spun:continuation/.test(D.report({ session: SESSION, character: L.CARD,
+    messages: [msg('user', 'go on', 19), msg('assistant', API.stripRpgUpdate(GOOD), 20, { continuationOf: 'm1' })] })
+    .text));
+ok('a silent reply is not handed a no-card reason it has not earned',
+  D.report({ session: SESSION, character: L.CARD,
+    messages: [msg('user', 'hi', 19), msg('assistant', SILENT, 20, { gen: D.factsFor(SILENT, SESSION, []) })] })
+    .text.indexOf('no card:') < 0);
+ok('one ask across the chat is stated, and read as the settings gate being innocent',
+  /the ask each stamped reply was sent with/.test(txt) && /one version only/.test(txt),
+  txt.split('\n').filter(function (l) { return /the ask each/.test(l); }));
+
+/* The tap time is worth one line: an offer nobody answered and an offer answered
+   in four seconds are the same row without it, and until this build the field it
+   reads did not exist anywhere in the app. */
+ok('the app writes the decision time on both ways out of a card',
+  (appSrcRead().match(/proposal\.decidedAt = Date\.now\(\)/g) || []).length === 2,
+  (appSrcRead().match(/decidedAt/g) || []));
+function appSrcRead() { return read('js/app.js'); }
+/* The two ways out of a card now leave a time behind, so the standing row can
+   tell a slow player from an invisible prompt — and says plainly when it cannot. */
+var T0 = Date.now();   /* one base for both ends of the wait: two Date.now() calls
+                          would make the 40s under test 40.00s plus however long the
+                          test took to get from one to the other */
+var TIMED = D.report({ session: SESSION, character: L.CARD, messages: [
+  msg('user', 'go on', 19),
+  msg('assistant', API.stripRpgUpdate(GOOD), 20, {
+    gen: D.factsFor(GOOD, SESSION, []),
+    rpgAward: { xp: 10, from: 0, at: 3 },
+    rpgStatusProposal: { state: 'applied', reason: 'a clean win', changes: [],
+      createdAt: T0 - 40000, decidedAt: T0 } })
+] }).text;
+ok('a decided card is timed, in the standing row where the counts live',
+  /answered after 40s \(median of 1 timed\)/.test(TIMED),
+  TIMED.split('\n').filter(function (l) { return /proposals \|/.test(l); })[0]);
+ok('and an untimed one is reported as unknowable rather than as instant',
+  /no tap times in this chat, so how long a card waited is not knowable here/
+    .test(D.report({ session: SESSION, character: L.CARD, messages: msgs }).text));
+ok('a decision from before the stamp is counted as untimed, not as a lie',
+  /1 from before this build/.test(D.report({ session: SESSION, character: L.CARD, messages: [
+    msg('user', 'go on', 19),
+    msg('assistant', API.stripRpgUpdate(GOOD), 20, { rpgAward: { xp: 10, from: 0, at: 3 } }),
+    msg('user', 'and?', 21),
+    msg('assistant', API.stripRpgUpdate(GOOD), 22, {
+      rpgStatusProposal: { state: 'dismissed', reason: 'x', changes: [],
+        createdAt: Date.now() - 9000, decidedAt: Date.now() } })
+  ] }).text));
+
 console.log('\nthe app is wired to it');
 var appSrc = read('js/app.js');
 var idx = read('index.html');
-var stampAt = appSrc.indexOf('Diagnose.factsFor(text, session, history)');
+var stampAt = appSrc.indexOf('Diagnose.factsFor(text, session, history, opts)');
 var stripAt = appSrc.indexOf('API.stripRpgUpdate');
 ok('index.html loads the module, or it ships dead', /<script src="js\/diagnose\.js"><\/script>/.test(idx));
 ok('…and before app.js, which uses it', idx.indexOf('js/diagnose.js') < idx.indexOf('js/app.js">'));

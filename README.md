@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.34
+# Horde Studio — Mobile (Android) · v1.48.35
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,9 +6,24 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.34](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.35](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
+
+> **The first report off a real phone, and what it settled.** A player ran **⋮ → Diagnose this chat** on a chat played
+> under the ledger-ready Solo Leveling card and uploaded the file. Eight replies, two blocks, six without — and the
+> report closed the case: `finish stop` on every stamped turn, 20,259 to 25,382 request bytes of the 128,000 available,
+> `sent == turns` throughout, zero unclosed and zero unreadable blocks, and the *silent* replies the longer ones (median
+> 756 against 335). So it was never room and never the strip: on those turns the model simply had nothing to propose,
+> because each one ends mid-motion, and the XP for that fight arrived one reply after the fighting read as over. What
+> the file could not answer was a fair question — one reply had a block the parser read, a line standing to be offered,
+> and no card, which is either a bug or the app deliberately not offering twice on a continuation. That ambiguity is
+> gone: **every stamp now records the mode it was generated in** (`normal`, `reroll`, `replace`, `continuation`) and
+> every reply without a card says why (`spun:*`, `swiped`, `unread`, `empty`, or the one that matters, `unoffered`), in
+> prose and in the machine block. Apply and Dismiss now leave a timestamp, so `proposals` can add `answered after 40s
+> (median of 1 timed)` and says so plainly on a chat where it cannot. And `tools/ledger-audit.py --diagnose <file>` runs
+> on a phone report alone, opening with a section that recomputes the header's counts from its own rows — which agreed
+> with the device file on all ten. Still detection only: nothing here awards, caps, re-prices or touches the veto.
 
 > **A chat can now be diagnosed from inside itself.** Ask *why a reply didn't produce the ledger row you asked for*
 > and the honest answer used to be: export two files and argue about them from reply length. A `.hordechat.json` is
@@ -23,7 +38,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.34 needs no reinstall: ⋮ → App updates → Check for update**.
+> *unrecorded*, not *nothing happened*. **v1.48.35 needs no reinstall: ⋮ → App updates → Check for update**.
 
 Tap this on your phone and it downloads without any further clicking:
 

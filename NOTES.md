@@ -1,5 +1,90 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.35 — the first report from a phone: capacity exonerated, and the report learned to say why
+
+**Why.** v1.48.34 built the instrument and said, in its own release notes, that a sandbox fixture is not evidence: the
+question had to be answered by a file a player uploaded from a real chat. It has now been answered that way. The file
+is `uploads/Solo_Leveling_RPG_ledger-ready-Registration_Request_Freelance_Hu-202612031638.hordiag.md` — 42,316 bytes,
+235 lines, written on a handset under `openrouter / nvidia/nemotron-3.5-super-vl:free`, temperature 0.85, top-p 0.95,
+repetition 1.1, reply cap 768, fingerprint `ahr5k0`. Everything §45 predicted the build would carry is in it: per-reply
+`p` stamps on 7 of 8 rows, block offsets as percentages (87% and 62%), the last 90 characters of every reply, the
+rule setting as `| 20 max:40 |` rather than the `manual` that v1.48.34 fixed, the ask quoted verbatim, the card's
+post-history verbatim (3,739 characters), 60 provider requests, and the rebuilt request with its offsets inline.
+
+**What the file says, before anyone interprets it.** 8 replies · 2 carried a block · 6 did not · `unclosed 0` ·
+`unreadable 0` · `finish stop` on all 7 stamped rows · request bytes 20,259 to 25,382 against a 128,000 cap ·
+`sent == turns` on every row · silent replies *longer* than the ones that answered (median 756 against 335, and
+`silentOverP90 0`, i.e. not one silent reply even approached the longest block-bearing one). The provider's own log for
+this key: 60 requests, all 200, completions 7 to 391 tokens against a 768 cap.
+
+**So the two hypotheses this cycle began with are both dead.** Not room — three quarters of the request budget was
+unspent on every turn, and no reply came within 377 tokens of its cap. And not the strip: `stripRpgUpdate` has exactly
+one call site (`app.js:3861`), 18 lines *after* the stamp at `app.js:3843`, so a `blk yes` in the report is a block
+that was really in the reply and a missing block is a block that was really missing. What is left is eligibility in the
+only sense that matters here: on most turns this model decided there was nothing to propose. The tails say which turns
+those were — every silent reply ends mid-motion ("the screen flickers, waiting to lock onto a result", "the door to
+Chamber 9 rattles as someone tests the handle from the hall", "something small and green shifts in the gloom"), and the
++30 XP for that same fight appears one reply *after* it reads as over (reply 7 ends "No more green shapes move in the
+gloom" carrying nothing; reply 8, 335 characters, carries the block with the reason "Clearing three goblins at the edge
+gate"). A model that settles an arc at its end rather than in each turn inside it produces exactly this file: a low
+block rate, a perfect block quality rate, and a ledger that is correct.
+
+**What shipped, then, is not a card edit. It is three ways in which this report could print something that looked like
+a finding and was an artifact of the instrument.**
+
+> **1 · The mode a reply was generated in was never recorded.** `App.generateReply` attaches a proposal only on a plain
+> turn (`app.js:3876`: `enabled && suggestionsEnabled !== false && !(opts.rerollFor || opts.replaceBubble ||
+> opts.continueFor)`) so that a continuation cannot spawn a second status prompt for words the player is about to read
+> once. That is correct behaviour with a catastrophic side effect on a phone report: a reply that emitted a block and
+> was never going to be offered prints `state none`, byte-identical to a reply the model refused to answer. `factsFor`
+> now stamps `mode` (`normal` / `reroll` / `replace` / `continuation`), `app.js` passes `opts` into it, and the stamp is
+> taken before the strip, so it is free.
+> **2 · `whyNoCard`, the word that separates an exemption from a failure.** Every reply row now carries the reason it
+> produced no card — `spun:continuation`, `spun:reroll`, `spun:replace`, `swiped`, `unread`, `empty`, or `unoffered` —
+> read off the mode, `m.continuationOf` (which is stored on the bubble, so a continuation is still identifiable in a
+> chat that predates this build), the parse verdict, and `altIdx`. `unoffered` is the one with no innocent reading —
+> block read, lines standing to be offered, no exemption — and it is now also a summary line and a field in the machine
+> block. The section that lists replies that did not land gained these rows to its filter, which previously could not
+> contain a reply that had produced a block, however badly it had been mishandled.
+> **3 · A field read that no code ever wrote.** `offered()` had `asked: p.at` and `decided: p.decidedAt`; the only
+> fields the app writes on a proposal are `state`, `reason`, `changes`, `createdAt` (`app.js:3877`), so `decAt null` in
+> the real file is a fact about `diagnose.js`, not about the chat. `asked` is gone, `made` reads the field that exists,
+> and both exits from a card now stamp `proposal.decidedAt = Date.now()`. The standing row can therefore say
+> `answered after 40s (median of 1 timed)` — and, on a chat from before this build, `no tap times in this chat, so how
+> long a card waited is not knowable here` instead of a null dressed up as a measurement.
+
+**One apparent defect that was checked and cleared.** `askChars 5,440` in the header against `ask 4,914` on every row
+is not a disagreement between two measurements of one thing: the rows rebuild the ask inside the turn, the header
+rebuilds it now, and the ask quotes numbers counted off the rows it is given — 15 turns in the rebuild against the 4
+that reply 3 had. The report already said to believe the row. What it did not have was the comparison that means
+something, so it now prints the set of ask lengths over the stamped replies: `one version only` is a real exoneration
+(it means no reply ran under a different rule, ceiling or suggestions switch, since all three are quoted into that
+length and the sentence inviting a block is one of them), and more than one version says plainly that the rows are not
+comparable to one another.
+
+**Verified on the real file, not only on the fixture.** `tools/ledger-audit.py --diagnose <file>` used to require a
+chat export beside it, which a phone player does not have; `export` is now optional and the run opens with **G0, the
+report against itself** — the header's ten counts recomputed from the per-reply rows, every `atPct` recomputed from
+`blk / len`, and `sent` checked against `turns`. On the device file all ten agreed, both percentages recomputed exact,
+and 7 of 7 stamped rows sent every turn they had. G0 also prints, on that file, that no-card reasons are absent because
+it was written by v1.48.34 — a report from this build will not be able to hide that.
+
+**Gates.** `tests/diagnose-test.js` 82 → **103 assertions, 0 failed** (+20: the four modes, the mode's inability to move
+`blk` or `changes` — observation only — each `whyNoCard` word, that a card which was made ends the accusation, that a
+spun reply stays spun after a swipe, that a silent reply is handed no reason it did not earn, and the three timed-row
+cases). Four of those are load-bearing in `tools/mutation-check.py` (257 mutations, each killing at least one suite):
+ignoring an existing offer, dropping the stored-row fallback for continuations, stamping every mode as `normal`, and
+removing the dismiss-side timestamp. The `1.48.34` literal in the test is gone: the sandbox store version is now read
+out of `js/store.js`, so the assertion checks that the shipping number reaches the file rather than that a release
+happened.
+
+**Still open, and it is not a code problem.** Capacity, parsing and the strip are finished hypotheses; card-side
+eligibility wording is the proven dead end (six rounds: any condition sharing the trigger sentence drops proposals from
+70–80% to 22% to 0%, because a sentence that authorises an action cannot also be the sentence that withholds it). What
+is left is whether an ask can make a model price the *middle* of an arc as well as its end without breaking the end —
+and the only honest way to test that is a second phone report on this build, which will also show, for the first time,
+which of the replies in that chat were never eligible for a card at all.
+
 ## v1.48.34 — a chat can be diagnosed from inside itself
 
 **Why.** Rounds 21 through 33 answered "why did that reply not carry a block?" by exporting a `.md` and a `.json` and

@@ -1,50 +1,71 @@
-**Nothing to install.** v1.48.34 is signed with the same key as v1.42.0 through v1.48.33, and it adds one menu row
-rather than changing one. Take it through **Settings → App updates → Check for update** (the app also applies it by
-itself on the next start).
+**Nothing to install.** v1.48.35 is signed with the same key as v1.42.0 through v1.48.34, and it changes what the
+diagnosis can prove rather than what your chat does. Take it through **Settings → App updates → Check for update** (the
+app also applies it by itself on the next start).
 
-## A chat can now be diagnosed from inside itself
+## The first report from a phone, and the three things it let us fix
 
-**What was wrong.** Asking *why a reply didn't produce what you asked for* meant exporting two files, sending them,
-and having whoever reads them argue from reply length. That is because a chat export is written from the stored row —
-and by the time a row is stored, the thing worth knowing has been taken out of it. Measured on a real export, an
-assistant row carries exactly this: `role`, `text`, `createdAt`, `image`, `imageCaption`, `autonomous`,
-`continuityProposal`, `finishReason`, `rpgAward`, `rpgProposalState`, `rpgStatusProposal`, `rpgUpdateUnread`. No model.
-No provider. No temperature or reply cap. No token counts from the provider. **Not one word of your rule text or of
-your card's instructions.** So two runs made under two different cards were indistinguishable in the file, and
-"was that reply cut off, or did it simply not answer?" could only be guessed at from its length.
+**What this release is for.** v1.48.34 put **⋮ → Diagnose this chat** in the running chat. The first file that came back
+was written on a handset — `Solo Leveling RPG (ledger-ready)`, `Registration Request Freelance Hunter`, OpenRouter
+`nvidia/nemotron-3.5-super-vl:free`, temperature 0.85, reply cap 768 — and it answered the question the last thirteen
+rounds could not: **the card is not being crowded out, and nothing was eaten on the way in.**
 
-**What exists now.** The running chat's **⋮ → Diagnose this chat** writes one `.hordiag.md` to your Downloads — about
-26 KB, no prompt text, no completion text, no API key (the provider counters it keeps are metadata by design, and
-this file uses exactly those). It carries:
+> · 8 replies · 2 carried a block · 6 did not · **0 unclosed and 0 unreadable**, so no block was cut off by the reply
+> cap and none arrived broken
+> · every one of the 7 stamped replies finished with `stop`, not `length`, and sent 20,259 to 25,382 request bytes of
+> the 128,000 available — **there was room, on every turn, with 80% of it spare.** And in the 60 most recent requests
+> the app had logged on this key, every one was 200 OK with a completion between 7 and 391 tokens, against a cap of
+> 768: nothing in that chat was ever cut off for length
+> · the silent replies are the *longer* ones (median 756 characters against 335), so "it ran out of space" is not what
+> happened here; the length axis points the other way
+> · `sent == turns` on all 7 rows: nothing was dropped by the history budget or the byte cap, and the ask — rule,
+> ceiling, grammar — was in the request from character 11,031 of 26,058
 
-> · the app build, provider, model, and the caps the chat actually ran under — including its own overrides, so a
-> tuned chat is not described by the defaults
-> · **your rule text and your card's post-history instructions, verbatim**, with a fingerprint over both: two chats
-> share a fingerprint only if the strings match byte for byte, which is what makes a card edit attributable instead
-> of a guess about a folder name
-> · **per reply: how far into it the block opened**, as a percent — and three verdicts that a stored row cannot
-> tell apart: never emitted, emitted and never closed, emitted and unreadable
-> · the per-turn context facts, written by the build that made the call: turns sent, turns cut, rows dropped by the
-> history budget and the byte cap, card tokens, reply cap, model window, recall spend
-> · the provider's own account — status, rate limits, prompt and completion tokens per request — which is the only
-> way to see how much room a reply actually had
-> · what you did with each proposal: approved for how much, dismissed with which reason, and **which offered lines
-> your rules dropped**, plus the tail of every reply so a block that was never stripped is visible as itself
+**What it says instead.** Read against the tails, which the file prints: the six silent replies end *mid-motion* —
+"the screen flickers, waiting to lock onto a result", "the door to Chamber 9 rattles as someone tests the handle",
+"something small and green shifts in the gloom". Nothing settled, so nothing was proposed. The one block that paid for
+that fight arrived **a reply after the fighting read as over** — reply 7 ends "No more green shapes move in the gloom"
+with nothing in it, and reply 8, 335 characters long, is where the +30 XP appears with the reason "Clearing three
+goblins at the edge gate". This model settles an arc once, at its end, rather than in each turn inside it. That is a fact about how a proposal gets
+earned, not about how much room there was for one — and it is the first such fact ever measured on the device players
+actually use.
 
-**Why the numbers are written at send time and not read back at export time.** The app's record of the last prompt
-assembly is the last *build*, not the last *generation* — and **⋮ → Prompt & context inspector** calls the builder
-again for its own preview. Open the inspector after a bad run and the only record of what was sent describes the
-preview. So each reply now carries its own facts, stamped the moment it was accepted and before the block is
-stripped. Nothing about the inspector changed; it just can no longer be the only copy of anything.
+**The report itself had three holes, and this release closes them.** They were found by trying to explain one row of
+that file, so they are all of the same kind: the report printed something that looked like a finding and was an
+artifact.
 
-**What it deliberately does not do.** It is detection only. Nothing in it awards, caps, re-prices or drops a line,
-and it does not touch the veto: a proposal still becomes a number only because you tapped yes. Earlier rounds in
-this project produced a pattern of "make the app notice the missed awards", and this is not that — it notices
-nothing, it reports what already happened, to a file you can hand over.
+> **1 · A reply's mode was never recorded.** The app deliberately does not offer a card on a re-roll, a replaced take
+> or a continuation (it would be a second prompt for the same words), but the report had no field for that. A reply
+> whose block the parser read and no card followed printed `state none`, exactly like a real failure — and the first
+> phone report contains one of those, `1,064 characters · block read · 1 line · state none`, which the file cannot
+> settle in either direction. Each stamp now carries `mode` (`normal`, `reroll`, `replace`, `continuation`), and every reply
+> without a card says why: `spun:continuation`, `swiped`, `unread`, `empty`, or `unoffered` — the last of which is
+> the only one that has no innocent explanation. The summary counts them, so a designed exemption can no longer be
+> mistaken for the fault it resembles.
+> **2 · One field was read that the app never wrote.** `decAt null` in that file is not a missing decision; it is
+> `diagnose.js` asking for `decidedAt`, a field no code path in the app has ever set. So both exits from a card —
+> Apply and Dismiss — now stamp the moment, and the standing row reads `answered after 40s (median of 1 timed)`. A
+> chat from before this build is told the same way it should be: `no tap times in this chat, so how long a card waited
+> is not knowable here`, rather than a null dressed up as a number.
+> **3 · The header's ask size was not comparable to the rows'.** `askChars 5,440` against the rows' `4,914` looks like
+> a measurement error and is neither. The rows are built inside the turn that made each reply; the header rebuilds the
+> ask from the transcript as it stands *now*, and the ask quotes numbers counted off the rows it is given — the
+> report's own rebuild had 15 turns behind it where reply 3 had 4. So the two lengths describe two different requests,
+> and the file already says which row to believe. What was missing was the comparison that means something, and that
+> the report now prints: `the ask each stamped reply was sent with: 4,914 characters · one version only` — one version
+> across a chat means no reply there ran under a different rule, ceiling or suggestions switch, because all three are
+> quoted into that length and the sentence inviting a block is one of them.
 
-**Read it honestly.** A chat played before this build has no stamps, so its rows show an em dash where the
-interesting numbers go. That means *unrecorded*, never *nothing happened*.
+**Also, for whoever reads the files.** `tools/ledger-audit.py --diagnose <file.hordiag.md>` no longer demands a chat
+export beside it, because a player on a phone usually has only the one file in Downloads. It now opens with **G0, the
+report against itself**: the header's ten counts recomputed from the per-reply rows, the block percentage recomputed
+from the offsets, the turns-sent column checked against the turns available. On the real phone file all of it agreed,
+which is the first time this instrument has been audited on data it did not generate.
 
-82 new assertions in `tests/diagnose-test.js`, and six `tools/mutation-check.py` entries that break the shipped
-source to prove them: drop the stamp, unhand the ask builder, read a missing number as zero, call an unreadable
-block readable, leave the module out of `index.html` — every one turns a suite red.
+**What this release does not do.** It awards nothing, caps nothing and decides nothing: the diagnosis stays
+observation-only, and the offer still comes from the model's block and from nowhere else. Card-side wording is not
+touched — six rounds showed that a sentence which authorises an action cannot also be the sentence that withholds it,
+and nothing in this release pretends otherwise.
+
+**Read it honestly.** `state none` is not a complaint on its own; read the per-reply rows before believing that
+column. A row with no numbers is a reply written before this build, not a clean turn. And the ask printed at the
+bottom of the file is the one for your *next* turn, which is why the two ask numbers are allowed to differ.

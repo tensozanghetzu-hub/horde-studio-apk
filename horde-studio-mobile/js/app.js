@@ -2633,6 +2633,12 @@
         if (choice === 'apply') {
           session.rpgStatus = applyRpgProposal(session.rpgStatus, proposal, notes, message);
           proposal.state = 'applied';
+          /* v1.48.35: the tap time. A diagnosis could read `applied` and nothing
+             else, so "how long did the offer sit before the player answered it" —
+             the one number that separates a proposal nobody noticed from one the
+             player is choosing between — had no answer. Written on the proposal, not
+             on the session, so it ages out with the reply it belongs to. */
+          proposal.decidedAt = Date.now();
           if (notes.dropped && notes.dropped.length) proposal.dropped = notes.dropped;
           /* v1.48.8: the award is written on the reply that earned it, and the
              number in the session is then a cache of what the replies say — so an
@@ -2647,6 +2653,9 @@
              refused and asked for the same +10 XP every turn for ever. "Later"
              is not a refusal and stays out of this list. */
           proposal.state = 'dismissed';
+          proposal.decidedAt = Date.now();   /* same reason as the branch above: a refusal
+                                                that is not timed cannot be told from one
+                                                nobody saw */
           session.rpgStatus = API.rpgApplyUpdate(session.rpgStatus, proposal.changes, {
             decline: true, at: session.messageCount || 0, reason: proposal.reason || ''
           }).status;
@@ -3831,7 +3840,7 @@
          also the last moment the block is inside `text`: the strip below makes a
          reply that was never asked for and a reply whose block could not be read
          into the same bytes. Observation only; nothing here decides a proposal. */
-      if (global.Diagnose && Diagnose.factsFor) msg.gen = Diagnose.factsFor(text, session, history);
+      if (global.Diagnose && Diagnose.factsFor) msg.gen = Diagnose.factsFor(text, session, history, opts);
       /* Recorded on the reply, shown as a chip: a retried loop that still repeats is
          the player's information, not a thing to keep re-asking the model for. */
       if (API.repeatedBeats && API.loopAssessment && !opts.continueFor) {

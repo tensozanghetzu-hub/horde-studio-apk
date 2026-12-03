@@ -37,6 +37,7 @@ Answers six questions:
 """
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -343,11 +344,82 @@ def diag_join(dd, doc):
         print('   no provider counts on this device for this key')
 
 
+def _rank(vals, p):
+    """The same rank the app's quantiles() picks, so a disagreement means a
+    different number rather than a different definition."""
+    if not vals:
+        return 0
+    return vals[min(len(vals) - 1, max(0, int(math.ceil(p * len(vals))) - 1))]
+
+
+def selfcheck(diag, rep):
+    """The report measured against itself, and it can fail: the header counts and
+    the per-reply rows come from two different places in the app, so a chat where
+    they disagree is an instrument fault and not a run of bad luck. This is the
+    only check a phone report can be given at all — sections A-F need the chat
+    file, and a player on a phone usually has just the one file in Downloads."""
+    st = diag.get('stats') or {}
+    had = [r for r in rep if r.get('had')]
+    silent = [r for r in rep if not r.get('had')]
+    wl = sorted(r.get('len') or 0 for r in had)
+    sl = sorted(r.get('len') or 0 for r in silent)
+    checks = [
+        ('n', st.get('n'), len(rep)),
+        ('withBlock', st.get('withBlock'), len(had)),
+        ('silent', st.get('silent'), len(silent)),
+        ('withBlockMed', st.get('withBlockMed'), _rank(wl, 0.5)),
+        ('withBlockP90', st.get('withBlockP90'), _rank(wl, 0.9)),
+        ('silentMed', st.get('silentMed'), _rank(sl, 0.5)),
+        ('silentP90', st.get('silentP90'), _rank(sl, 0.9)),
+        ('silentOverP90', st.get('silentOverP90'),
+         sum(1 for r in silent if wl and (r.get('len') or 0) > _rank(wl, 0.9))),
+        ('unclosed', st.get('unclosed'), sum(1 for r in rep if r.get('closed') is False)),
+        ('unreadable', st.get('unreadable'),
+         sum(1 for r in rep if (r.get('p') or {}).get('read') is False)),
+    ]
+    print('\nG0. the report against itself')
+    bad = 0
+    for name, got, want in checks:
+        if got == want:
+            print('   %-15s %s' % (name, got))
+        else:
+            bad += 1
+            print('   %-15s %s in the header, %s in the rows  <- the counter and the rows disagree'
+                  % (name, got, want))
+    off = [r for r in rep if r.get('blk') is not None and (r.get('len') or 0) > 0]
+    for r in off:
+        want = int(round(100.0 * r['blk'] / r['len']))
+        if r.get('atPct') != want:
+            bad += 1
+            print('   reply %-3d atPct %s, but blk %s of len %s is %d%%'
+                  % (r.get('n'), r.get('atPct'), r['blk'], r['len'], want))
+    sent = [(r.get('p') or {}) for r in rep if r.get('p')]
+    dropped = [p for p in sent if p.get('sent') != p.get('turns')]
+    print('   %d of %d stamped replies sent every turn they had (%s dropped anywhere)'
+          % (len(sent) - len(dropped), len(sent), 'nothing' if not dropped else '%d rows' % len(dropped)))
+    for p in dropped:
+        bad += 1
+        print('   %s of %s turns reached the request' % (p.get('sent'), p.get('turns')))
+    if not any('whyNoCard' in r for r in rep):
+        print('   no-card reasons are not in this file: it was written before v1.48.35, so a block read '
+              'with no card on it cannot be told from an exemption (a re-roll or a continuation) here')
+    elif bad == 0:
+        print('   every row that could have produced a card says why it did not')
+    if bad:
+        print('   %d disagreement(s) inside one file — treat the rows as the truth and the header as suspect'
+              % bad)
+    else:
+        print('   the header and the rows agree, so either half can be quoted from')
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('export', nargs='+',
+    ap.add_argument('export', nargs='*',
                     help='a .hordechat.json exported from the app; give several (or --trend) '
-                         'to compare the OFFER RATE across runs instead of auditing one')
+                         'to compare the OFFER RATE across runs instead of auditing one. '
+                         'Omit it with --diagnose to audit a phone report on its own, which is '
+                         'what a player can actually send you')
     ap.add_argument('--trend', action='store_true',
                     help='print only section F for each export, side by side')
     ap.add_argument('--save', default='', help='copy the export here first (uploads/roundNN)')
@@ -357,8 +429,23 @@ def main():
                          'joins it to the export when both are given')
     args = ap.parse_args()
 
+    if not args.export and not args.diagnose:
+        ap.error('give a .hordechat.json, or --diagnose with a .hordiag.md, or both')
     if args.trend or len(args.export) > 1:
         return trend([os.path.expanduser(x) for x in args.export])
+
+    if not args.export:
+        # A phone report with no export beside it: the normal thing a player can send.
+        # Everything A-F is a question about the ledger's arithmetic, which lives in the
+        # chat file, so this prints only the half a report can answer by itself.
+        dsrc = os.path.expanduser(args.diagnose)
+        if not os.path.exists(dsrc):
+            sys.exit('no such diagnosis: %s' % dsrc)
+        print('diagnosis: %s' % dsrc)
+        diag = read_diag(dsrc)[0]
+        rep = diag_table(diag)
+        selfcheck(diag, rep)
+        return
 
     src = os.path.expanduser(args.export[0])
     if not os.path.exists(src):

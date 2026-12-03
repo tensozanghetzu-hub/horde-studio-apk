@@ -102,7 +102,7 @@
    *  Returns null rather than throwing: a stamp is worth having and never worth
    *  a failed reply over.
    */
-  function factsFor(text, session, turns) {
+  function factsFor(text, session, turns, opts) {
     try {
       var t = String(text == null ? '' : text);
       var s = settingsFor(session);
@@ -120,7 +120,16 @@
         repPen: num(s.repPen),
         replyCap: API && API.maxTokensOf ? API.maxTokensOf(s) : int(s.maxTokens, 400),
         ledger: !!(session && session.rpgStatus && session.rpgStatus.enabled === true),
-        ask: 0
+        ask: 0,
+        /* Which reply this was, from the options the send path was handed. A
+           re-roll, a replaced bubble and a continuation are deliberately not
+           offered a card to review (app.js:3866), so a block parsed in one of
+           those modes was read and dropped by design. Without the mode on the
+           row, the first phone report could not tell that from a failure: the
+           reply that proved this chat worked (reply 3, `changes 1 · state none`)
+           was ambiguous for exactly this reason. */
+        mode: !opts ? 'normal' : opts.continueFor ? 'continuation'
+          : opts.replaceBubble ? 'replace' : opts.rerollFor ? 'reroll' : 'normal'
       };
       /* The ask's size is worth one rebuild of the one string the app already
          builds per turn, because "the rule was in there" is the question every
@@ -224,6 +233,12 @@
         dropped: aw && aw.cut ? aw.cut.length : 0,
         /* The proposal's tap time. An award's own `at` is a turn ordinal and not a
            timestamp, so it is reported separately rather than blended in. */
+        /* v1.48.35: the offer is built from the same parse that filled `read`, and
+           then attached only if the reply qualifies — so `read true · changes 1`
+           with no offer on the message is a real state, not a contradiction. Name
+           why: the mode the reply was generated in, or a later edit or swipe that
+           deleted the card with the words that earned it. */
+        whyNoCard: whyNoCard(m, g, of),
         decAt: of ? of.decided : null, awardAt: aw ? num(aw.at) : null,
         promptChars: prev ? String(prev.text || '').length : null,
         gap: (prev && num(prev.createdAt) !== null && num(m.createdAt) !== null)
@@ -236,6 +251,7 @@
 
   function tally(msgs) {
     var out = { approved: 0, dismissed: 0, pending: 0, unread: 0, dropped: 0, granted: 0 };
+    var waits = [];
     (msgs || []).forEach(function (m) {
       if (!m || m.role !== 'assistant') return;
       var of = offered(m), aw = awardOf(m);
@@ -244,12 +260,27 @@
       else if (of && of.state === 'dismissed') out.dismissed++;
       if (aw && aw.cut) out.dropped += aw.cut.length;
       if (m.rpgUpdateUnread === true) out.unread++;
+      /* How long a card sat before it was answered. Both ends are stored on the
+         card, so a chat from an older build simply has none and says so — an
+         unmeasured wait is reported as unmeasured, never as zero. */
+      if (of && of.made !== null && of.decided !== null && of.decided >= of.made) waits.push(of.decided - of.made);
     });
+    out.timed = waits.length;
+    out.waitMed = waits.length ? quantiles(waits).med : null;
     return out;
   }
 
+  function dur(ms) {
+    var n = num(ms);
+    if (n === null) return '—';
+    if (n < 1000) return n + 'ms';
+    if (n < 90000) return Math.round(n / 1000) + 's';
+    if (n < 5400000) return Math.round(n / 60000) + 'm';
+    return (n / 3600000).toFixed(1) + 'h';
+  }
+
   function statsFor(rows) {
-    var withB = [], noB = [], silentLate = 0, unclosed = 0, unreadable = 0, stamped = 0;
+    var withB = [], noB = [], silentLate = 0, unclosed = 0, unreadable = 0, stamped = 0, noCard = {};
     rows.forEach(function (r) { (r.had ? withB : noB).push(r.len); });
     var w = quantiles(withB), q = quantiles(noB);
     rows.forEach(function (r) {
@@ -257,8 +288,14 @@
       if (r.g && r.g.read === false) unreadable++;
       if (r.stamped) stamped++;
       if (!r.had && w.p90 > 0 && r.len > w.p90) silentLate++;
+      /* Who is missing a card, and on what grounds. `spun:continuation` and
+         friends are the app declining to offer by design; `unoffered` is the one
+         that has no innocent reading, and before the mode was recorded the two
+         could not be told apart from a phone report at all. */
+      if (r.whyNoCard) noCard[r.whyNoCard] = int(noCard[r.whyNoCard], 0) + 1;
     });
-    return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed, unreadable: unreadable, stamped: stamped };
+    return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed,
+      unreadable: unreadable, stamped: stamped, noCard: noCard };
   }
 
   /* Read through rpgView rather than off the raw record: the view is the same
@@ -321,9 +358,35 @@
       state: String(p.state || ''),
       reason: String(p.reason == null ? '' : p.reason).replace(/\s+/g, ' ').trim(),
       changes: Array.isArray(p.changes) ? p.changes.length : 0,
-      asked: p.at == null ? null : num(p.at),
+      /* The offer's own two timestamps, and only those: `at` is not a field the app
+         ever writes, so reading it produced a null that looked like a fact about the
+         chat rather than a fact about this file. `decided` is real from v1.48.35 on,
+         when the apply and dismiss taps started stamping it. */
+      made: p.createdAt == null ? null : num(p.createdAt),
       decided: p.decidedAt == null ? null : num(p.decidedAt)
     };
+  }
+
+  /* Why a reply that could have produced a card did not, as far as the stored row
+     can still say. Three of these are design and one is a fault, which is the
+     whole reason the function exists: a block the app read and did not offer is
+     not automatically a bug. `spun:*` covers the replies `generateReply`
+     deliberately never offers — a re-roll, a replaced take, a continuation
+     (app.js:3866) — and a continuation still carries `continuationOf` on the row
+     itself, so that one is provable even in a chat made before this field was
+     stamped. `swiped` is the alt-index having moved; `unread` and `empty` are the
+     parser's own verdicts. Anything else is `unexplained`, and says so rather
+     than guessing at an edit, which leaves no mark on a row at all. */
+  function whyNoCard(m, g, of) {
+    if (of) return null;
+    var mode = (g && g.mode) || (m.continuationOf ? 'continuation' : null);
+    if (mode && mode !== 'normal') return 'spun:' + mode;
+    if (g && g.read === false) return 'unread';
+    if (num(m.altIdx) > 0) return 'swiped';
+    if (g && g.blk !== null && (g.changes || 0) === 0) return 'empty';
+    /* A block was read, lines were standing to be offered, and no card exists.
+       That one is worth a look, so it gets its own word instead of silence. */
+    return (g && g.read === true && (g.changes || 0) > 0) ? 'unoffered' : null;
   }
 
   /* ------------------------------------------------------------------ *
@@ -503,7 +566,14 @@
       + rule.reset + ' resets' + (rule.refused ? ' · ' + rule.refused + ' refused by the ceiling' : '') + ' |');
     out.push('| proposals | ' + counts.approved + ' approved for ' + counts.granted + ' in total · '
       + counts.dismissed + ' dismissed · ' + counts.pending + ' still open · ' + counts.unread
-      + ' never looked at · ' + counts.dropped + ' offered lines the rules dropped |');
+      + ' never looked at · ' + counts.dropped + ' offered lines the rules dropped'
+      /* From v1.48.35 a decision carries the moment it was made, so "the player sat
+         on it for an hour" and "the player never saw it" stop being the same row.
+         A chat with no timings says that out loud instead of answering zero. */
+      + (counts.timed ? ' · answered after ' + dur(counts.waitMed) + ' (median of '
+        + counts.timed + ' timed' + (counts.approved + counts.dismissed > counts.timed
+          ? ', ' + (counts.approved + counts.dismissed - counts.timed) + ' from before this build' : '') + ')'
+        : ' · no tap times in this chat, so how long a card waited is not knowable here') + ' |');
     out.push('');
     out.push('The ask, verbatim. It is the one place the rule, the per-turn ceiling and the block grammar exist '
       + 'together as a single string, and it is a rendering — the rows above name what it was rendered from. '
@@ -551,7 +621,9 @@
       + 'three failures a reply can have: `no` never emitted one, `open` emitted one whose closing half never came '
       + '(a reply cap, not a rule problem), and `no-read` held a block the parser could not use. `in` is the '
       + 'length of the user turn that prompted it, `wait` is how long the model took, and `cut` is how many turns '
-      + 'of this chat never reached the request at all.');
+      + 'of this chat never reached the request at all. A `none` in `state` is not by itself a complaint: a '
+      + 're-roll, a replaced take and a continuation are not offered a card, so read the per-reply rows below '
+      + 'before believing that one column.');
     out.push('');
     out.push('| # | chars | blk | at% | in | wait | state | sum | finish | sent | cap |');
     out.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
@@ -608,17 +680,61 @@
       var oq = quantiles(offs);
       out.push('- where a block opens: median ' + oq.med + '% through the reply, earliest ' + oq.min + '%, latest ' + oq.max + '%');
     }
+    /* The ask length on the row is the fingerprint of the whole gate. The sentence
+       that invites a block is only in the ask while suggestions are on (api.js
+       2715) and the rule, the ceiling and the bank are all quoted into it, so two
+       replies stamped with the same number were sent the same instruction — and a
+       chat that flipped a setting mid-run cannot hide it here. The rebuild at the
+       top of this file is not comparable to these: it is the ask for the NEXT
+       turn, with every reply in this chat already behind it. */
+    var asks = [];
+    shown.forEach(function (r) {
+      var a = r.g ? num(r.g.ask) : null;
+      if (a !== null && a > 0 && asks.indexOf(a) < 0) asks.push(a);
+    });
+    if (asks.length) {
+      out.push('- the ask each stamped reply was sent with: '
+        + asks.map(function (a) { return a.toLocaleString() + ' characters'; }).join(', '));
+      out.push(asks.length === 1
+        ? '  one version only — every reply on this page was handed the same rule, ceiling and invitation, so a '
+          + 'silent row is not a chat that had its settings changed under it'
+        : '  ' + asks.length + ' versions of the ask were in force at once, so these rows are not comparable to '
+          + 'one another and the header cannot say which turn got which');
+    }
     if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
     if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
     out.push('- ' + st.stamped + ' of ' + st.n + ' replies carry per-turn numbers; the rest predate this build');
+    var spun = Object.keys(st.noCard).filter(function (k) { return k.indexOf('spun:') === 0; });
+    var spunN = spun.reduce(function (a, k) { return a + st.noCard[k]; }, 0);
+    if (spunN) {
+      out.push('- ' + spunN + ' ' + plural(spunN, 'reply') + ' ' + (spunN === 1 ? 'was' : 'were')
+        + ' re-rolled or continued — ' + spun.map(function (k) {
+          return st.noCard[k] + ' ' + k.slice(5) + (st.noCard[k] === 1 ? '' : 's');
+        }).join(', ') + '. The app does not offer a card on a reply it is replacing or carrying on, so a block '
+        + 'read in that mode is dropped on purpose: nothing was missed, and this is not evidence about the card.');
+    }
+    if (st.noCard.unoffered) {
+      out.push('- ' + st.noCard.unoffered + ' ' + plural(st.noCard.unoffered, 'reply')
+        + ' with a block the parser read, and lines that were standing to be offered, '
+        + (st.noCard.unoffered === 1 ? 'has' : 'have') + ' no card at all and no exemption either. That is the '
+        + 'one row on this page worth opening the chat for.');
+    }
 
     out.push(h('Every reply that did not land'));
     out.push('The rows worth reading, one per reply that stayed silent or was refused. `why` is what the model '
       + 'gave as its reason and `dropped` is what the rules threw away — the two together separate a card that '
       + 'is not asking from a card that asks for something the ceiling will not fit, and only this file can show '
-      + 'the difference, because a chat file drops both the reason and the refused lines.');
+      + 'the difference, because a chat file drops both the reason and the refused lines. `no card` names why a '
+      + 'reply that could have produced one did not: `spun:continuation` and `spun:reroll` are the app '
+      + 'deliberately not offering twice on the same words, `swiped` is a card deleted along with the take it '
+      + 'belonged to, and `unoffered` is the case with no innocent reading.');
     out.push('');
-    var bad = ctx.rows.filter(function (r) { return !r.had || r.dropped || r.state === 'dismissed'; }).slice(-30);
+    /* A reply with no card behind it belongs here even when the reply itself was
+       fine: the interesting half of `block read · state none` is the reason, and it
+       is the reason the whole section exists. */
+    var bad = ctx.rows.filter(function (r) {
+      return !r.had || r.dropped || r.state === 'dismissed' || r.whyNoCard;
+    }).slice(-30);
     if (!bad.length) out.push('_Nothing to report: every reply in this chat produced a block that the rules could use._');
     bad.forEach(function (r) {
       var g = r.g || {}, bits = [];
@@ -632,6 +748,13 @@
       if (g.capCut) bits.push(g.capCut + ' turns dropped by the byte cap');
       if (g.sent !== undefined) bits.push(g.sent + ' of ' + one(g.turns) + ' turns sent');
       if (r.state) bits.push(r.state + (r.sum ? ' for ' + r.sum : ''));
+      /* The one line that tells a designed exemption from a failure. A re-roll and a
+         continuation are never offered a card (app.js:3866) and a swipe deletes the
+         card with the take it belonged to, so "block read, no offer" is a normal
+         outcome in those three modes and a report that cannot say so reads as a bug
+         report — which is exactly how reply 3 of the first phone diagnosis was
+         misread. */
+      if (r.whyNoCard) bits.push('no card: ' + r.whyNoCard);
       out.push('- ' + bits.join(' · '));
       if (r.offer && r.offer.reason) out.push('  - reason given: `' + cell(r.offer.reason, 240) + '`');
       if (r.offer && r.offer.changes) out.push('  - ' + r.offer.changes + ' line(s) offered');
@@ -720,11 +843,12 @@
       ledgerOn: rule.on, cardChars: (char && char.postHistory ? String(char.postHistory).length : 0),
       stats: { n: st.n, withBlock: st.withB.n, silent: st.noB.n, withBlockMed: st.withB.med,
         withBlockP90: st.withB.p90, silentMed: st.noB.med, silentP90: st.noB.p90,
-        silentOverP90: st.silentLate, unclosed: st.unclosed, unreadable: st.unreadable },
+        silentOverP90: st.silentLate, unclosed: st.unclosed, unreadable: st.unreadable, noCard: st.noCard },
       replies: rows.map(function (r) {
         return { n: r.n, len: r.len, blk: r.blkAt, via: r.via, atPct: r.pct, had: r.had,
           closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped,
           why: r.offer && r.offer.reason ? r.offer.reason.slice(0, 160) : null,
+          whyNoCard: r.whyNoCard || null,
           decAt: r.decAt, promptChars: r.promptChars, gap: r.gap, p: r.g || null };
       })
     }));
