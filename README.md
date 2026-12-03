@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.37
+# Horde Studio — Mobile (Android) · v1.48.38
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,9 +6,22 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.37](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.38](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
+
+> **The fix went back through the chat that found it, and an idea of mine died there.** Same chat, exported before
+> and after two deliberately tempting turns, both reading `app 1.48.37 · files 03fed1de742d`: the settled-deed clause
+> costs **253 characters** of the ask (5,457 → 5,710 for one identical ledger), and `I continue` — the ten characters
+> that produced a duplicate +30 under the old ask — produced **no block at all** under the new one. The other turn is
+> the one worth knowing: `I loot the rest of the bodies` was priced at +30 with the *previous* award's reason string
+> still on it, and the prose said the orcs had fallen, so a new event was wearing a copied label. A check that refused
+> a second award for a deed already in the ledger — the fix I wrote, tested and removed last round — would have
+> matched those bytes and taken the 30 XP you were owed, and your level 5 with them. It stays out permanently. What
+> ships instead is a **count**: `3 approved awards carry the same reason, “Clearing three goblins at the edge
+> gate” (replies 8, 9, 10) — … this file cannot tell which: read the prose on those replies`, with the same
+> grouping in the machine block, the deed stored on each reply as `whyA` so a deleted card can't hide a repeat, and
+> `tools/ledger-audit.py` recomputing it from the rows to say the report agrees. It decides nothing, ever.
 
 > **One deed, paid twice.** The pair of phone reports closed the missing card as a swipe and left one number
 > unexplained: `promptChars 10`, the turn `I continue`. The plain transcript that came back with it answers the harder
@@ -66,7 +79,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.37 needs no reinstall: ⋮ → App updates → Check for update**.
+> *unrecorded*, not *nothing happened*. **v1.48.38 needs no reinstall: ⋮ → App updates → Check for update**.
 
 Tap this on your phone and it downloads without any further clicking:
 

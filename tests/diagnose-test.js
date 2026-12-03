@@ -499,6 +499,72 @@ ok('a decision from before the stamp is counted as untimed, not as a lie',
         createdAt: Date.now() - 9000, decidedAt: Date.now() } })
   ] }).text));
 
+/* v1.48.38: the same reason pricing two awards. The device chat that started this
+   paid “Clearing three goblins at the edge gate” three times in nine turns, and the
+   report could not say so — it took two exports and a diff to find. The count is the
+   instrument; the reading belongs to the prose, so the line names both readings. */
+function awarded(reason, xp, at, state) {
+  return msg('assistant', API.stripRpgUpdate(GOOD), at, {
+    gen: D.factsFor(GOOD, SESSION, []),
+    rpgAward: { xp: xp, from: 0, at: at, label: '+' + xp + ' XP', reason: reason },
+    rpgStatusProposal: { state: state || 'applied', reason: reason, changes: [] }
+  });
+}
+function mach(text) {
+  return JSON.parse((text.match(/```json\n([\s\S]*?)\n```/) || [])[1]);
+}
+function rep(msgs) { return D.report({ session: SESSION, character: L.CARD, messages: msgs }).text; }
+var GATE = 'Clearing three goblins at the edge gate';
+var dupTxt = rep([msg('user', 'I clear the gate', 1), awarded(GATE, 30, 2),
+  msg('user', 'I loot the bodies', 3), awarded(GATE, 30, 4),
+  msg('user', 'I go deeper', 5), awarded('Finding the second gate', 20, 6)]);
+ok('two awards priced under one reason are counted, and the replies to read are named',
+  /- 2 approved awards carry the same reason, “Clearing three goblins at the edge gate” \(replies 1, 2\)/.test(dupTxt),
+  dupTxt.split('\n').filter(function (l) { return /carry the same reason/.test(l); }).join('\n'));
+ok('and the line refuses to pick between the two readings',
+  /either one deed billed twice or a new event wearing the last award’s label/.test(dupTxt)
+  && /Nothing was deducted, refused or decided here/.test(dupTxt),
+  'the sentence is the instrument; the prose is the evidence');
+ok('the counts are in the machine block as well, so a second pass never parses prose',
+  JSON.stringify(mach(dupTxt).stats.deedReps) === '[{"why":"' + GATE + '","n":2,"rows":[1,2]}]',
+  JSON.stringify(mach(dupTxt).stats.deedReps));
+ok('three awards over two deeds print one group and no alarm about the third',
+  !/more deed|other deed/.test(dupTxt) && (dupTxt.match(/carry the same reason/g) || []).length === 1);
+/* What must NOT be counted: distinct deeds, and a refusal, which already has its own
+   instrument in the ledger (`REFUSED BY THE PLAYER, do not offer again in this chat`). */
+ok('a chat that repeats nothing prints nothing',
+  !/carry the same reason/.test(rep([msg('user', 'a', 1), awarded('Slaying the red orc', 30, 2),
+    msg('user', 'b', 3), awarded('Reaching the second gate', 20, 4)])));
+ok('and a dismissal sharing an approved award’s reason is not a second payment',
+  !/carry the same reason/.test(rep([msg('user', 'a', 1), awarded('Slaying the red orc', 30, 2),
+    msg('user', 'b', 3), msg('assistant', API.stripRpgUpdate(GOOD), 4, {
+      rpgStatusProposal: { state: 'dismissed', reason: 'Slaying the red orc', changes: [] } })])));
+/* The deed as the ledger stored it, not only as the card carried it: a swipe or an
+   edit deletes the offer, and an approved award that loses its reason on the way out is
+   a row that can no longer be re-counted by anybody but the app that wrote it. */
+var orphan = rep([msg('user', 'a', 1), awarded(GATE, 30, 2),
+  msg('user', 'b', 3), msg('assistant', API.stripRpgUpdate(GOOD), 4, {
+    rpgAward: { xp: 30, from: 30, at: 4, label: '+30 XP', reason: GATE } })]);
+var orphanMach = mach(orphan);
+ok('an approved reply with no card left still names its deed in the machine block',
+  orphanMach.replies[1].why === null && orphanMach.replies[1].whyA === GATE,
+  JSON.stringify(orphanMach.replies[1]));
+ok('…and it is counted as a repeat, because the ledger holds both payments',
+  /2 approved awards carry the same reason/.test(orphan)
+  && orphanMach.stats.deedReps.length === 1 && orphanMach.stats.deedReps[0].n === 2,
+  JSON.stringify(orphanMach.stats.deedReps));
+
+/* Two deeds repeated is a pattern, not an oddity, and the second one must not be
+   dropped just because the line has room for one. */
+var twoGroups = rep([msg('user', 'a', 1), awarded(GATE, 30, 2),
+  msg('user', 'b', 3), awarded(GATE, 30, 4),
+  msg('user', 'c', 5), awarded('Looting the bodies', 10, 6),
+  msg('user', 'd', 7), awarded('Looting the bodies', 10, 8)]);
+ok('a second repeated deed is said to exist, and the bigger group is the one printed',
+  /1 other deed repeated/.test(twoGroups) && /replies 1, 2\)/.test(twoGroups),
+  twoGroups.split('\n').filter(function (l) { return /carry the same reason/.test(l); }).join('\n'));
+ok('…and both groups are in the machine block', mach(twoGroups).stats.deedReps.length === 2,
+  JSON.stringify(mach(twoGroups).stats.deedReps));
 console.log('\nthe app is wired to it');
 var appSrc = read('js/app.js');
 var idx = read('index.html');

@@ -405,6 +405,38 @@ def selfcheck(diag, rep):
               'with no card on it cannot be told from an exemption (a re-roll or a continuation) here')
     elif bad == 0:
         print('   every row that could have produced a card says why it did not')
+    # A ledger that prices by deed has one failure a row cannot rule out on its own: the
+    # same words pricing two awards, which is either one deed billed twice or a new event
+    # wearing the last award's label. The app counts it from v1.48.38; counting it here,
+    # off the rows, is what makes that number worth anything.
+    # the machine block's own stats — the same dict G0 compares above
+    stats = st
+    groups = {}
+    for r in rep:
+        if r.get('state') not in ('applied', 'approved'):
+            continue
+        w = ' '.join(str(r.get('why') or r.get('whyA') or '').split()).strip()
+        if w:
+            groups.setdefault(w.lower(), []).append(r.get('n'))
+    reps = [v for v in groups.values() if len(v) > 1]
+    if 'deedReps' not in stats:
+        print('   repeated deed names are not in this file: it predates v1.48.38, so a deed priced '
+              'twice has to be found by reading every approved award reason by hand')
+    else:
+        mine = sorted((len(v), v) for v in reps)
+        theirs = sorted((int(g.get('n') or 0), list(g.get('rows') or [])) for g in stats.get('deedReps') or [])
+        if mine == theirs:
+            print('   %d deed name%s carried by more than one approved award%s %s — counted off the '
+                  'rows here, and the report agrees'
+                  % (len(reps), '' if len(reps) == 1 else 's', '' if len(reps) == 1 else 's',
+                     '(replies ' + ', '.join(str(x) for x in reps[0]) + ')' if reps else ''))
+            if reps:
+                print('   which reading it is — one deed billed twice, or a new event wearing the last '
+                      'award\u2019s label — is in the prose of those replies and nowhere in this file')
+        else:
+            bad += 1
+            print('   repeated deeds: the rows say %s and the report says %s' % (mine, theirs))
+
     if bad:
         print('   %d disagreement(s) inside one file — treat the rows as the truth and the header as suspect'
               % bad)

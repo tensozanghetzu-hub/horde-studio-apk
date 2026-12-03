@@ -299,8 +299,30 @@
          could not be told apart from a phone report at all. */
       if (r.whyNoCard) noCard[r.whyNoCard] = int(noCard[r.whyNoCard], 0) + 1;
     });
+    /* v1.48.38: the same words pricing two awards. A round-38 phone chat paid
+       “Clearing three goblins at the edge gate” three times over nine turns, and the two
+       readings of that are opposite — either one deed billed twice, or a new event
+       (looting the orcs that fell after it) wearing the previous award's label. Only
+       the prose can tell, which is exactly why this counts and nothing more: it points
+       at the replies to read. An award's `why` is preferred, and the stored award's own
+       reason is the fallback, because a swipe deletes the offer and an edit deletes the
+       card, while a row the player approved keeps what the ledger was actually moved by. */
+    var byDeed = [];
+    rows.forEach(function (r) {
+      if (r.state !== 'applied' && r.state !== 'approved') return;
+      var why = ((r.offer && r.offer.reason) || (r.award && r.award.reason) || '')
+        .replace(/\s+/g, ' ').trim();
+      if (!why) return;
+      var k = why.toLowerCase();
+      var g = null;
+      byDeed.forEach(function (x) { if (!g && x.k === k) g = x; });
+      if (g) { g.n++; g.rows.push(r.n); return; }
+      byDeed.push({ k: k, why: why, n: 1, rows: [r.n] });
+    });
+    var deedReps = byDeed.filter(function (x) { return x.n > 1; })
+      .sort(function (a, b) { return b.n - a.n || a.rows[0] - b.rows[0]; });
     return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed,
-      unreadable: unreadable, stamped: stamped, noCard: noCard };
+      unreadable: unreadable, stamped: stamped, noCard: noCard, deedReps: deedReps };
   }
 
   /* Read through rpgView rather than off the raw record: the view is the same
@@ -739,6 +761,17 @@
           + ' tokens, so a reply near the smaller number was written under different room than one near the larger');
       }
     }
+    if (st.deedReps && st.deedReps.length) {
+      var dg = st.deedReps[0];
+      out.push('- ' + dg.n + ' approved awards carry the same reason, “' + cell(dg.why, 90)
+        + '” (replies ' + dg.rows.join(', ') + ')'
+        + (st.deedReps.length > 1 ? ', and ' + (st.deedReps.length - 1) + ' other '
+            + plural(st.deedReps.length - 1, 'deed') + ' repeated' : '')
+        + ' — in a ledger that prices by deed, the same words on two awards is either one '
+          + 'deed billed twice or a new event wearing the last award’s label, and this file '
+          + 'cannot tell which: read the prose on those replies. Nothing was deducted, refused '
+          + 'or decided here, and an award counted twice in this line is not a bug report.');
+    }
     if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
     if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
     out.push('- ' + st.stamped + ' of ' + st.n + ' replies carry per-turn numbers; the rest predate this build');
@@ -908,11 +941,16 @@
       ledgerOn: rule.on, cardChars: (char && char.postHistory ? String(char.postHistory).length : 0),
       stats: { n: st.n, withBlock: st.withB.n, silent: st.noB.n, withBlockMed: st.withB.med,
         withBlockP90: st.withB.p90, silentMed: st.noB.med, silentP90: st.noB.p90,
-        silentOverP90: st.silentLate, unclosed: st.unclosed, unreadable: st.unreadable, noCard: st.noCard },
+        silentOverP90: st.silentLate, unclosed: st.unclosed, unreadable: st.unreadable, noCard: st.noCard,
+        deedReps: (st.deedReps || []).map(function (x) { return { why: x.why.slice(0, 160), n: x.n, rows: x.rows }; }) },
       replies: rows.map(function (r) {
         return { n: r.n, len: r.len, blk: r.blkAt, via: r.via, atPct: r.pct, had: r.had,
           closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped,
           why: r.offer && r.offer.reason ? r.offer.reason.slice(0, 160) : null,
+          /* The deed as the LEDGER stored it, which survives what the offer does not: a
+             swipe or an edit deletes the card and its reason with it, and before this
+             field a second pass could not re-count repeated deeds at all. */
+          whyA: r.award && r.award.reason ? r.award.reason.slice(0, 160) : null,
           whyNoCard: r.whyNoCard || null,
           decAt: r.decAt, promptChars: r.promptChars, gap: r.gap, p: r.g || null };
       })
