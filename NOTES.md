@@ -73,6 +73,27 @@ silent by design: swiping to another take deletes its card and says nothing. A o
 unanswered status card — it goes with it`) would cost nothing and is the obvious next thing; it is UI, not ledger, so
 it does not touch the veto. Held back pending a yes or no, because everything else in this thread is now settled.
 
+**Publish record (same turn).** `sync-github.sh` pushed `4eb8a2c..48a9850`; tag `v1.48.36` carries both assets at
+634,413 bytes and the downloaded copy hashes to `71010a2cc65f0fdc8f7cde109cab73d50d018c191c2e418781c41bacd29ba8e0`,
+the local build byte for byte. Pages: `apk 1.48.36 / code 240 / web 1.48.36 / rev 5e9f4a41da85 / 26 files`. The
+published asset was unzipped and read back: `fingerprintCard`, the `swiped-or-reroll` split, the swipe provenance and
+the cap-movement sentence are all present in its `js/diagnose.js`. Gates on the shipped tree: `diagnose-test.js`
+114/0, `version-consistency-test.js` 28/0, `card-rpg-doc-test.js` 130/0, whole battery with no suite failing,
+`mutation-check.py` **261 killed / 0 survived / 0 anchors lost**.
+
+**And one thing the second file said that is not a diagnostic problem at all.** Reply 9 is clean by every measure this
+project has ever cared about — `mode normal`, a block at 68% of a 397-character reply, `changes 1`, approved in 6
+seconds — and it is a **duplicate**: its reason is `Clearing three goblins at the edge gate` for +30 XP, byte-identical
+to reply 8's, and the standing row reads `2 approved for 60 in total · level 4 · 60 into it`. Read against the ask,
+the mechanism is visible: the approved line names the most recent deed and amount verbatim (`the most recent was +30
+XP “Clearing three goblins at the edge gate” · turn 15`) and forbids copying the *amount*, which is not the same
+as forbidding copying the deed — so the ask holds out the exact string to re-use and then asks the model not to.
+The refused half of that machinery already has the other shape: `REFUSED BY THE PLAYER, do not offer again in this
+chat` with a list that folds on `label@@reason`. Whether the ledger needs a paid-deed mirror of that line is an open
+call, not a finding: reply 8 and reply 9 are 21 seconds apart and the prompting turn was 10 characters long, so
+either the model re-scored one fight or the player asked for the same beat again and the reason text is merely lazy.
+The report can show both rows and cannot tell them apart; the chat can.
+
 
 ## v1.48.35 — the first report from a phone: capacity exonerated, and the report learned to say why
 
