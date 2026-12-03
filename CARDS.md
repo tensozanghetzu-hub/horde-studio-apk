@@ -395,7 +395,15 @@ for the review; the permanent log keeps ≤ **200**, so put the story fact first
 **What approval does to your words.** An accepted change is applied to the ledger *and logged on the
 reply that earned it* (`msg.rpgAward` carries `xp` — the amount that was actually applied, after
 the curve and the cap — `from`, the total before it, `at`, the turn index, `label`, the change's own
-short name, `reason`, `speaker`, and `cut`, what the cap refused). So the `reason` is the one line of
+short name — the first **4** changes joined and capped at **160** characters, so a turn that moves six
+things is described by four of them while the ledger still holds all six — `reason`, `speaker`, and `cut`,
+what the cap refused). Since v1.48.30 the sentence a player reads for that row — the *Progress log* line, and
+the `*(…)*` note under the reply in a `.md` export, which reads
+`+20 XP inventory − Dragon scale, inventory − Red orc mana stone` — carries every change the `label` kept,
+not just the number: before it, an
+award that also moved XP printed its XP alone, so a turn that sold three things looked in the log like a turn
+that sold nothing. A card that keeps one event per reply is never affected by that cap; a busy loot turn is,
+and the fix is the same as it is for the model's own memory — name fewer things per reply. So the `reason` is the one line of
 your prose that survives into the player's *Progress log* — write it as the event, not as a rules
 citation. And since v1.48.16 it survives into your own prompt too: the next request carries
 `APPROVED BY THE PLAYER in this chat: …` beside the refusals, naming how many of your proposals were

@@ -1,5 +1,43 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.30 — the award line printed the number and hid the changes beside it
+
+**Why.** The turn-31 export forced a re-read of the turn-30 conclusion, and the earlier conclusion was wrong.
+I had counted `inventory` operations in the `.md` footers, found 14 `+` and no `-`, and reported that no
+removal had ever been requested. It had: row 59 stores
+`label: "+20 XP, inventory − Dragon scale, inventory − Dragon mana stone, inventory − Red orc mana stone"`.
+The `.md` line for that row printed only `+20 XP` because `rpgAwardText` guarded the label with
+`if (e.label && e.label.indexOf('XP') === -1)` — and `rpgDeclinedLabel` always begins a label with its own
+`+N XP`, so *every* award that moved XP lost every other change from the sentence. The guard existed to keep
+the number from being said twice and bought that by swallowing the rest. Row 55 (`+40 XP` for looting the
+dragon) was invisible the same way, which is why I said the dragon loot had never been added. So the file
+everybody treats as ground truth understated the app, and the player's "it said item removed, I approved it,
+the item stayed" was a partial spend of a stack of two on v1.48.28 — exactly the ambiguity 1.48.29's remainder
+line closes — plus their own repair of counts lost before 1.48.28, which rewrites the whole bag and is why
+`Red orc mana stone` is present after a recorded removal of it, `Orc hide scrap` is absent, the ears read ×3
+and the fingers ×1.
+
+**What.** Strip the duplicated number, print the rest:
+`var rest = String(e.label).replace(/^\s*[+-]?\d+\s*XP[,]?\s*/, ''); if (rest) bits.push(rest);`. One function
+feeds three surfaces — the *Progress log* row, the line under a reply, and the `*(…)*` note in a `.md` export —
+so all three are fixed at once and cannot drift apart. Checked on the player's own awards: turn 55 now renders
+`+40 XP inventory + Dragon scale, inventory + Dragon mana stone`, turn 59 renders all three removals.
+`+0 XP inventory + …` awards are byte-identical to before and a bare `+20 XP` award gains nothing, which is
+the regression the old guard was written for.
+
+**Also documented, never stated before.** The record's own bounds: `rpgDeclinedLabel` keeps the first **4**
+changes joined and cuts at **160** characters, so a six-item turn is *described* by four while the ledger holds
+all six. `CARDS.md` now says it beside the `msg.rpgAward` key list, and the example sentence it quotes is
+compared against what the renderer produces rather than typed by hand.
+
+**Verified.** `tests/rpg-status-test.js` renders six `API.rpgAwardText` cases (mixed award keeps removals, the
+number said once, reason beside it, loot-only unchanged, XP-only unchanged, `(cut down: …)` intact);
+`tests/card-rpg-doc-test.js` lifts `4` and `160` out of `rpgDeclinedLabel` and requires the doc to state those
+numbers (**119 checks**, was 117), and requires the doc's quoted line to equal the rendered line. Two mutation
+entries take the list to **227** — suppress the push, and remove the strip so the number doubles — both
+killed. 146 suites green; the unzipped `HordeStudio-v1.48.30.apk` still carries no word from the player's
+card in `api.js`/`app.js`, and the round-22 sheet lines are all still in the shipped bytes.
+
 ## v1.48.29 — a spend you approve shows its remainder, and `×0` is refused in both directions
 
 **Why.** The player's next export was the test the feature needed: *"it went good. The inventory kind of

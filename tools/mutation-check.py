@@ -72,6 +72,18 @@ MUTATIONS = [
      "bag.map(function (e) { return esc(e.name); }).join(', ')",
      ['rpg-status-test.js']),
 
+    ('an award that carries XP loses every other change from the log line',
+     'api.js',
+     'if (rest) bits.push(rest);',
+     'if (false && rest) bits.push(rest);',
+     ['rpg-status-test.js']),
+
+    ('the XP part is printed twice instead of stripped from the label',
+     'api.js',
+     "var rest = String(e.label).replace(/^\\s*[+-]?\\d+\\s*XP[,]?\\s*/, '');",
+     'var rest = String(e.label);',
+     ['rpg-status-test.js']),
+
     # ---- v1.48.28: an inventory line counts, it is not a set member ------------------
     ('a second copy of an item you hold is dropped instead of counted',
      'api.js',

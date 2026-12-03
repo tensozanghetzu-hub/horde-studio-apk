@@ -1,8 +1,37 @@
-**Nothing to install.** v1.48.29 is signed with the same key as v1.42.0 through v1.48.28, and it closes the gap
-that made your last inventory review ambiguous: the sheet now says what a tap does to a stack, and it says so
-loudly when a tap does nothing to the bag at all. Take it through **Settings → App updates → Check for update**
-(the app also applies it by itself on the next start). The APK is attached for a phone that has never had Horde
-Studio on it.
+**Nothing to install.** v1.48.30 is signed with the same key as v1.42.0 through v1.48.29, and it fixes the one
+line you read back when you want to know what a turn actually did. Take it through **Settings → App updates →
+Check for update** (the app also applies it by itself on the next start).
+
+## Your export now lists what a turn changed, not just what it scored
+
+**What was wrong.** In your last file, the turn where Blu sells to the association is recorded as
+`+20 XP` and nothing else — while the same turn, in the chat's own data, says it also took out
+`Dragon scale`, `Dragon mana stone` and `Red orc mana stone`. The log line was written to avoid printing the
+XP number twice, and it achieved that by hiding everything else the moment an award carried XP. That is most
+awards. So your `.md` export, and the *Progress log* in the app, quietly understated what had happened — and
+that is how a correct ledger came to look like a removal the app had refused to carry out. Sorry: I read that
+truncated line last round and told you no removal had ever been asked for. It had.
+
+**What you get now.** Every award line keeps its changes beside the number:
+
+- `+20 XP inventory − Dragon scale, inventory − Dragon mana stone, inventory − Red orc mana stone`
+- `+40 XP inventory + Dragon scale, inventory + Dragon mana stone`
+
+Same sentence in the *Progress log*, under the reply, and in the `*(…)*` note of a `.md` export. Awards that
+only loot (`+0 XP inventory + …`) and awards that only score (`+20 XP`) read exactly as they did before.
+
+**One bound worth knowing, now that it is written down.** That sentence holds the first **4** changes of a
+turn and at most **160** characters, so a turn that moves six things describes four of them — the bag itself
+still gets all six. `CARDS.md` says so where it lists what `msg.rpgAward` carries.
+
+**The inventory behaviour from v1.48.29 stands, unchanged:** a row that spends from the bag shows
+`→ 1 left in the bag` or `→ gone from the bag` before you tap, an award that touches no bag row says so and
+lists what stays, and a `×0` neither adds nor spends. That remainder line is what your turn 59 needed: you
+were holding two red orc mana stones, a plain `remove` takes one, and nothing used to say so at the moment of
+the tap.
+
+---
+
 
 ## The review sheet now says what happens to the bag — including "nothing"
 

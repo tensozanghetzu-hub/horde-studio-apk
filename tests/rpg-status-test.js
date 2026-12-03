@@ -885,4 +885,21 @@ assert(/Goblin ear[\s\S]{0,90}?left in the bag/.test(revSpend29), 'and shows the
 const revEmpty29 = revHtml29({ enabled: true, level: '1', xp: 0, inventory: [] }, [{ field: 'xp', op: 'add', value: 5 }]);
 assert(!revEmpty29.includes('touches the bag'), 'an empty bag is not promised about');
 
-console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, counted bag with a visible remainder, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');
+/* v1.48.30 — the log line dropped every change of an award that also carried XP.
+   Copied from the player's own turn 59 (uploads/round22/chat.json), the label is
+   verbatim; the fixture is inline so no test ever reads the gitignored export dir. */
+const logAward30 = { xp: 20, from: 295, at: 59,
+  label: '+20 XP, inventory \u2212 Dragon scale, inventory \u2212 Dragon mana stone, inventory \u2212 Red orc mana stone',
+  reason: 'Blu sells the loot to the association' };
+const logLine30 = API.rpgAwardText(logAward30);
+assert(/inventory \u2212 Dragon scale/.test(logLine30) && /inventory \u2212 Red orc mana stone/.test(logLine30),
+  'an award that also moves XP still names what it took out of the bag');
+assert((logLine30.match(/XP/g) || []).length === 1, 'and says the number once, not twice: ' + logLine30);
+assert(logLine30.includes('\u201cBlu sells the loot to the association\u201d'), 'the reason is still beside it');
+assert(API.rpgAwardText({ xp: 0, at: 17, label: '+0 XP, inventory + Red orc mana stone' }).includes('inventory + Red orc mana stone'),
+  'a loot-only award reads exactly as it did before');
+assert(API.rpgAwardText({ xp: 20, label: '+20 XP' }).trim() === '+20 XP', 'an XP-only award gains nothing');
+assert(API.rpgAwardText({ xp: 60, label: '+60 XP', cut: ['the cap would not fit 20 XP'] }).includes('(cut down: the cap would not fit 20 XP)'),
+  'a trimmed award still says so, and in the same words the sheet used');
+
+console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, counted bag with a visible remainder, a log line that keeps the changes beside an award, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');

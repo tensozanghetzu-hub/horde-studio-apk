@@ -1962,7 +1962,16 @@
   function rpgAwardText(e) {
     if (!e) return '';
     var bits = [(e.xp >= 0 ? '+' : '') + e.xp + ' XP'];
-    if (e.label && e.label.indexOf('XP') === -1) bits.push(e.label);
+    /* The label leads with its own "+20 XP", so "print the label only when it does not
+       mention XP" meant that as soon as an award carried XP, every OTHER change it made
+       vanished from the line. Most awards carry XP. A player reading their own export
+       saw `+20 XP` for the turn that sold three things, and the removals were missing
+       from the one file everyone treats as the ground truth — which is how a correct
+       ledger came to be reported as a refusal. So remove only the duplicated XP part. */
+    if (e.label) {
+      var rest = String(e.label).replace(/^\s*[+-]?\d+\s*XP[,]?\s*/, '');
+      if (rest) bits.push(rest);
+    }
     if (e.reason) bits.push('“' + e.reason + '”');
     if (e.speaker) bits.push('· ' + e.speaker);
     if (e.at) bits.push('· turn ' + e.at);

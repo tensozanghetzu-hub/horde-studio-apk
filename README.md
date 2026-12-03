@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.29
+# Horde Studio — Mobile (Android) · v1.48.30
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,17 +6,18 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.29](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.30](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-> **v1.48.29 needs no reinstall at all: Settings → App updates is the update.** The review sheet now says what a
-> tap does to your bag, and what it does not: every inventory row shows its remainder (`1 left in the bag`,
-> `gone from the bag`), and an award that reaches no bag row says `Nothing in this update touches the bag` and
-> lists what will still be in there. That is how a story which narrates a sale without asking for one stops
-> reading, afterwards, as a removal the app refused to carry out. A `×0` is refused in both directions now
-> instead of being read as one.
-> The app loads its
+**The Progress log and your exports now tell the truth about a busy turn.** An award that moved XP *and*
+> items used to print the number alone — so the turn that sold three things read as a turn that sold nothing,
+> and that line is the one everyone reads back. v1.48.30 keeps the changes beside the number.
+> **v1.48.29 needs no reinstall at all: Settings → App updates is the update**, and neither release changes how
+> the ledger counts: every inventory row shows its remainder (`1 left in the bag`, `gone from the bag`), an
+> award that reaches no bag row says `Nothing in this update touches the bag`, and a `×0` is refused in both
+> directions instead of being read as one.
+> > The app loads its
 > interface from the update download, and the APK's own copy is only the fallback
 > — so take the APK for a fresh phone, the download for one that already has Horde Studio.
 > **v1.42.0 through v1.48.12 all install over each other**, no backup needed. The one-time

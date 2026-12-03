@@ -384,6 +384,24 @@ ok('the doc tells the truth about what the model reads (v1.48.26)',
   'the stale claim is back');
 ok('and about the ledger bank (v1.48.27)', /xpBank/.test(section));
 
+/* v1.48.30 — the doc quotes two bounds for the award label, and a bound nobody
+   reads is a lie waiting to happen, so both numbers are lifted out of the code that
+   enforces them and compared with the sentence. */
+var _lab = apiSrc.slice(apiSrc.indexOf('function rpgDeclinedLabel'));
+_lab = _lab.slice(0, _lab.indexOf('\n  }'));
+var _capItems = (_lab.match(/slice\(0, (\d+)\)\.map\(rpgChangeLabel\)/) || [])[1];
+var _capChars = (_lab.match(/join\(', '\)\.slice\(0, (\d+)\)/) || [])[1];
+ok('the award label bounds in the doc are the ones in the code',
+  _capItems === '4' && _capChars === '160' &&
+  flat.indexOf('the first **4** changes joined and capped at **160** characters') !== -1,
+  'code says ' + _capItems + '/' + _capChars + ', the doc says otherwise');
+/* no `at`: the export adds the turn and the running total beside this sentence, and
+   the doc quotes the sentence alone. */
+var _rendered = API.rpgAwardText({ xp: 20,
+  label: '+20 XP, inventory \u2212 Dragon scale, inventory \u2212 Red orc mana stone' });
+ok('and the example line the doc quotes is what the log really renders (v1.48.30)',
+  flat.indexOf(_rendered) !== -1 && flat.indexOf('not just the number') !== -1, _rendered);
+
 /* v1.48.29 — a sale that sold nothing. The export was read line by line: 18 applied
    awards, four of them touched the bag, every one of those four was a `+`, and the
    turn that "sells six things to the association" carried `+20 XP` and no `-` at
