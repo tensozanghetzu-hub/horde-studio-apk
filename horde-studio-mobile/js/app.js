@@ -1978,6 +1978,29 @@
     });
   };
 
+  /* One file for a diagnosis, in preference to the transcript pair: a
+   `.hordechat.json` is written from the stored rows, and by the time a row is
+   stored the block is out of it, the model and the caps were never in it, and
+   the rule text lives on a different record entirely. So the questions worth
+   asking — was the ask in the request, how much room was left, where in the
+   reply did the block open — have answers only on this device, and only now.
+   The rebuild at the end of the file rewrites the app-wide assembly record,
+   which is safe because every number before it came from a per-turn stamp. */
+  App.exportDiagnose = function (id) {
+    return Promise.all([IDB.get('sessions', id), Store.getMessages(id)]).then(function (r) {
+      var s = r[0], msgs = r[1];
+      if (!s) { UI.toast('Chat not found'); return null; }
+      return Promise.resolve(Store.getCharacter(s.charId)).then(function (c) {
+        var file = global.Diagnose ? Diagnose.report({ session: s, character: c, messages: msgs }) : null;
+        if (!file) { UI.toast('The diagnose module is not loaded'); return null; }
+        UI.download(file.name, file.text, 'text/markdown');
+        UI.toast(file.bytes.toLocaleString() + ' characters · ' + file.rows + ' replies, '
+          + file.withBlock + ' with a block', 6000);
+        return file;
+      });
+    }).catch(function (e) { UI.toast('Could not write the diagnosis: ' + (e && e.message), 6000); });
+  };
+
   App.exportTranscriptJson = function (id) {
     Promise.all([IDB.get('sessions', id), Store.getMessages(id)]).then(function (r) {
       var s = r[0], msgs = r[1];
@@ -2667,6 +2690,12 @@
           '<div class="opt" data-a="chatlore">Chat-only lore' +
             ((s.chatLorebook && s.chatLorebook.length) ? ' (' + s.chatLorebook.length + ')' : '') + '</div>' +
           '<div class="opt" data-a="inspector">' + icon('brain') + ' Prompt & context inspector</div>' +
+          /* v1.48.34: one download instead of two files and a folder label. Beside
+             the inspector rather than under Export, because what it adds over the
+             transcript is what the inspector shows on screen — and the inspector
+             can only describe the last request the app made, which a chat is not
+             made of. */
+          '<div class="opt" data-a="diagnose">' + icon('sparkle') + ' Diagnose this chat</div>' +
           '<div class="opt" data-a="fork">' + icon('copy') + ' Fork an alternate timeline</div>' +
           '<div class="opt" data-a="export">' + icon('download') + ' Export transcript</div>' +
           '<div class="opt danger" data-a="del">' + icon('trash') + ' Delete chat</div>',
@@ -2697,6 +2726,7 @@
               else if (a === 'mem') App.memorySheet(id);
               else if (a === 'chatlore') App.chatLoreBookSheet(id);
               else if (a === 'inspector') App.promptInspector(id);
+              else if (a === 'diagnose') App.exportDiagnose(id);
               else if (a === 'export') App.exportSheet(id);
               else if (a === 'del') {
                 /* v1.21.0 (upstream 18.3.5): the active chat's reply is still
@@ -3794,6 +3824,14 @@
       App.genStop();
       var fin = API.lastFinish ? API.lastFinish() : null;
       if (fin) msg.finishReason = fin;
+      /* v1.48.34: the same argument one line further down. `lastAssembly` is
+         the LAST build, not the last generation, and the prompt inspector calls
+         the builder again for its own preview — so a turn's numbers have to be
+         taken here or they belong to whichever screen was opened last. It is
+         also the last moment the block is inside `text`: the strip below makes a
+         reply that was never asked for and a reply whose block could not be read
+         into the same bytes. Observation only; nothing here decides a proposal. */
+      if (global.Diagnose && Diagnose.factsFor) msg.gen = Diagnose.factsFor(text, session, history);
       /* Recorded on the reply, shown as a chip: a retried loop that still repeats is
          the player's information, not a thing to keep re-asking the model for. */
       if (API.repeatedBeats && API.loopAssessment && !opts.continueFor) {

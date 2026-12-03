@@ -1,0 +1,752 @@
+/* v1.48.34 — one file that answers why a turn did or did not produce a block.
+ *
+ * Why this exists beside the transcript export and not inside it: a
+ * `.hordechat.json` is a transcript, and a transcript cannot answer the
+ * questions a generation failure asks. It carries no model, no caps, no
+ * provider token counts, not one word of the rule text or of the card's own
+ * instructions, and nothing about WHERE in a reply a block sat — because a chat
+ * file is written from the stored row, and the stored row is written after the
+ * block has been stripped out of the text. So "the long replies are the ones
+ * that stay silent" is a pattern that could only be argued from reply length,
+ * from two files and a folder label, by someone who cannot see the app.
+ *
+ * This reads, and only reads. No message is edited, no proposal is decided, and
+ * nothing here grants or withholds anything: the player's veto stays the only
+ * way a number lands. The one call with a side effect is the request builder,
+ * which overwrites the app-wide assembly record — so the rebuild happens LAST,
+ * after every other number has come from the per-turn stamps written by
+ * `factsFor` at the moment each reply was accepted.
+ */
+(function (global) {
+  'use strict';
+
+  var Store = global.Store, API = global.API;
+
+  /* The block's two halves, spelled the way the parser spells them. Finding the
+     open tag in the text BEFORE the strip is what tells "emitted and rejected"
+     apart from "never emitted" — after the strip the two are the same bytes. */
+  var OPEN = /<\s*rpg_update\s*>/i;
+  var CLOSE = /<\s*\/\s*rpg_update\s*>/i;
+  var CUT = /<\s*(?:SCENE_CUT|SCENE_SKIP)\s*>/i;
+  var ASK_HEAD = 'PLAYER RPG STATUS';
+  var MAX_ROWS = 400;
+  var TAIL = 90;
+  var VERBATIM = 9000;
+
+  function esc(x) {
+    return String(x == null ? '' : x)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  /* null has to stay null. Number(null) is 0, and a stamp full of zeros would
+     read as "recorded, and the answer was nothing" — worse than a gap. */
+  function num(x) {
+    if (x === null || x === undefined || x === '') return null;
+    var n = Number(x);
+    return isFinite(n) ? n : null;
+  }
+  function int(x, d) { var n = num(x); return n === null ? d : Math.round(n); }
+  function one(x) { return x == null || x === '' ? '—' : String(x); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function day(ts) {
+    var n = num(ts);
+    if (n === null) return '—';
+    var d = new Date(n);
+    if (isNaN(d.getTime())) return '—';
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function clip(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; }
+  /* One table cell out of anything. A reply's tail carries newlines and pipes,
+     and both would break the table the cell belongs to. */
+  function cell(s, n) {
+    return clip(String(s == null ? '' : s).replace(/\s+/g, ' ').trim(), n)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/\|/g, '\\|');
+  }
+  function shortModel(m) { return clip(String(m || '—').split('/').pop(), 40); }
+  function h(t) { return '\n## ' + t + '\n\n'; }
+  /* A card-era fingerprint. The text itself is printed too, so this is only for
+     telling two runs apart at a glance when both are on screen. */
+  function fingerprint(s) {
+    var str = String(s == null ? '' : s), hash = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      hash ^= str.charCodeAt(i);
+      hash = (hash * 16777619) >>> 0;
+    }
+    return hash.toString(36);
+  }
+
+  /* Percentiles the small-sample way (nearest rank), which is all a chat of a
+     few dozen turns can support. Zeros for an empty list, so the caller can
+     print "nothing to count" without a special case. */
+  function quantiles(vals) {
+    var v = (vals || []).map(num).filter(function (x) { return x !== null; }).sort(function (a, b) { return a - b; });
+    if (!v.length) return { n: 0, med: 0, p90: 0, max: 0, min: 0 };
+    function rank(p) { return v[Math.min(v.length - 1, Math.max(0, Math.ceil(p * v.length) - 1))]; }
+    return { n: v.length, med: rank(0.5), p90: rank(0.9), max: v[v.length - 1], min: v[0] };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 1. the per-turn stamp — the only place that ever sees a reply while
+   *    its block is still in the text
+   * ------------------------------------------------------------------ */
+
+  /** What just happened, observed now, while it is still true.
+   *
+   *  Called from the accept path: the reply still holds the block, the provider
+   *  has just reported why it stopped, and the assembly record still describes
+   *  THIS request. Every field is a length, an offset or a number somebody else
+   *  computed. Nothing here decides whether the reply deserved a block — the
+   *  card states the rule and the player applies it, and an app-side guess would
+   *  turn the ledger into the thing it exists to check.
+   *
+   *  Returns null rather than throwing: a stamp is worth having and never worth
+   *  a failed reply over.
+   */
+  function factsFor(text, session, turns) {
+    try {
+      var t = String(text == null ? '' : text);
+      var s = settingsFor(session);
+      var out = {
+        at: Date.now(),
+        len: t.length,
+        blk: null,
+        closed: null,
+        finish: (API && API.lastFinish ? API.lastFinish() : null) || null,
+        provider: s.provider || 'horde',
+        model: shortModel(s.model),
+        temp: num(s.temperature),
+        topP: num(s.topP),
+        topK: num(s.topK),
+        repPen: num(s.repPen),
+        replyCap: API && API.maxTokensOf ? API.maxTokensOf(s) : int(s.maxTokens, 400),
+        ledger: !!(session && session.rpgStatus && session.rpgStatus.enabled === true),
+        ask: 0
+      };
+      /* The ask's size is worth one rebuild of the one string the app already
+         builds per turn, because "the rule was in there" is the question every
+         diagnosis starts from and the transcript can never answer it. */
+      if (out.ledger && API && API.rpgStatusPrompt) {
+        try {
+          out.ask = String(API.rpgStatusPrompt(session, turns || []) || '').length;
+        } catch (e) { out.ask = -1; }
+      }
+      /* The parser runs either way, because it also reads a fenced or trailing
+         object with no tag around it — and the three outcomes must not collapse
+         into one. Silence leaves `read` unset, so it can never be counted as a
+         parse failure; a tag with unreadable JSON sets read=false, which is the
+         parser's problem and not the card's; a proposal without the tag is the
+         model cooperating anyway. A stored chat row shows all three as the same
+         text, which is precisely why this is written here and not derived later. */
+      var o = t.search(OPEN);
+      var parsed = null;
+      try { parsed = API && API.parseRpgUpdate ? API.parseRpgUpdate(t) : null; } catch (e) { parsed = null; }
+      if (o >= 0) {
+        out.blk = o;
+        out.closed = t.slice(o).search(CLOSE) >= 0;
+        out.read = !!parsed;
+      } else if (parsed) {
+        out.bare = true;
+        out.read = true;
+      }
+      if (parsed && parsed.changes) out.changes = parsed.changes.length;
+      var c = t.search(CUT);
+      if (c >= 0) out.cutAt = c;
+      var asm = API && API.lastAssembly ? API.lastAssembly() : null;
+      if (asm) {
+        out.sent = int(asm.sent, 0);
+        out.turns = int(asm.available, 0);
+        out.turnsCut = int(asm.cut, 0);
+        out.budgetCut = int(asm.trimmedByBudget, 0);
+        out.capCut = int(asm.droppedByCap, 0);
+        out.examplesCut = int(asm.examplesDropped, 0);
+        out.bytes = int(asm.bytes, 0);
+        out.cap = int(asm.cap, 0);
+        out.overCap = asm.overCap === true;
+        out.cardTokens = int(asm.cardTokens, 0);
+        out.historyCap = int(asm.historyTokens, 0);
+        out.replyTokens = int(asm.replyTokens, 0);
+        out.window = int(asm.modelWindow, 0);
+        out.recallTokens = asm.recall && asm.recall.on === true ? int(asm.recall.tokens, 0) : 0;
+      }
+      return out;
+    } catch (e) { return null; }
+  }
+
+  /* The settings a turn really ran under: the app's, then the character's, then
+     the chat's. Same order as the send path, so a stamp describes the request
+     that was made and not the number in the settings screen. */
+  function settingsFor(session) {
+    var base = Object.assign({}, Store.settings || {});
+    var ch = null, list = Store.characters || [], li;
+    /* The in-memory cache, not Store.getCharacter: that one answers sync-or-async
+       depending on whether the id is cached, and a stamp cannot await anything. */
+    for (li = 0; li < list.length; li++) {
+      if (list[li] && session && list[li].id === session.charId) { ch = list[li]; break; }
+    }
+    if (ch) {
+      if (ch.temperature !== null && ch.temperature !== undefined) base.temperature = ch.temperature;
+      if (ch.maxTokens) base.maxTokens = ch.maxTokens;
+      if (ch.model) base.model = ch.model;
+    }
+    var ov = (session && session.overrides) || {};
+    if (ov.temperature !== null && ov.temperature !== undefined && ov.temperature !== '') base.temperature = ov.temperature;
+    if (ov.maxTokens) base.maxTokens = ov.maxTokens;
+    return base;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 2. reading a chat
+   * ------------------------------------------------------------------ */
+
+  function replyRows(msgs) {
+    var rows = [], ai = 0, prev = null;
+    (msgs || []).forEach(function (m) {
+      if (!m) return;
+      if (m.role !== 'assistant') { prev = m; return; }
+      ai++;
+      var g = m.gen || null, raw = String(m.text || ''), aw = awardOf(m), of = offered(m);
+      /* A stamped row is measured on the reply as it arrived, block still inside
+         it; an unstamped one can only be measured on what survived, and the two
+         lengths must never be read as if they were the same quantity. */
+      var len = (g && num(g.len) !== null) ? num(g.len) : raw.length;
+      var blkAt = (g && num(g.blk) !== null) ? num(g.blk) : null;
+      var via = g && g.bare ? 'bare' : (blkAt !== null ? 'tag' : null);
+      var state = of && of.state ? of.state : (m.rpgAward ? 'approved' : '');
+      rows.push({
+        n: ai, text: raw, g: g, stamped: !!g, len: len, blkAt: blkAt, via: via,
+        pct: (blkAt !== null && len > 0) ? Math.round((blkAt / len) * 100) : null,
+        had: blkAt !== null || via === 'bare' || !!m.rpgAward || state === 'dismissed' || state === 'pending'
+          || (g && g.read === true),
+        closed: (g && blkAt !== null) ? g.closed !== false : null,
+        read: g ? g.read !== false : null,
+        state: state, award: aw, offer: of,
+        sum: aw ? int(aw.xp, 0) : 0,
+        dropped: aw && aw.cut ? aw.cut.length : 0,
+        /* The proposal's tap time. An award's own `at` is a turn ordinal and not a
+           timestamp, so it is reported separately rather than blended in. */
+        decAt: of ? of.decided : null, awardAt: aw ? num(aw.at) : null,
+        promptChars: prev ? String(prev.text || '').length : null,
+        gap: (prev && num(prev.createdAt) !== null && num(m.createdAt) !== null)
+          ? Math.round(num(m.createdAt) - num(prev.createdAt)) : null
+      });
+      prev = null;
+    });
+    return rows;
+  }
+
+  function tally(msgs) {
+    var out = { approved: 0, dismissed: 0, pending: 0, unread: 0, dropped: 0, granted: 0 };
+    (msgs || []).forEach(function (m) {
+      if (!m || m.role !== 'assistant') return;
+      var of = offered(m), aw = awardOf(m);
+      if (m.rpgAward) { out.approved++; out.granted += aw ? int(aw.xp, 0) : 0; }
+      else if (of && of.state === 'pending') out.pending++;
+      else if (of && of.state === 'dismissed') out.dismissed++;
+      if (aw && aw.cut) out.dropped += aw.cut.length;
+      if (m.rpgUpdateUnread === true) out.unread++;
+    });
+    return out;
+  }
+
+  function statsFor(rows) {
+    var withB = [], noB = [], silentLate = 0, unclosed = 0, unreadable = 0, stamped = 0;
+    rows.forEach(function (r) { (r.had ? withB : noB).push(r.len); });
+    var w = quantiles(withB), q = quantiles(noB);
+    rows.forEach(function (r) {
+      if (r.closed === false) unclosed++;
+      if (r.g && r.g.read === false) unreadable++;
+      if (r.stamped) stamped++;
+      if (!r.had && w.p90 > 0 && r.len > w.p90) silentLate++;
+    });
+    return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed, unreadable: unreadable, stamped: stamped };
+  }
+
+  /* Read through rpgView rather than off the raw record: the view is the same
+     reading the app's own sheet uses, including the per-turn ceiling and what
+     the curve refused, so a diagnosis cannot quote a number the app never used. */
+  function ruleView(session) {
+    var raw = session && session.rpgStatus;
+    var on = !!(raw && raw.enabled === true);
+    var v = null, nr = null;
+    try { v = on && API.rpgView ? API.rpgView(raw) : null; } catch (e) { v = null; }
+    /* rpgRule is what the app solved the setting into — a curve, a step, a ceiling,
+       and the one line of text the player typed or the card shipped. Read it
+       through the same view the sheet reads, because `rpgRule` wants the RULE and
+       `session.rpgStatus` is the whole status object: hand it that and a chat
+       playing a 20-step curve answers "manual", which is the one wrong number a
+       diagnosis cannot afford. The fallback is the same path for a chat whose
+       ledger is off, where there is no view to agree with. */
+    try { nr = (v && v.rule) || (API.rpgRule ? API.rpgRule(raw && raw.rule) : null); } catch (e) { nr = null; }
+    var lim = (v && v.limits) || {};
+    return {
+      on: on,
+      /* The chat's own words, not the app's rendering of them: a typed sentence
+         survives as itself, a curve arrives as an object with a `text` line. */
+      rule: (typeof (raw && raw.rule) === 'string') ? raw.rule
+        : (raw && raw.rule && raw.rule.text != null ? String(raw.rule.text) : ''),
+      input: (function () { try { return API.rpgRuleInput ? String(API.rpgRuleInput(nr) || '') : ''; } catch (e) { return ''; } })(),
+      raw: raw && raw.rule != null ? raw.rule : null,
+      step: nr ? num(nr.step) : null,
+      base: nr ? num(nr.base) : null,
+      growth: nr ? num(nr.growth) : null,
+      steps: nr && Array.isArray(nr.steps) ? nr.steps.join(', ') : '',
+      rendered: v && v.text ? String(v.text) : '',
+      curve: nr ? String(nr.curve || 'manual') : 'manual',
+      level: v ? num(v.level) : null,
+      xp: v ? num(v.xp) : null,
+      bank: v ? num(v.bank) : null,
+      toNext: v ? num(v.toNext) : null,
+      refused: v ? int(v.refused, 0) : 0,
+      cap: int(lim.max, 0),
+      cost: int(lim.cost, 0),
+      suggestions: !(raw && raw.suggestionsEnabled === false),
+      logged: raw && Array.isArray(raw.log) ? raw.log.length : 0,
+      reset: int(raw && raw.resetCount, 0)
+    };
+  }
+
+  /** One reply's own record: what was offered, what was kept, what the parser
+   *  threw away, and what was said about it. The dropped lines matter as much as
+   *  the kept ones — a reply whose block was read and refused is a reply the
+   *  transcript shows as silent. */
+  function awardOf(m) {
+    var a = null;
+    try { if (m.rpgAward && API.rpgAwardIn) a = API.rpgAwardIn(m.rpgAward, m); } catch (e) { a = null; }
+    return a;
+  }
+  function offered(m) {
+    var p = m.rpgStatusProposal;
+    if (!p) return null;
+    return {
+      state: String(p.state || ''),
+      reason: String(p.reason == null ? '' : p.reason).replace(/\s+/g, ' ').trim(),
+      changes: Array.isArray(p.changes) ? p.changes.length : 0,
+      asked: p.at == null ? null : num(p.at),
+      decided: p.decidedAt == null ? null : num(p.decidedAt)
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 3. the report
+   * ------------------------------------------------------------------ */
+
+  function providerSection(settings, out) {
+    out.push('The provider keeps its own account of every request, written by the code that made '
+      + 'them. Metadata only — the app stores no prompt and no completion here and never will. '
+      + 'An empty list means this device has not talked to this endpoint, not that nothing happened.');
+    out.push('');
+    var ev = [];
+    try { ev = (API.openRouterActivity ? API.openRouterActivity(settings) : []) || []; } catch (e) { ev = []; }
+    if (!ev.length) out.push('_No provider events on this device for this key._');
+    else {
+      out.push('| when | kind | status | provider | model | prompt | completion | note |');
+      out.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+      ev.slice(0, 60).forEach(function (e) {
+        if (!e) return;
+        out.push('| ' + day(e.at) + ' | ' + cell(one(e.kind), 12) + ' | ' + cell(one(e.status), 8)
+          + ' | ' + cell(one(e.provider), 18) + ' | ' + cell(one(e.model), 32) + ' | ' + cell(one(num(e.promptTokens)), 9)
+          + ' | ' + cell(one(num(e.completionTokens)), 9) + ' | ' + cell(one(e.diagnosis || e.message), 40) + ' |');
+      });
+      var today = null;
+      try { today = API.openRouterActivityToday ? API.openRouterActivityToday(settings) : null; } catch (e) { today = null; }
+      if (today && today.stats) {
+        var t = today.stats;
+        out.push('');
+        out.push('Today: ' + int(t.requests, 0) + ' requests, ' + int(t.successes, 0) + ' ok, '
+          + int(t.failures, 0) + ' failed, ' + int(t.promptTokens, 0).toLocaleString()
+          + ' prompt tokens and ' + int(t.completionTokens, 0).toLocaleString() + ' completion tokens over '
+          + int(t.tokenReports, 0) + ' reported uses. A reported `prompt` near the model\'s window, with a '
+          + '`completion` at or under the reply cap, is the whole of the headroom question.');
+      }
+      var rate = ev.filter(function (e) { return e && e.rateLimit; });
+      if (rate.length) {
+        out.push('');
+        out.push('Rate-limit headers on ' + rate.length + ' of these responses: `'
+          + cell(JSON.stringify(rate[0].rateLimit), 380) + '`');
+      }
+    }
+  }
+
+  /* The request that would be made right now. Rebuilt rather than replayed, and
+     labelled so: it is the only way to see the ask and the transcript in the
+     order the model sees them, and it is written after every stamped number has
+     already been taken, so overwriting the shared record costs nothing. */
+  function rebuildSection(input, out) {
+    var session = input.session, char = input.character, msgs = input.messages;
+    out.push('Rebuilt on the tap, not recorded at send time. The per-reply numbers came from the build '
+      + 'that made each reply; this is the request that would be made NOW. Where the two disagree, the '
+      + 'row is the one to believe. Doing this rewrites the app-wide assembly record, which is why it is '
+      + 'the last thing here and why nothing above reads that record back.');
+    out.push('');
+    try {
+      var ov = session.overrides || {};
+      var s = settingsFor(session);
+      var turns = (msgs || []).filter(function (m) { return m && (m.role === 'user' || m.role === 'assistant'); });
+      var built = s.provider === 'horde'
+        ? [API.buildPrompt(char, session, turns, s, ov.note || null,
+          API.HORDE_CTX_TOKENS - (API.maxTokensOf ? API.maxTokensOf(s) : 400) - 64)]
+        : API.buildChat(char, session, turns, s, ov.note || null);
+      var askTxt = API.rpgStatusPrompt ? String(API.rpgStatusPrompt(session, turns) || '') : '';
+      var head = askTxt.slice(0, 48);
+      var askAt = -1, askRole = '', total = 0, i;
+      for (i = 0; i < (built || []).length; i++) total += String(built[i] && built[i].content || '').length;
+      for (i = 0; i < (built || []).length; i++) {
+        var c = String(built[i] && built[i].content || '');
+        if (askAt < 0 && head && c.indexOf(head) >= 0) { askAt = c.indexOf(head); askRole = built[i].role; }
+      }
+      out.push('- request: ' + (built || []).length + ' block(s), ' + total.toLocaleString() + ' characters'
+        + (ov.note ? ' · this turn carries an extra instruction of ' + String(ov.note).length + ' characters' : ''));
+      for (i = 0; i < (built || []).length; i++) {
+        var cc = String(built[i] && built[i].content || '');
+        out.push('  - ' + (i + 1) + '. ' + esc(one(built[i].role)) + ' · ' + cc.length.toLocaleString()
+          + ' chars · ends `' + cell(cc.slice(-TAIL), TAIL) + '`');
+      }
+      if (askTxt && askAt >= 0) {
+        out.push('- the ask is ' + askTxt.length.toLocaleString() + ' characters, in the `' + esc(askRole)
+          + '` block at offset ' + askAt.toLocaleString() + ' — '
+          + Math.round((askAt / Math.max(1, total)) * 100) + '% through the request, so '
+          + (askAt / Math.max(1, total) > 0.5 ? 'the model reads most of the payload before it is asked' : 'it is asked early'));
+        out.push('- the ask\'s last ' + TAIL + ' characters: `' + cell(askTxt.slice(-TAIL), TAIL) + '`');
+      } else if (askTxt) {
+        /* Said plainly, because it is the interesting case: the builder would make
+           an ask and the request that was actually assembled does not contain it. */
+        out.push('- the ask is ' + askTxt.length.toLocaleString() + ' characters and is NOT in the request that was built — '
+          + 'something between the builder and the payload dropped it, and no reply in this chat can be blamed for ignoring a rule it never saw.');
+      } else {
+        out.push('- no ask is being sent: the ledger is off for this chat, so nothing in the request '
+          + 'invites a block. Silent replies are then expected, and are not what this file is for.');
+      }
+      var asm = API.lastAssembly ? API.lastAssembly() : null;
+      if (asm) {
+        out.push('- turn window: ' + int(asm.sent, 0) + ' of ' + int(asm.available, 0) + ' sent · '
+          + int(asm.trimmedByBudget, 0) + ' dropped by the history budget · '
+          + int(asm.droppedByCap, 0) + ' by the byte cap · ' + int(asm.examplesDropped, 0) + ' examples'
+          + (asm.overCap === true ? ' · deliberately over the cap' : '')
+          + (asm.floor ? ' · floor of ' + int(asm.floor, 0) + ' turns' : ''));
+      }
+    } catch (e) {
+      out.push('_The request could not be rebuilt: ' + cell(e && e.message, 200) + '_');
+    }
+  }
+
+  function headSection(input, out) {
+    var session = input.session, char = input.character, s = Store.settings || {};
+    var U = global.Updates, up = null;
+    try { up = (U && U.supported && U.supported()) ? U.info() : null; } catch (e) { up = null; }
+    out.push('| | |');
+    out.push('| --- | --- |');
+    out.push('| built | ' + day(Date.now()) + ' — every number below is as of this moment |');
+    /* The same label Settings → About shows, so the run can be matched to the
+       build the player is reading off their own screen. */
+    var ver = (up && up.apk && up.apk !== '?') ? up.apk : (Store.VERSION || 'unknown');
+    if (up && up.overlay && up.rev) ver += ' · files ' + up.rev;
+    out.push('| app | ' + cell(ver, 48) + ' · Store v' + cell(one(Store.VERSION), 12) + ' |');
+    out.push('| chat | ' + cell(one(session.title), 60) + ' · `' + cell(one(session.id).slice(-10), 20) + '` · '
+      + (input.messages || []).length + ' stored rows |');
+    out.push('| character | ' + (char ? cell(one(char.name), 70) : '_(the character behind this chat is gone)_') + ' |');
+    out.push('| provider | ' + cell(one(s.provider), 16) + ' · ' + cell(one(s.model), 60) + ' · key '
+      + (s.apiKey ? 'set' : 'not set') + ' |');
+    out.push('| this chat runs | ' + cell(one(s.temperature), 8) + ' temperature · top-p ' + cell(one(s.topP), 8)
+      + ' · top-k ' + cell(one(s.topK), 8) + ' · repetition ' + cell(one(s.repPen), 8)
+      + ' · reply cap ' + cell(one(API.maxTokensOf ? API.maxTokensOf(s) : s.maxTokens), 8) + ' tokens |');
+    var ovs = Object.keys(session.overrides || {}).filter(function (k) {
+      return session.overrides[k] !== null && session.overrides[k] !== undefined && session.overrides[k] !== '';
+    });
+    if (ovs.length) {
+      out.push('| chat overrides | ' + cell(ovs.map(function (k) {
+        return k + '=' + (k === 'note' ? int(String(session.overrides[k]).length, 0) + ' chars' : String(session.overrides[k]).slice(0, 24));
+      }).join(', '), 300) + ' |');
+    }
+  }
+
+  /** One diagnosis of one chat, as Markdown. `input` is { session, character,
+   *  messages } — the caller loads them, so nothing here touches IndexedDB and
+   *  the whole function can be run on a fixture in a test. */
+  function build(input) {
+    var session = input.session, msgs = input.messages || [];
+    var rows = replyRows(msgs), shown = rows.slice(-MAX_ROWS);
+    var st = statsFor(shown), rule = ruleView(session), counts = tally(msgs);
+    /* The ask, taken from the builder rather than retyped: it is the one string
+       that says what the model was told about the ledger, and it embeds the rule,
+       the ceiling and the grammar, so nothing here has to reconstruct them. Built
+       once here and reused by the headroom rows, so both quote the same render. */
+    var ask = '';
+    try {
+      if (rule.on && API.rpgStatusPrompt) {
+        ask = String(API.rpgStatusPrompt(session, (msgs || []).filter(function (m) {
+          return m && (m.role === 'user' || m.role === 'assistant');
+        })) || '');
+      }
+    } catch (e) { ask = ''; }
+    var out = [];
+    out.push('# Diagnosis · ' + cell(one(session.title), 60) + ' · ' + day(Date.now()));
+    headSection(input, out);
+    out.push('');
+    out.push('This is what a transcript export cannot be. A `.hordechat.json` carries the replies and the '
+      + 'ledger\'s state, and nothing that explains them: no model, no caps, no token counts from the provider, '
+      + 'not one word of the rule text or of the card\'s own instructions — so two runs made under two different '
+      + 'cards were indistinguishable in the file, and whether a reply ran out of room could only be guessed at '
+      + 'from its length. It also cannot know where in a reply a block sat, because a stored row is written after '
+      + 'the block has been stripped out of the text. An em dash in the per-reply numbers means the row predates '
+      + 'this build and cannot be recovered — not that the reply was bad.');
+    out.push(h('The ask and the bound'));
+    out.push('| | |');
+    out.push('| --- | --- |');
+    out.push('| ledger | ' + (rule.on ? 'on for this chat' : '**off** — nothing in this chat\'s requests asks for a block') + ' |');
+    out.push('| suggestions | ' + (rule.on ? (rule.suggestions ? 'offered to the model' : 'suppressed: the model is told not to output a block') : 'n/a') + ' |');
+    out.push('| rule setting | ' + cell(one(rule.input), 40) + ' |');
+    out.push('| rule text | ' + (rule.rule ? rule.rule.length.toLocaleString() + ' characters' : '**empty** — the ask carries no numbers of its own, so every row is scored on the card alone') + ' |');
+    out.push('| per turn | ' + (rule.cap ? rule.cap + ' is the ceiling the app enforces' : 'no ceiling the setting states')
+      + (rule.cost ? ' · ' + rule.cost + ' cost per change' : '') + (rule.steps ? ' · steps ' + cell(rule.steps, 40) : '') + ' |');
+    out.push('| standing | level ' + one(rule.level) + ' · ' + one(rule.xp) + ' into it · bank ' + one(rule.bank)
+      + (rule.toNext === null ? '' : ' · next at ' + one(rule.toNext)) + ' · ' + rule.logged + ' logged · '
+      + rule.reset + ' resets' + (rule.refused ? ' · ' + rule.refused + ' refused by the ceiling' : '') + ' |');
+    out.push('| proposals | ' + counts.approved + ' approved for ' + counts.granted + ' in total · '
+      + counts.dismissed + ' dismissed · ' + counts.pending + ' still open · ' + counts.unread
+      + ' never looked at · ' + counts.dropped + ' offered lines the rules dropped |');
+    out.push('');
+    out.push('The ask, verbatim. It is the one place the rule, the per-turn ceiling and the block grammar exist '
+      + 'together as a single string, and it is a rendering — the rows above name what it was rendered from. '
+      + 'Printed in full because it is what the model is told, and because a diagnosis that paraphrased it would be '
+      + 'arguing with its own paraphrase.');
+    out.push('');
+    out.push('```text');
+    out.push(clip(ask || '(no ask is sent: the ledger is off for this chat)', VERBATIM * 2));
+    out.push('```');
+    out.push('');
+    out.push('The rule as this chat stores it:');
+    out.push('```text');
+    out.push(clip(rule.rule || '(empty)', VERBATIM));
+    out.push('```');
+    if (rule.raw && typeof rule.raw === 'object') {
+      out.push('');
+      out.push('The same setting as an object, which is where a step, a ceiling or a list of steps lives and the '
+        + 'sentence above does not:');
+      out.push('```json');
+      out.push(JSON.stringify(rule.raw));
+      out.push('```');
+    }
+    out.push('');
+    var cardTxt = input.character ? String(input.character.postHistory || '') : '';
+    out.push('The card\'s own post-history instructions, verbatim — the half no builder renders, so the only '
+      + 'other copy of it is the card file on disk:');
+    out.push('```text');
+    out.push(clip(cardTxt || '(none on this character record)', VERBATIM));
+    out.push('```');
+    out.push('');
+    out.push('Fingerprint `' + fingerprint(ask + '\u0000' + rule.rule + '\u0000' + cardTxt) + '` of the ask, the '
+      + 'rule and the card together. Two runs share it only if all three match byte for byte, which is what makes '
+      + 'a card edit attributable instead of a guess about a folder name.');
+    var note = input.character && input.character.systemPrompt ? String(input.character.systemPrompt) : '';
+    if (note.trim()) {
+      out.push('');
+      out.push('Character note, sent ahead of the card:');
+      out.push('```text');
+      out.push(clip(note, 4000));
+      out.push('```');
+    }
+    out.push(h('Every reply'));
+    out.push('`at%` is how far into the finished reply the block opened, and it exists nowhere else — not in the '
+      + 'app, not in a chat file, because the block is stripped before the row is written. `blk` distinguishes the '
+      + 'three failures a reply can have: `no` never emitted one, `open` emitted one whose closing half never came '
+      + '(a reply cap, not a rule problem), and `no-read` held a block the parser could not use. `in` is the '
+      + 'length of the user turn that prompted it, `wait` is how long the model took, and `cut` is how many turns '
+      + 'of this chat never reached the request at all.');
+    out.push('');
+    out.push('| # | chars | blk | at% | in | wait | state | sum | finish | sent | cap |');
+    out.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+    shown.forEach(function (r) {
+      var g = r.g || {};
+      out.push('| ' + r.n + ' | ' + r.len.toLocaleString()
+        + ' | ' + (r.had ? (r.closed === false ? 'open' : (g.read === false ? 'no-read' : 'yes')) : 'no')
+        + ' | ' + (r.pct === null ? '—' : r.pct + '%')
+        + ' | ' + (r.promptChars === null ? '—' : r.promptChars.toLocaleString())
+        + ' | ' + (r.gap === null ? '—' : (r.gap > 90000 ? Math.round(r.gap / 60000) + 'm' : Math.round(r.gap / 1000) + 's'))
+        + ' | ' + cell(one(r.state || 'none'), 10)
+        + ' | ' + (r.sum ? r.sum : (r.dropped ? '0/' + r.dropped : '—'))
+        + ' | ' + cell(one(r.g ? r.g.finish : null), 10)
+        + ' | ' + (g.sent == null ? '—' : g.sent)
+        + ' | ' + (g.cap == null ? '—' : Math.round(g.cap / 1000) + 'k' + (g.overCap ? '!' : '')) + ' |');
+    });
+    out.push('');
+    out.push('The last ' + TAIL + ' characters of each reply as stored. A block that is visible here was never '
+      + 'stripped, which is a different bug from silence; a reply that stops mid-word and shows `length` above '
+      + 'ran out of room.');
+    out.push('');
+    out.push('| # | tail |');
+    out.push('| --- | --- |');
+    shown.forEach(function (r) {
+      out.push('| ' + r.n + ' | `' + cell(r.text.replace(OPEN, '\u200b<rpg_update>'), TAIL) + '` |');
+    });
+    return { out: out, input: input, rows: rows, shown: shown, stats: st, rule: rule, counts: counts, ask: ask };
+  }
+
+  function plural(n, word) { return n === 1 ? word : word + 's'; }
+
+  /* Sections that need no chat rows: what the numbers add up to, how much room
+     there was, what the provider said, and what the request looks like now. */
+  function tailSections(ctx) {
+    var out = ctx.out, st = ctx.stats, rule = ctx.rule, shown = ctx.shown;
+    var session = ctx.input.session, char = ctx.input.character;
+    var s = settingsFor(session);
+    out.push(h('What the numbers say'));
+    out.push('Counted in the app, on the live rows, so the shape of a run is visible before anyone has to '
+      + 'line two files up beside a folder label.');
+    out.push('');
+    out.push('- ' + st.n + ' replies · ' + st.withB.n + ' carried a block · ' + st.noB.n + ' did not');
+    out.push('- with a block: ' + (st.withB.n ? 'median ' + st.withB.med + ' characters, p90 ' + st.withB.p90 + ', max ' + st.withB.max : 'none, so there is no length to compare against'));
+    out.push('- without one: ' + (st.noB.n ? 'median ' + st.noB.med + ' characters, p90 ' + st.noB.p90 + ', max ' + st.noB.max : 'none — every reply answered'));
+    if (st.withB.p90 && st.noB.n) out.push('- ' + st.silentLate + ' of the silent replies are longer than the p90 of the block-bearing ones (' + st.withB.p90 + ' characters)');
+    if (st.withB.n && st.noB.n) {
+      var ratio = st.noB.med / Math.max(1, st.withB.med);
+      out.push('- a silent reply runs ' + Math.round(Math.abs(ratio - 1) * 100) + '% '
+        + (ratio >= 1 ? 'longer' : 'shorter') + ' than the median reply that answered, which at '
+        + st.n + ' replies is ' + (ratio > 1.15 || ratio < 0.87 ? 'a real gap and not noise' : 'no gap at all'));
+    }
+    var offs = shown.filter(function (r) { return r.pct !== null; }).map(function (r) { return r.pct; });
+    if (offs.length) {
+      var oq = quantiles(offs);
+      out.push('- where a block opens: median ' + oq.med + '% through the reply, earliest ' + oq.min + '%, latest ' + oq.max + '%');
+    }
+    if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
+    if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
+    out.push('- ' + st.stamped + ' of ' + st.n + ' replies carry per-turn numbers; the rest predate this build');
+
+    out.push(h('Every reply that did not land'));
+    out.push('The rows worth reading, one per reply that stayed silent or was refused. `why` is what the model '
+      + 'gave as its reason and `dropped` is what the rules threw away — the two together separate a card that '
+      + 'is not asking from a card that asks for something the ceiling will not fit, and only this file can show '
+      + 'the difference, because a chat file drops both the reason and the refused lines.');
+    out.push('');
+    var bad = ctx.rows.filter(function (r) { return !r.had || r.dropped || r.state === 'dismissed'; }).slice(-30);
+    if (!bad.length) out.push('_Nothing to report: every reply in this chat produced a block that the rules could use._');
+    bad.forEach(function (r) {
+      var g = r.g || {}, bits = [];
+      bits.push('reply ' + r.n + ' · ' + r.len.toLocaleString() + ' characters');
+      bits.push(r.had ? (r.closed === false ? 'block opened and never closed' : (r.read === false ? 'block unreadable' : 'block read')) : 'no block anywhere in the reply');
+      if (r.pct !== null) bits.push('at ' + r.pct + '% through');
+      if (r.via === 'bare') bits.push('without the tag');
+      bits.push('finish ' + one(g.finish));
+      if (g.replyCap) bits.push('cap ' + g.replyCap);
+      if (r.promptChars !== null) bits.push('prompted by ' + r.promptChars + ' characters');
+      if (g.capCut) bits.push(g.capCut + ' turns dropped by the byte cap');
+      if (g.sent !== undefined) bits.push(g.sent + ' of ' + one(g.turns) + ' turns sent');
+      if (r.state) bits.push(r.state + (r.sum ? ' for ' + r.sum : ''));
+      out.push('- ' + bits.join(' · '));
+      if (r.offer && r.offer.reason) out.push('  - reason given: `' + cell(r.offer.reason, 240) + '`');
+      if (r.offer && r.offer.changes) out.push('  - ' + r.offer.changes + ' line(s) offered');
+      if (r.award && r.award.cut) r.award.cut.slice(0, 3).forEach(function (d) {
+        out.push('  - dropped: `' + cell(d, 200) + '`');
+      });
+      out.push('  - ends `' + cell(r.text.slice(-TAIL), TAIL) + '`');
+    });
+
+    out.push(h('How much room there was'));
+    out.push('| | |');
+    out.push('| --- | --- |');
+    out.push('| reply cap | ' + cell(one(API.maxTokensOf ? API.maxTokensOf(s) : s.maxTokens), 8)
+      + ' tokens, which is what the block has to fit inside after the prose |');
+    out.push('| sampling | temperature ' + cell(one(s.temperature), 6) + ' · top-p ' + cell(one(s.topP), 6)
+      + ' · top-k ' + cell(one(s.topK), 6) + ' · repetition ' + cell(one(s.repPen), 6)
+      + ' · seed ' + (s.seed === null || s.seed === undefined || s.seed === '' ? 'none, so a re-run is not reproducible' : 'fixed') + ' |');
+    out.push('| budgets | history ' + cell(one(s.historyTokens), 8) + ' · card and lore '
+      + cell(one(char && char.loreBookBudget), 8) + ' · recall ' + (s.recallOn === true ? 'on' : 'off') + ' |');
+    out.push('| window | ' + cell(one(API.modelContextTokens ? (int(API.modelContextTokens(s.model), 0) || 'unknown') : 'unknown'), 10)
+      + ' tokens for this model · request cap ' + cell(one(API.CONTEXT_CAP), 8) + ' bytes |');
+    out.push('| scene cut | ' + (s.allowSceneCut === true
+      ? 'permitted — a reply may skip ahead, and a skip that swallows the block is a lost proposal'
+      : 'not offered to the model') + ' |');
+    out.push('| what the request held | ' + (st.stamped ? 'per reply above: `sent` turns, `cap` bytes' : 'not stamped in these rows')
+      + ' · the ask costs ' + (ctx.ask ? ctx.ask.length.toLocaleString() + ' characters of it' : 'nothing, it is not sent') + ' |');
+
+    out.push(h('What the provider said'));
+    providerSection(s, out);
+
+    var log = [];
+    try { log = (global.HSLogs && global.HSLogs.list ? global.HSLogs.list() : []) || []; } catch (e) { log = []; }
+    out.push(h('What the app logged'));
+    if (!log.length) {
+      out.push('_Nothing on this device. The Android build keeps the last 200 failures in a native log; an '
+        + 'empty list means no error was recorded, which is not the same as nothing going wrong — a reply that '
+        + 'was merely not what you wanted never reaches it._');
+    } else {
+      out.push('| when | message |');
+      out.push('| --- | --- |');
+      log.slice(0, 15).forEach(function (e) { out.push('| ' + day(e && e.t) + ' | ' + cell(one(e && e.m), 220) + ' |'); });
+    }
+
+    out.push(h('The request as it would be made now'));
+    rebuildSection(ctx.input, out);
+  }
+
+  /** The file: everything above, then the same per-reply numbers as rows for a
+   *  program to read, so a second pass does not have to parse a Markdown table.
+   *  Returns { name, text, bytes } and never writes anything itself. */
+  function report(input) {
+    var session = input.session, char = input.character;
+    var ctx = build(input);
+    tailSections(ctx);
+    var rows = ctx.rows, st = ctx.stats, rule = ctx.rule, s = settingsFor(session);
+    var out = ctx.out;
+    out.push(h('Machine-readable'));
+    out.push('`p` is the per-turn stamp, null for a reply written before this build. `blk` is the offset of the '
+      + 'block inside the reply as it arrived, before anything was stripped.');
+    out.push('```json');
+    out.push(JSON.stringify({
+      k: 'hsdiag', v: 1, app: Store.VERSION, at: new Date().toISOString(),
+      chat: session.id, title: session.title || '', charName: char ? char.name : '',
+      provider: s.provider || 'horde', model: s.model || '',
+      /* The provider's counts, in the machine-readable half too: they are the only
+         numbers that say how much room the reply actually had, and reading them
+         out of a Markdown table is not a thing to ask of a second pass. */
+      usage: (function () {
+        var ev = [], t = null;
+        try { ev = (API.openRouterActivity ? API.openRouterActivity(s) : []) || []; } catch (e) { ev = []; }
+        try { t = (API.openRouterActivityToday ? API.openRouterActivityToday(s) : null) || null; } catch (e) { t = null; }
+        return {
+          today: t && t.stats ? t.stats : null,
+          events: ev.slice(0, 40).map(function (e) {
+            return { at: num(e.at), kind: e.kind || '', status: num(e.status), p: num(e.promptTokens),
+              c: num(e.completionTokens), note: e.diagnosis ? String(e.diagnosis).slice(0, 60) : null };
+          })
+        };
+      })(),
+      fingerprint: fingerprint((ctx.ask || '') + '\u0000' + rule.rule + '\u0000'
+        + (char ? char.postHistory || '' : '')),
+      rule: rule.rule, ruleRaw: rule.raw, ruleInput: rule.input,
+      askChars: (ctx.ask || '').length, ask: ctx.ask || null,
+      ruleCurve: rule.curve, ruleCap: rule.cap || null,
+      ruleStep: rule.step, ruleBase: rule.base, ruleGrowth: rule.growth,
+      ledgerOn: rule.on, cardChars: (char && char.postHistory ? String(char.postHistory).length : 0),
+      stats: { n: st.n, withBlock: st.withB.n, silent: st.noB.n, withBlockMed: st.withB.med,
+        withBlockP90: st.withB.p90, silentMed: st.noB.med, silentP90: st.noB.p90,
+        silentOverP90: st.silentLate, unclosed: st.unclosed, unreadable: st.unreadable },
+      replies: rows.map(function (r) {
+        return { n: r.n, len: r.len, blk: r.blkAt, via: r.via, atPct: r.pct, had: r.had,
+          closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped,
+          why: r.offer && r.offer.reason ? r.offer.reason.slice(0, 160) : null,
+          decAt: r.decAt, promptChars: r.promptChars, gap: r.gap, p: r.g || null };
+      })
+    }));
+    out.push('```');
+    var text = out.join('\n');
+    var stem = ((char && char.name ? char.name : 'chat') + '-' + (session.title || 'chat'))
+      .replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_').slice(0, 64) || 'diagnose';
+    return {
+      name: stem + '-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.hordiag.md',
+      text: text,
+      bytes: text.length,
+      rows: rows.length,
+      withBlock: st.withB.n
+    };
+  }
+
+  global.Diagnose = {
+    /* exposed for the test, which checks a stamp against a fixture reply */
+    factsFor: factsFor,
+    report: report,
+    quantiles: quantiles,
+    fingerprint: fingerprint,
+    _open: OPEN
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

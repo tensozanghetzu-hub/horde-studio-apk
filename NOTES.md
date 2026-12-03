@@ -1,5 +1,48 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.34 — a chat can be diagnosed from inside itself
+
+**Why.** Rounds 21 through 33 answered "why did that reply not carry a block?" by exporting a `.md` and a `.json` and
+arguing from reply length. That was never going to get further, and the reason is structural rather than a matter of
+patience: an export is built from the stored row, and the stored row is the text *after* `stripRpgUpdate` has taken
+the proposal out of it. Checked against `store.js`, an assistant row carries `role`, `text`, `createdAt`, `image`,
+`imageCaption`, `autonomous`, `continuityProposal`, `finishReason`, `rpgAward`, `rpgProposalState`,
+`rpgStatusProposal`, `rpgUpdateUnread` — no model, no provider, no temperature/topP/topK/repetition penalty, no
+reply cap, no prompt or completion tokens, **no rule text, no card instructions**, and no statement of where in the
+reply a block sat or whether it was closed at all. Two runs made under two different cards are indistinguishable in
+the file, so every card-side conclusion this project has drawn was drawn from prose the model wrote, not from the
+conditions it wrote it under. And because `lastAssembly` holds the last *build* rather than the last generation —
+`⋮ → Prompt & context inspector` calls the builder again for its preview — opening the inspector after a bad run
+destroyed the only record of what had been sent.
+
+**Change.** `js/diagnose.js`, `global.Diagnose = { factsFor, report, quantiles, fingerprint, _open }`. (1) `factsFor`
+stamps the context facts and the rules block onto the payload at the moment the reply is accepted, before
+`rpgAward`/`rpgProposalState` are computed and before the strip, so the export reads them off the stored row and no
+later build can overwrite them. (2) The ask string is handed out (`API.rpgStatusPrompt`) and carried verbatim,
+alongside the stored rule text, its raw JSON when the rule is a curve object, and the card's `postHistory` verbatim;
+`fingerprint` is a 32-bit hash over those three strings, so a card edit changes it and two chats share it only on a
+byte-for-byte match. (3) Per reply: length, the block's offset as a percent, and three verdicts a stored row cannot
+express — never emitted, emitted and never closed, emitted and unreadable — plus the raw tail, so a block that was
+never stripped is visible as itself. (4) The provider's own account from the usage counters (status, rate limits,
+prompt/completion tokens) and the app's own log tail. (5) A machine-readable ```json fence the audit tool parses.
+`⋮ → Diagnose this chat` writes `<Character>-<Chat title>-<YYYYMMDDHHMM>.hordiag.md` to Downloads, ~26 KB, and the
+file names the build, the chat and the moment. It is **detection only by construction**: no award, no cap, no
+re-pricing, no dropped line, nothing that touches the veto.
+
+**Tests.** `tests/diagnose-test.js`, 82 assertions: every row of the header (including a chat's own overrides rather
+than the defaults), the three verdicts proven on three crafted replies, the em dash for unrecorded numbers,
+`num(null)` returning null and not zero, the fingerprint changing on a one-character card edit, the JSON fence
+parsing, and the wiring (menu row, dispatch, the stamp sitting before the strip, `index.html` loading the module,
+`API.rpgStatusPrompt` exported exactly once — a duplicate export once made a mutation survive, so the count is now
+asserted), and the `| rule setting |` row's curve reads `20 max:40` and not `manual`. Six entries added to
+`tools/mutation-check.py`: 253 breaks, each of the six individually `killed /
+0 survived`. Whole battery 146/147 with only `version-consistency-test.js` red, and that test is the release gate:
+it compares shipped assets against the APK, `diagnose.js` is new and `app.js` moved, so it goes green the moment
+this version is built.
+
+**Ship state.** v1.48.34, versionCode 238, `tools/stamp-version.py stamp` run, same signing key, no reinstall.
+Not built in the sandbox before this entry was written — see the next entry for the build.
+
 ## v1.48.33 — a refusal names the deed, and an event with no number under it is scenery
 
 **Why.** Round 30 was a fresh play on v1.48.32 with the v3 card, and the export measures it exactly: 27

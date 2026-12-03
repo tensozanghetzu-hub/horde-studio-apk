@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.33
+# Horde Studio — Mobile (Android) · v1.48.34
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,24 +6,24 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.33](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.34](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-**A refusal now says which deed you refused, and scenery stops being scoreable.** A fresh play put a block on 16 of its
-> 27 replies, and 7 of them were XP for walking — cross a floor, pick up three pebbles, leave the rail yard — every
-> one correctly dismissed by hand, one tap at a time. Two sentences in the app carry that. The list of scoring events
-> is now bounded: *SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment
-> with no number under it is scenery*. And the refused list stopped being a list of amounts: it holds the deed beside
-> the number, so `+30 XP` no longer reads as "never offer 30" and re-pricing a refused moment at `+25` is named for
-> what it is — the same offer. A bug older than this died with it: refusals were folded on the amount alone, so a
-> dismissed traversal could overwrite a dismissed kill of the same price and the model was told off for something you
-> never refused. Nothing counts for you and nothing is guessed: the veto is the only way anything enters the ledger,
-> and your play confirmed it — 220 XP approved, 220 XP held, level 12, no award from a travel reply. **v1.48.33 needs
-> no reinstall: ⋮ → App updates → Check for update** — and everything v1.48.32, v1.48.31 and v1.48.30 brought
-> stands with it: an award lands on the reply that earned it, a fact the ceiling cuts says where it was cut, award
-> lines keep their changes beside the number, names in `attributes` and `skills` match whatever their case, and a
-> colonless attribute line bounces the save instead of eating the stat.
+> **A chat can now be diagnosed from inside itself.** Ask *why a reply didn't produce the ledger row you asked for*
+> and the honest answer used to be: export two files and argue about them from reply length. A `.hordechat.json` is
+> written from the stored row, and the stored row is written after the block has been stripped out of the text — so it
+> carries no model, no caps, no provider token counts, not one word of your rule text, and nothing about where in the
+> reply a block sat. **⋮ → Diagnose this chat** now writes one `.hordiag.md` to Downloads with all of it: the build
+> and the settings that ran, **your rule text and your card's instructions verbatim** with a fingerprint over both
+> (so a card edit is attributable instead of inferred from a folder name), **how far into each reply the block
+> opened**, and whether a block was never emitted, emitted and never closed, or emitted and unreadable; the per-turn
+> context numbers as the build that made them recorded them, the provider's prompt and completion counts, and which
+> offered lines your own rules dropped. It is detection only: nothing in it awards, caps, re-prices or touches the
+> veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
+> refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
+> that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
+> *unrecorded*, not *nothing happened*. **v1.48.34 needs no reinstall: ⋮ → App updates → Check for update**.
 
 Tap this on your phone and it downloads without any further clicking:
 
