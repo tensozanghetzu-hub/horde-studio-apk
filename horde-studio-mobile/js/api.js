@@ -256,8 +256,8 @@
 
   /* v1.48.13: two of this app's own tags are vocabulary, not markup — a card naming
      them is an author doing the only thing an author can do to explain the ledger.
-     They were eaten by the strip below along with any stray <div>, which is how the
-     round-3 Solo Leveling card reached the model as "the  block is the ONLY way any
+     They were eaten by the strip below along with any stray <div>, which is how one
+     card the app was tested with reached the model as "the  block is the ONLY way any
      of it reaches the ledger": the tag's NAME deleted out of the one sentence whose
      whole job was to require it, and three rounds of card edits earning nothing.
      The example parser already solves this for <START> (see `examplesToMessages`):
@@ -2099,7 +2099,7 @@
      the model rather than silently repaired — a cap that trims in the dark is a
      cap nobody can see working. */
   /* v1.48.28: an inventory entry is a STACK, not a member of a set. The count lives
-     inside the string (`Red orc mana stone ×2`), which is what keeps the feature
+     inside the string (`Torch ×2`), which is what keeps the feature
      honest everywhere at once: a chat saved before this reads as a stack of one, the
      `.md` export, the sheet textarea and the model's `Inventory: [...]` line all carry
      the same text, and a card that never mentions quantities keeps working untouched.
@@ -2210,7 +2210,7 @@
         /* `add` raises the stack, `remove` spends from it. Two rules here exist
            because of one exported chat: a model that wrote the same item three times
            in one turn had it kept ONCE (a set cannot hold three), so the ledger said
-           `+ Goblin ear ×3` while the sheet showed one; and a name nobody holds used
+           three while the sheet showed one; and a name nobody holds used
            to no-op in silence, which reads as a completed sale. Both are said out
            loud now. */
         var inv = rpgStackList(next.inventory);
@@ -2377,8 +2377,8 @@
 
   /* v1.48.19: the memory job must not copy the ledger. A fact that recites a level is
    * durable-looking but wrong within a turn or two, and it is phrased as canon, so it
-   * beats the block it contradicts — round 10's chat held "Blu is Level 1 with 15 XP,
-   * 5 XP needed to reach Level 2" from message 43 while the sheet went to level 5. */
+   * beats the block it contradicts — the chat that found this held a stale "Level 1,
+   * 15 XP, 5 to go" fact from message 43 while the sheet had reached level 5. */
   function rpgMemoryRule(session) {
     if (!(session && session.rpgStatus && session.rpgStatus.enabled === true)) return '';
     return 'The app keeps this character\u2019s level, XP total and next threshold in its own ' +
@@ -2724,7 +2724,7 @@
          settles” — and row 35 settled exactly that, kill and all, no block.
          A promise defers to a future reply; only this reply is read; so a
          promise is now explicitly not a proposal. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside the reply is free. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');
@@ -5000,9 +5000,9 @@
       '"changed":["<a fact from the list below that this transcript has made untrue>"]}\n' +
       'Keep at most 8 facts. Facts must be durable: names, places, relationships, injuries, promises, objects, goals.\n' +
       /* v1.48.19: the ledger's own numbers are not durable, and a copy of one in the
-         memory is a contradiction the model reads every turn afterwards — round 10's
-         chat carried "Blu is Level 1 with 15 XP" for thirty messages while the sheet
-         went to level 5. Ask for it and you get a second, worse authority. */
+         memory is a contradiction the model reads every turn afterwards — the chat
+         that found this carried one stale level fact for thirty messages while the
+         sheet climbed. Ask for it and you get a second, worse authority. */
       rpgMemoryRule(session) +
       /* v1.39.104: the world summariser has asked for this since v1.39.100 and
          the chat one did not, which is half of why a chat's memory could argue

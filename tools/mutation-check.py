@@ -35,6 +35,12 @@ JS = os.path.join(ROOT, 'horde-studio-mobile', 'js')
 TESTS = os.path.join(ROOT, 'tests')
 
 MUTATIONS = [
+    # ---- v1.48.32: which reply carries a row is the contract, not the scene -------------
+    ('the ask stops naming the reply that earns the row, so a later collection reply may carry it',
+     'api.js',
+     "WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. ",
+     "",
+     ['rpg-status-test.js']),
     # ---- v1.48.31: a fact the ceiling cuts has to say so --------------------------------
     ('the read-time repair is switched off, and stored 200-slices dangle again',
      'api.js',
@@ -1322,7 +1328,7 @@ MUTATIONS = [
      ['rpg-status-test.js']),
     ('the ask puts the proposal back at the end of the reply, so a long scene costs the award',
      'api.js',
-     "put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read.",
+     "put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read \u2014 WHERE inside the reply is free.",
      'end the reply with one machine-readable proposal.',
      ['rpg-status-test.js']),
     ('the ask stops saying the tags are the block',

@@ -1,5 +1,48 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.32 — the ask named the reply, not the scene: an award may not wait for the loot
+
+**Why.** Round 27 was a fresh play on the ledger-ready card, and the export is exact: 23 rows, two approved
+awards, and the kill replies carry `rpgStatusProposal: null`, `rpgAward: null`, `rpgUpdateUnread: null` while
+the loot replies of the same scenes carry `+30 XP` with the *slaying* named in the reason. The bag came through
+counted (`Goblin ear ×3`, `Cracked bone dice ×2`), so the card's teaching worked; the timing did not. Two
+things produced it — the card's example turn bundled an `xp` row into a loot block (v3, now fixed at the
+source, and the generator refuses to build a bag example that bundles an award), and the app's own ask:
+"set down right after the moment it settles or at the end". That is the reply-end rule, but "the moment it
+settles" is a scene-level noun, and a search of the bodies settles a kill as far as a narrator is concerned.
+A loose sentence in the prompt is a bug the card author gets blamed for, which is what the last two rounds of
+card rewriting were.
+
+**What changed.** `api.js` `rpgStatusPrompt`, one sentence, no new rules: *either is read — WHERE inside the
+reply is free. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a
+row forward to a later reply that only counts, collects or sells what this one already settled.* The freedom
+v1.48.x bought in round 9 (a reply that keeps narrating must still pay, so position may not be the price of a
+reward) is kept and made explicit; only the deferral is closed. Parser, veto, cap, bank, refusal and the
+back-tally permission are untouched — this is wording, and the app still counts nothing by itself.
+
+**How it is held.** Three assertions in `tests/rpg-status-test.js` (the bound, the do-not-defer, and the
+freedom-and-bound-in-one-sentence), plus one new entry in `tools/mutation-check.py`: removing the bound clause
+makes `rpg-status-test.js` red — `KILLED 1`, not a silent pass. `tests/mutation-harness-test.js` re-checks the
+anchor on every sweep, so the entry cannot rot with the file it points at.
+
+**Also in this release, the general-hygiene half.** Five places in `js/api.js` illustrated themselves with one
+player's material: the `v1.48.28` stack comment named `Red orc mana stone ×2` (it says `Torch ×2` now, the same
+object that comment's own `remove` example used); the inventory-`add` comment quoted `+ Goblin ear ×3`; the two
+`v1.48.19` notes on stale level-facts named the test player inside the remembered sentence; and the
+`v1.48.13` note about tags that must not be stripped named the card it was learned from. All five now describe
+the behaviour without the case's nouns, and `grep -in "goblin\|mana stone\|bone dice\|rusted chain\|Blu\|Solo
+Leveling" horde-studio-mobile/js/*.js` returns nothing in the shipped app. The scrub is worth doing because the
+audit that catches card vocabulary in `js/` runs over comments too, and because a comment that cites one chat
+invites the next fix to name it — which is how a private vocabulary ends up in a public binary. `tests/generic-check.js` derives its banned names from the cards on disk, and with
+`character-cards/` holding the rebuilt card it compares 576 card strings against `js/`; that is the check that
+catches this class, and it now runs for real instead of printing `skip`.
+
+**Not done.** The ledger-ready card itself keeps moving in `character-cards/` (regenerable by
+`uploads/card-fixes/make-card-ledger-ready.py`, asserted by `add-round26-card-edit.py` into
+`uploads/CARD-FIXES-rpg-ledger.md` §38); it is not shipped in the app and the app must never depend on it.
+Whether this sentence changes what a model writes can only be measured on a phone, in a play, on the next
+export — three rounds have now shown that a prompt sentence can be read in a way its author did not mean.
+
 ## v1.48.31 — the fact ceiling cut sentences and did not say so
 
 **Why.** Round 24's audit was aimed at the fields that shipped in v1.48.30, and the fields held: the four

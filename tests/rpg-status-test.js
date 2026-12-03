@@ -163,6 +163,16 @@ assert(/in that same reply, as its own paragraph/.test(ask) &&
   'the ask asks for the paragraph, not for the end of the reply (round 9: five fight replies, no payload)');
 assert(!/end the reply with one machine-readable proposal/.test(ask),
   'position may not be the price of a reward: a reply that keeps narrating must still pay');
+/* v1.48.32: the same freedom, bounded. Round 27 paid a kill on the loot reply because
+   "the moment it settles" reads scene-level — the collecting scene settles the kill as
+   much as the killing one does — and a card that demonstrated the bundle got copied.
+   Position inside the reply stays free; WHICH reply is the contract. */
+assert(/WHICH reply is not: the block belongs to the reply that narrates the event/.test(ask),
+  'the ask names the reply that earns the row, not the scene that settles it');
+assert(/do not carry a row forward to a later reply that only counts, collects or sells/.test(ask),
+  'and it forbids deferring a row to a later reply of the same scene');
+assert(/either is read — WHERE inside the reply is free/.test(ask),
+  'the freedom and the bound are in one sentence, so they cannot be read apart');
 assert(/costs the player one tap to refuse/.test(ask) &&
        /grants nothing by itself: the ledger learns of the story only through your proposals/.test(ask),
   'both halves of the trade are stated: a wrong offer is cheap, and the app cannot count the scene itself');

@@ -1,6 +1,41 @@
-**Nothing to install.** v1.48.31 is signed with the same key as v1.42.0 through v1.48.30, and it fixes the one
-place your turn-46 export proved the app still broke a sentence it did not have to. Take it through
-**Settings → App updates → Check for update** (the app also applies it by itself on the next start).
+**Nothing to install.** v1.48.32 is signed with the same key as v1.42.0 through v1.48.31, and it moves one
+sentence in the ask your model reads — the sentence that let a kill's XP wait for the reply where you searched
+the bodies. Take it through **Settings → App updates → Check for update** (the app also applies it by itself on
+the next start).
+
+## An award now comes from the reply that earned it
+
+**What was wrong.** A fresh play, a card written to teach the ledger: three goblins killed, and the reply that
+killed them proposed nothing — no row to approve, nothing in the log. Two replies later, the line that went
+through their belts arrived with `+30 XP` inside it, and the reason named the slaying. So the ledger ended up
+right (60 XP, level 4, the bag counted in every stack the prose described) and the play still felt broken: the
+fight pays nothing, and the next tap pays for both.
+
+**Why it was the app's sentence.** The ask tells the model to set the block down "right after the moment it
+settles or at the end", meaning the end of the reply. But a collection scene settles a kill just as well as the
+fight does, so the reading that produced this was a *correct* reading of a loose sentence. Two rounds of card
+rewriting — v1.48.31's note, then this play's evidence — pointed at the same line, and it is the line that
+changed here rather than another paragraph in someone's card. That is also the point of the two rounds that
+came before it: card authors were being asked to compensate for wording the app owns.
+
+**What is new.** Position inside a reply stays free; which reply is now named:
+
+> …as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside
+> the reply is free. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry
+> a row forward to a later reply that only counts, collects or sells what this one already settled.
+
+Nothing else moved. The veto is the same veto, the cap and the bank are unchanged, the app still counts nothing
+on your behalf, and a proposal that arrives late is still read. The one thing that changes is where the model is
+told the row belongs — so the tap to approve your XP comes on the reply where the enemies fell.
+
+Three checks in `tests/rpg-status-test.js` hold the sentence (one per clause: the bound, the do-not-defer, and
+the freedom that has to sit in the same breath as the bound), and `tools/mutation-check.py` carries the break
+that proves them: delete the bound, and the suite goes red. And the shipped app is clean of test-case vocabulary
+in general. Five places in `js/api.js` had illustrated a rule with one player's material — a loot name twice, a
+player's name twice, a card title once — and none of it is there now, so nothing from your play reaches a binary
+someone else installs. `tests/generic-check.js` keeps failing on any card vocabulary that reaches `js/`,
+including inside a comment: the model never reads those lines, but the next person auditing does, and a comment
+that cites one chat is how a private vocabulary ends up public.
 
 ## A remembered fact that had to be shortened now says where the cut is
 

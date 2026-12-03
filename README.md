@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.31
+# Horde Studio — Mobile (Android) · v1.48.32
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,29 +6,24 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.31](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.32](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
-**Your chat's memory says so now when the app cuts a fact.** The turn-46 export carried a remembered fact ending
-> mid-clause — `…cracked bone dice, and a` — because the app trimmed every fact at exactly 200 characters and
-> left no mark where it had cut; that unmarked cut is how the rusted chain vanished from the record it was the
-> only copy of. v1.48.31 cuts on a word, drops the dangling tail, marks the cut with `…`, and repairs facts
-> stored by the old rule when they are next read — your existing chats' panels and exports fix themselves, no
-> migration, nothing rewritten on disk. **v1.48.31 needs no reinstall at all: Settings → App updates is the
-> update** — and everything v1.48.30 brought stands with it: award lines keep their changes beside the number,
-> names in `attributes` and `skills` match whatever their case, a raise is computed by the app and a refusal
-> is read in words, and a colonless attribute line bounces the save instead of eating the stat.
-> > The app loads its
-> interface from the update download, and the APK's own copy is only the fallback
-> — so take the APK for a fresh phone, the download for one that already has Horde Studio.
-> **v1.42.0 through v1.48.12 all install over each other**, no backup needed. The one-time
-> exception is behind you unless it is not: v1.42.0 rotated the signing key, so a phone still on
-> **v1.41.1 or older** has no update path across that boundary and must back up
-> (Settings → Data → Backup), uninstall, install, restore. Android refuses such an
-> install rather than damaging anything, and `MIGRATION-signing-key.md` is the
-> walk-through. Do not uninstall a v1.42.0-or-newer phone to "make room" for an
-> update it already accepts.
+**An award now lands on the reply that earned it, not on the next one.** A fresh play on a ledger-ready card
+> killed three goblins and got nothing for them; the XP appeared two turns later, on the reply that searched
+> the bodies, with the slaying named as its reason. The app's own instruction was the leak: it asks for the
+> block "right after the moment it settles", and a collection scene settles a kill just as well as the fight
+> does, so the model was reading it correctly. v1.48.32 bounds the freedom in the same sentence — where the
+> block sits inside a reply stays free, *which* reply carries it is the reply that narrates the event — and
+> says out loud not to hand a row to a later reply that only counts, collects or sells. Nothing counts for
+> you, nothing is guessed: the veto is unchanged and the ledger still learns only through proposals. And no
+> card's vocabulary is in the app: that sentence, its three new checks and the mutation that proves them are
+> all general, so any scoring card benefits. **It needs no reinstall: Settings → App updates is the
+> update** — and everything v1.48.31 and v1.48.30 brought stands with it: a fact the ceiling cuts says where
+> it was cut and repairs itself on read, award lines keep their changes beside the number, names in
+> `attributes` and `skills` match whatever their case, a raise is computed by the app and a refusal is read
+> in words, and a colonless attribute line bounces the save instead of eating the stat.
 
 Tap this on your phone and it downloads without any further clicking:
 
