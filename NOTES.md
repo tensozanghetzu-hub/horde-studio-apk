@@ -1,5 +1,23 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.39 — published
+
+`main` @ `9083c07`, APK **638,509 bytes**, sha256 `a9b3b984e1ab…e89a57`. Pages
+`https://tensozanghetzu-hub.github.io/horde-studio-apk/version.json` returns `1.48.39 / code 243 / rev a9208e99143b /
+26 files`; `tools/build-channel.py` re-verifies every byte under `docs/` against a rebuild from the tree before it
+stamps `webRev` — that check is what `git push` runs against, and it is why the release download is byte-identical to
+the file this workspace built rather than merely the same size. The downloaded asset was unpacked and checked directly:
+`assets/js/api.js` carries the new sentence, `assets/js/store.js` reads `var VERSION = '1.48.39';`.
+
+**One thing worth knowing about the tag, because it changed by itself this round:** `.github/workflows/release.yml`
+runs on every push to `main`, reads the version out of `apk-build/AndroidManifest.xml`, and is idempotent — it
+created the `v1.48.39` tag and the release (both APK assets, body = `RELEASE-NOTES.md`) before the manual
+`git push origin v1.48.39` ran, which is why that push was rejected with `already exists`. Resolved by deleting the
+local annotated tag and fetching the remote one, so `git for-each-ref` now shows `v1.48.38` as a `tag` object (pushed
+by hand) and `v1.48.39` as a `commit` (cut by CI at `9083c07`). **A round's tag can be made by the pipeline, not by
+the agent; if `git push` says `already exists`, check where it points before assuming a mistake.** The remote tag
+pointed at exactly the release commit, so nothing was wrong and no force-push was needed.
+
 ## v1.48.39 — Option A on the swipe, and one sentence against a deed name the model keeps borrowing
 
 **Why.** The user answered the question that had been parked since §45: **Option A** — a card deleted with the take that
