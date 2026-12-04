@@ -1,6 +1,36 @@
-**Nothing to install if you are on v1.48.40 and don't care about diagnosis** — v1.48.41 changes no prompt bytes at all.
-It changes what the app's own diagnosis file can see. If you export reports, take it: **Settings → App updates → Check
-for update**.
+**Nothing to install if you are on v1.48.41 and don't care about diagnosis** — v1.48.42 changes no prompt bytes at all.
+It changes one sentence in the app's own diagnosis file: the 12-reply reach of the repeat mark now prints even when no
+reply in the chat carries a mark, which is exactly the case a reader needs it in. If you export reports, take it:
+**Settings → App updates → Check for update**.
+
+## The reach sentence was gated on the mark existing — and the one chat that needed it had no mark
+
+**What the round-46 export measured.** 65 replies, 17 blocks, 14 approved for 480 in total and **1 dismissed** — the
+ice-bridge beast the ledger had already paid at turn 111 (+40 → 440 XP), offered again on the next reply, and refused;
+the `REFUSED BY THE PLAYER, do not offer again in this chat` line carried forward and the deed was never re-offered
+(0 further offers of it in the eight replies that followed). `deedReps` holds the same three groups as before —
+goblins at replies 8/9/10/13, ice humanoid 27/50, chitin creature 36/49 — and the mark count is **0**, so the deed
+bullet correctly reads *"none of them carries the app's repeat mark, so on what this file can see these are separate
+events wearing one label"*. That claim is honest, but it was printed **without the sentence that gives it its bound**:
+the reach clause lived inside the bullet gated on `st.repeated`, and with zero marks that bullet never ran, so the
+report said "separate events" with no way for a reader to know the mark could not have seen a lift older than 12
+replies. The blind spot was the point of the sentence, and it was invisible in the one case it was built for.
+
+**Two things were verified before anything was changed.** First, the v1.48.41 instrument itself: the mark computation
+was **replayed over the real transcript** — the same `repeatedBeats` + `loopAssessment` over a sliding 12-reply window
+— and agreed with the export exactly (0 marks; the transcript genuinely has no reply lifting a scene beat from the
+twelve before it, including the 36/49 pair, which is thirteen apart and correctly outside the reach). The instrument
+from last round works on real data; this round is not a repair of it. Second, the fix is report-only: the ask a phone
+sends on v1.48.41 and on v1.48.42 is the same string, which is what the round-45 fingerprint check confirms.
+
+**The change.** `diagnose.js` gains a second branch: when `st.repeated` is 0 and the chat has repeated deed groups, the
+report prints `0 replies in this chat carry the repeat mark; the mark looks back 12 replies, so a lift older than
+that was never in front of it — a repeated deed above with no mark is either a separate event or outside that reach,
+and only the prose on those replies says which`. The marked case is unchanged, and a chat with no deed groups and no
+marks stays quiet. Two pins in `diagnose-test.js` (the reach prints in the zero-mark case; it stays silent when there
+is nothing to bound) and one mutation entry (`if (!st.repeated && st.deedReps && st.deedReps.length)` → `if (false)`
+must fail the suite).
+
 
 ## I called a fix on three data points. The next three went the other way — and this release is about seeing that sooner
 

@@ -627,6 +627,12 @@ var twoSame = rep([msg('user', 'a', 1), awarded('Killing the gate warden', 40, 2
 ok('a repeated deed with no marks says so, and stops guessing',
   /none of them carries the app\u2019s repeat mark, so on what this file can see these are separate events wearing one label/.test(twoSame),
   (twoSame.match(/approved awards carry the same reason[^\n]*/) || ['absent'])[0]);
+ok('…and with no mark anywhere the reach is still reported, so the "separate events" claim has its blind spot named',
+  /0 replies in this chat carry the repeat mark; the mark looks back 12 replies, so a lift older than that was never in front of it/.test(twoSame),
+  (twoSame.match(/[^\n]*carry the repeat mark[^\n]*/g) || ['absent']));
+ok('…while a chat with no deed groups and no marks stays quiet about it',
+  !/0 replies in this chat carry the repeat mark/.test(rep([msg('user', 'u', 1), msg('assistant', API.stripRpgUpdate(GOOD), 2, { gen: D.factsFor(GOOD, SESSION, []) })])),
+  'noise guard');
 var markedPair = rep([msg('user', 'a', 1), awarded('Killing the gate warden', 40, 2),
   Object.assign(awarded('Killing the gate warden', 40, 4), { repeatBeats: 4 })]);
 ok('and when the later one is a marked reply, the bullet says the shape it is',

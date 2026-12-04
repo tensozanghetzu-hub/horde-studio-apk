@@ -880,6 +880,17 @@
            prints nothing. */
           'the mark looks back ' + st.beatReach + ' replies, so a lift older than that was never in front of it');
     }
+    if (!st.repeated && st.deedReps && st.deedReps.length) {
+      /* v1.48.42: the reach sentence lived inside the bullet gated on the mark existing, so the
+         one chat that most needs it never printed it — measured on the round-46 export: 0 marks
+         over 3 repeated deeds, and the report said "separate events wearing one label" with no
+         way for a reader to know the mark could not have seen a lift older than 12 replies. The
+         blind spot is the point of the sentence, so it reports on its own line. */
+      out.push('- 0 replies in this chat carry the repeat mark; the mark looks back '
+        + st.beatReach + ' replies, so a lift older than that was never in front of it — a repeated '
+          + 'deed above with no mark is either a separate event or outside that reach, and only the '
+          + 'prose on those replies says which');
+    }
     if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
     if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
     out.push('- ' + st.stamped + ' of ' + st.n + ' replies carry per-turn numbers; the rest predate this build');

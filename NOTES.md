@@ -1,5 +1,27 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.42 — published
+
+`main` @ the round-46 commit, APK 628K, `webRev 945133ad6564`, 26 shipped (+4 static). Report-only: the ask a phone
+sends is the same string as v1.48.41 — no prompt bytes changed. What changed is one sentence in the diagnosis file,
+and the measurement that justified it came from the round-46 export itself: **0 repeat marks over 3 repeated deed
+groups**, and the report said *"separate events wearing one label"* with no way for a reader to know the mark could
+not have seen a lift older than 12 replies, because the reach clause lived inside the bullet gated on `st.repeated`
+and that bullet never ran at zero. The reach now prints on its own line in exactly that case; the marked case is
+unchanged and a chat with nothing to bound stays quiet.
+
+Two verifications ran before the change. The mark computation was **replayed over the real transcript** with the same
+`repeatedBeats` + `loopAssessment` over a sliding 12-reply window and agreed with the export exactly — so the
+v1.48.41 instrument is confirmed working on real data, and the 36/49 pair (thirteen apart) is correctly outside the
+reach rather than a missed detection. And the dismissal control measured working: the ice-bridge beast, already paid
+at turn 111, was offered again on the next reply, dismissed, and never re-offered — the `REFUSED BY THE PLAYER` line
+reached the model and held for the eight replies that followed.
+
+Gates: `diagnose-test.js` 150/0 (two new pins), `version-consistency-test.js` 30/0, `card-rpg-doc-test.js` 130/0,
+`tools/mutation-check.py` 293 killed / 0 survived / 0 anchors lost (one entry for the new branch), battery 146/0,
+manifest 246 / 1.48.42. §55 of the ledger carries the finding; README, RELEASE-NOTES and this file are the other three
+write-ups of the round.
+
 ## v1.48.41 — published
 
 `main` @ `09f1175`, APK **642,605 bytes**, sha256 `123fbb05ee3f…1befca`. Pages `version.json` returns
