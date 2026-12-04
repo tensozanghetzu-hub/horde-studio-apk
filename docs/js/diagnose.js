@@ -240,6 +240,10 @@
            on a reply the player swiped to another take the two are lengths of two
            different texts, and only the stamp saw the one that carried the block. */
         rawLen: raw.length,
+        /* How many whole sentences this reply lifted from an earlier one, as the app
+           already decided it (views.js puts a chip on it). Read here so the report can
+           pair it with an award; never written back, never a reason to withhold. */
+        rep: int(m.repeatBeats, 0),
         alts: int(m.alts && m.alts.length, 0), altIdx: int(m.altIdx, 0),
         pct: (blkAt !== null && len > 0) ? Math.round((blkAt / len) * 100) : null,
         had: blkAt !== null || via === 'bare' || !!m.rpgAward || state === 'dismissed' || state === 'pending'
@@ -334,6 +338,26 @@
     });
     var deedReps = byDeed.filter(function (x) { return x.n > 1; })
       .sort(function (a, b) { return b.n - a.n || a.rows[0] - b.rows[0]; });
+
+    /* v1.48.41: this report has told a player to \u201cread the prose on those replies\u201d every
+       time a deed name recurred, because only prose says whether the second award is a new
+       event or the same scene retold. The app already knew half of that and never used it
+       here: `msg.repeatBeats` counts the whole sentences a reply lifted from an earlier one.
+       Counted, not acted on \u2014 a retold scene is often an earned one, and a repeat mark is a
+       generation fact rather than a ledger one. What the pairing buys is the shape: a
+       repeated deed whose later award sits on a marked reply is one event told twice, and
+       a ledger that prices by deed will happily pay for the telling. */
+    var beatReach = (typeof API !== 'undefined' && API && API.LOOP_BEAT_REACH) || 12;
+    var repeated = 0, repAwarded = 0, repRows = [];
+    rows.forEach(function (r) {
+      if (!r.rep) return;
+      repeated++; repRows.push(r.n);
+      if (r.state === 'applied' || r.state === 'approved') repAwarded++;
+    });
+    byDeed.forEach(function (x) {
+      x.rep = rows.filter(function (r) { return x.rows.indexOf(r.n) >= 0 && r.rep; })
+        .map(function (r) { return r.n; });
+    });
     /* Counted off every reply that carried a readable block — an unanswered card is
        included, because the offer still shows what was on it. `drop` is the separate
        count of lines the RULES threw away, which is what tells a field the model never
@@ -349,7 +373,8 @@
     });
     return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed,
       unreadable: unreadable, stamped: stamped, noCard: noCard, deedReps: deedReps,
-      byField: byField, offered: offered, xpOnly: xpOnly, drop: drop };
+      byField: byField, offered: offered, xpOnly: xpOnly, drop: drop,
+      repeated: repeated, repAwarded: repAwarded, repRows: repRows, beatReach: beatReach };
   }
 
   /* Read through rpgView rather than off the raw record: the view is the same
@@ -727,7 +752,15 @@
     return { out: out, input: input, rows: rows, shown: shown, stats: st, rule: rule, counts: counts, ask: ask };
   }
 
-  function plural(n, word) { return n === 1 ? word : word + 's'; }
+  /* v1.48.41: `reply + 's'` is not a word, and the six callers that pass 'reply' here looked
+     healthy for 40 releases only because the sentences they print fire when a count is above
+     zero and are usually read at one — "1 reply opened a block", never the plural. The first
+     caller that routinely prints two or more (replies carrying the repeat mark) turned it up.
+     Fix it once here, and leave a vowel before the y alone: day is days, not daies. */
+  function plural(n, word) {
+    if (n === 1) return word;
+    return /[^aeiou]y$/.test(word) ? word.slice(0, -1) + 'ies' : word + 's';
+  }
 
   /* Sections that need no chat rows: what the numbers add up to, how much room
      there was, what the provider said, and what the request looks like now. */
@@ -815,14 +848,37 @@
     }
     if (st.deedReps && st.deedReps.length) {
       var dg = st.deedReps[0];
-      out.push('- ' + dg.n + ' approved awards carry the same reason, “' + cell(dg.why, 90)
-        + '” (replies ' + dg.rows.join(', ') + ')'
+      out.push('- ' + dg.n + ' approved awards carry the same reason, \u201c' + cell(dg.why, 90)
+        + '\u201d (replies ' + dg.rows.join(', ') + ')'
         + (st.deedReps.length > 1 ? ', and ' + (st.deedReps.length - 1) + ' other '
             + plural(st.deedReps.length - 1, 'deed') + ' repeated' : '')
-        + ' — in a ledger that prices by deed, the same words on two awards is either one '
-          + 'deed billed twice or a new event wearing the last award’s label, and this file '
-          + 'cannot tell which: read the prose on those replies. Nothing was deducted, refused '
-          + 'or decided here, and an award counted twice in this line is not a bug report.');
+        + (dg.rep && dg.rep.length
+            ? ' \u2014 and ' + dg.rep.length + ' ' + plural(dg.rep.length, 'reply') + ' among them '
+              + (dg.rep.length === 1 ? 'carries' : 'carry') + ' the app\u2019s own repeat mark ('
+              + dg.rep.join(', ') + ': whole sentences lifted from an earlier reply), which is the '
+              + 'shape of the same scene told again rather than a new event with an old name'
+            : ' \u2014 none of them carries the app\u2019s repeat mark, so on what this file can see '
+              + 'these are separate events wearing one label')
+        + ' \u2014 in a ledger that prices by deed, the same words on two awards is either one '
+          + 'deed billed twice or a new event wearing the last award\u2019s label, and only the prose '
+          + 'on those replies says which. Nothing was deducted, refused or decided here, and an '
+          + 'award counted twice in this line is not a bug report.');
+    }
+    if (st.repeated) {
+      out.push('- ' + st.repeated + ' ' + plural(st.repeated, 'reply') + ' in this chat '
+        + (st.repeated === 1 ? 'carries' : 'carry') + ' the repeat mark, on rows '
+        + st.repRows.slice(0, 8).join(', ') + (st.repRows.length > 8 ? ', \u2026' : '')
+        + (st.repAwarded ? '; ' + st.repAwarded + ' ' + plural(st.repAwarded, 'award') + ' '
+          + (st.repAwarded === 1 ? 'was' : 'were') + ' approved on top of a marked reply'
+            : ', and no approved award sits on one')
+        + ' \u2014 a mark is how the generation went, not whether the deed was earned: a story may '
+        + 'repeat a line on purpose, and the tap is still the only thing that moves XP. '
+        + /* The reach of the guard belongs in the same sentence as its verdict: a scene lifted
+           from further back than this is not missed by a threshold, it is simply out of sight,
+           and a reader who knows the number can tell the two apart. Pinned to app.js by a test,
+           because a report that quietly keeps printing an old reach is worse than one that
+           prints nothing. */
+          'the mark looks back ' + st.beatReach + ' replies, so a lift older than that was never in front of it');
     }
     if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
     if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
@@ -994,11 +1050,19 @@
       stats: { n: st.n, withBlock: st.withB.n, silent: st.noB.n, withBlockMed: st.withB.med,
         withBlockP90: st.withB.p90, silentMed: st.noB.med, silentP90: st.noB.p90,
         silentOverP90: st.silentLate, unclosed: st.unclosed, unreadable: st.unreadable, noCard: st.noCard,
-        deedReps: (st.deedReps || []).map(function (x) { return { why: x.why.slice(0, 160), n: x.n, rows: x.rows }; }),
-        byField: st.byField || {}, offered: st.offered || 0, xpOnly: st.xpOnly || 0, drop: st.drop || 0 },
+        deedReps: (st.deedReps || []).map(function (x) {
+          var o = { why: x.why.slice(0, 160), n: x.n, rows: x.rows };
+          /* Only when there is something to say: a report shape that grows a key on every row
+             makes a reader (or a script) ask what the empty ones meant. */
+          if (x.rep && x.rep.length) o.rep = x.rep;
+          return o;
+        }),
+        byField: st.byField || {}, offered: st.offered || 0, xpOnly: st.xpOnly || 0, drop: st.drop || 0,
+        repeated: st.repeated || 0, repAwarded: st.repAwarded || 0, repRows: st.repRows || [],
+        beatReach: st.beatReach || null },
       replies: rows.map(function (r) {
         return { n: r.n, len: r.len, blk: r.blkAt, via: r.via, atPct: r.pct, had: r.had,
-          closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped,
+          closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped, rep: r.rep || null,
           why: r.offer && r.offer.reason ? r.offer.reason.slice(0, 160) : null,
           /* The deed as the LEDGER stored it, which survives what the offer does not: a
              swipe or an edit deletes the card and its reason with it, and before this

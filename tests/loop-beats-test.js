@@ -296,8 +296,14 @@ test('the generation path asks that rule, and the player is told', () => {
   assert.match(app, /if \(verdict\.retry && loopTries < 2 && text\)/, 'the gate is the rule, not a copy of it');
   assert.match(app, /loopBeat = verdict\.first/, 'and the retry is told WHICH line it repeated');
   assert.match(app, /API\.repeatedBeats\(text, beatPriors\)/, 'the shipped reply is judged again, for the chip');
-  assert.match(app, /var beatPriors = \(st\.messages \|\| \[\]\)\.filter[\s\S]{0,200}slice\(-12\)/,
-    'beats are matched against twelve replies, not five');
+  assert.match(app, /var beatPriors = \(st\.messages \|\| \[\]\)\.filter[\s\S]{0,200}slice\(-\(API\.LOOP_BEAT_REACH \|\| 12\)\)/,
+    'beats are matched against twelve replies, and the twelve is api.js’ constant, not a second literal here');
+  /* Scoped to the statement, because app.js has an unrelated `slice(-12)`: the horde-world
+     repair path replays twelve log entries, which is a different window about a different
+     thing. A blanket ban would be a test that fails for the wrong reason and gets loosened. */
+  const bp = (app.match(/var beatPriors = [\s\S]{0,300};/) || [''])[0];
+  assert.ok(bp && !/slice\(-12\)/.test(bp),
+    'the reach is read from api.js, never re-typed into the beatPriors statement');
   assert.ok(app.indexOf('var beatPriors') < app.indexOf('var loopTries = 0'), 'built before the first request goes out');
   assert.match(views, /repeats ' \+ m\.repeatBeats/, 'the footer names it');
   assert.match(app, /opts\.continueFor \? null : \(loopTries/, 'a continuation is exempt from the order to change the beat');

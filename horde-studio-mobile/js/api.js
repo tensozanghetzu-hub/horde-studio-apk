@@ -2706,6 +2706,12 @@
    * wants, so that marks the reply without spending a generation on it. Display-shaped
    * lines never count either way — see isStandingDisplay, and note that it reads the RAW line. */
   var LOOP_CONTAINMENT = 0.55;     /* how much of a reply may be lifted whole before it is a failure */
+  /* How far back the beat guard looks, in assistant replies. app.js slices its priors by
+     this number and diagnose.js prints it beside the mark it produces, so the reach the
+     report claims and the reach the guard uses cannot drift apart. v1.48.41 wrote it after
+     one chat re-emitted a scene paragraph 13 replies after the first telling and the ledger
+     paid the deed twice: outside 12, invisible, and nothing in any report said so. */
+  var LOOP_BEAT_REACH = 12;
   function loopAssessment(score, beats, exempt) {
     var n = (beats || []).length;
     return { retry: score >= LOOP_CONTAINMENT || n >= 2, mark: n, exempt: exempt || 0,
@@ -6157,6 +6163,7 @@
     joinCutTurns: joinCutTurns,
     repeatedBeats: repeatedBeats,
     loopAssessment: loopAssessment,
+    LOOP_BEAT_REACH: LOOP_BEAT_REACH,
     LOOP_CONTAINMENT: LOOP_CONTAINMENT,
     STANDING_MIN: STANDING_MIN,
     rpgReasonIsTemplate: rpgReasonIsTemplate,

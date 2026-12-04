@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.40
+# Horde Studio — Mobile (Android) · v1.48.41
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,9 +6,21 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.40](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.41](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
+
+> **I called a fix on three data points; the next three went the other way, and the reason was one row outside a
+> window.** A 99-row export plus its transcript showed two *new* repeated deeds on the build whose ask forbids
+> borrowing one — and reading the prose split them: replies 36/49 are the same encounter paragraph re-emitted
+> byte-for-byte thirteen replies apart, so the ledger paid +40 twice for one deed, while 27/50 are a different room and
+> a different fight wearing a stale caption. The app's own loop guard compares a reply with the last 12 replies, so the
+> verbatim lift sat one row out of sight — and it had already *marked* nothing, because the mark (`repeatBeats`, shown
+> in chat as "repeats 2 sentences from earlier") had never been read by the diagnosis file at all. v1.48.41 ships no
+> prompt change: the report now counts marked replies, says how many awards landed on them, cross-checks each repeated
+> deed against the marks, prints the 12-reply reach and pins it across the three files that use it. Nothing was
+> deducted or vetoed — and the control you already have is the dismiss tap, which reaches the model as `REFUSED BY THE
+> PLAYER, do not offer again in this chat: +40 XP for <that deed>`.
 
 > **The deed-name fix passed, and the player found the next gap.** Twenty-eight replies later the ledger has three new
 > awards and `deedReps` still reports the same four rows from before the fix — `Slaying two ice goblins inside the
@@ -104,7 +116,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.40 needs no reinstall: ⋮ → App updates → Check for update**.
+> *unrecorded*, not *nothing happened*. **v1.48.41 needs no reinstall: ⋮ → App updates → Check for update** (no prompt bytes changed; it is the diagnosis file that gained eyes).
 
 Tap this on your phone and it downloads without any further clicking:
 

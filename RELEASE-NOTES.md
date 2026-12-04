@@ -1,62 +1,73 @@
-**Nothing to install.** v1.48.40 is signed with the same key as v1.42.0 through v1.48.39, and it changes what the app
-shows the model about your bag. Take it through **Settings → App updates → Check for update** (the app also applies it
-by itself on the next start).
+**Nothing to install if you are on v1.48.40 and don't care about diagnosis** — v1.48.41 changes no prompt bytes at all.
+It changes what the app's own diagnosis file can see. If you export reports, take it: **Settings → App updates → Check
+for update**.
 
-## Two things your last export settled, and one gap you found that no field could see
+## I called a fix on three data points. The next three went the other way — and this release is about seeing that sooner
 
-**The deed-name fix worked.** The rule since v1.48.37 is that the ask lists the deeds already settled and paid for, and
-since v1.48.39 it says out loud that a new award must not borrow a name from that list. Your file, 28 replies deep:
+**What your last export says.** The ledger is at `level 19 · 360 into it`, `10 approved for 360 in total · 0 dismissed ·
+0 still open · 0 offered lines the rules dropped`. And the deed-repeats line, which is the one I said in the last
+release was settled, grew:
 
-> `deedReps: [{why: "Clearing three goblins at the edge gate", n: 4, rows: [8, 9, 10, 13]}]`
+> `4 approved awards carry the same reason, "Clearing three goblins at the edge gate" (replies 8, 9, 10, 13), and 2
+> other deeds repeated`
 
-Those four rows are from before the sentence. Everything awarded since has named its own event — reply 21
-`Slaying two ice goblins inside the D-rank gate`, reply 25 `Slaying a large multi-legged creature in the D-rank gate
-chamber`, reply 27 `Slaying an ice humanoid in the D-rank gate grotto`, +40 each. And that is evidence rather than
-anecdote because of how the list is built: it keeps only the **three most recent distinct deeds**, so when reply 21's
-request was assembled the closed list held exactly one entry — the goblins, all four stale rows folded into it — and
-replies 25 and 27 were written with it still in the window. Three awards, each declining the only name on offer. It has
-now aged out of the list, which is why this thread closes here: **the wording did its job, and no further wording round
-is coming.** Your ledger agrees throughout — `7 approved for 240 in total` against `level 13 · 240 into it`, `0
-dismissed · 0 still open · 0 offered lines the rules dropped`.
+Those two new groups are replies **36/49** and **27/50** — written on v1.48.40, with the "name the event in your own
+words" sentence in the ask and the earlier deed sitting inside the closed list while the next one was being priced. So
+the honest summary is: that sentence changed how often the model borrows a name, it did not stop it, and my "the thread
+closes here" was three awards of evidence behind the claim. No further wording round is coming either way — this project
+decided in advance that a third attempt against the same measurement is churn, and the copy is model prose.
 
-**The loot gap is yours, and it was an omission of ours.** You wrote that XP prompts come when you kill something or
-search a body, but never for the loot itself — no item has ever been offered to the sheet. Checked, not assumed: nine
-replies in that chat carried a readable block, and **every one reported `changes: 1`**. Seven were approved; each
-applied an XP amount and nothing else. Here is why, in three lines of the ask:
+**But your transcript showed the two groups are not the same thing, and that is the finding of the round.**
 
-- the `Inventory:` line is printed **only when it is not empty** — your bag is empty, so the model was shown no bag at
-  all (`grep Inventory` in your ask returns nothing);
-- two lines below it the same ask says `Do not invent rewards, losses, items, skill changes, or level-ups`;
-- and the one worked example the request carries shows a block with a single `xp` change.
+- **36 and 49 are one deed paid twice.** The story text at those two points is *byte-identical* — `A creature emerges
+  from the shadows, hunched and six-limbed, its body covered in pale chitin. It drags a broken length of bone behind
+  it…` — the model re-emitted the encounter, and the log paid `+40` at turn 71 (level 15) and again at turn 97 (level
+  17). This is the double payment we spent rounds chasing, arriving by a new road: not a turn that only re-counted a
+  deed, but a **repeated scene** presenting it as fresh.
+- **27 and 50 are an earned award wearing an old caption.** Different room, different fight (`A humanoid figure steps
+  through the ice…` against `You raise your sword and meet it. The ice cleaver comes down…`), no shared prose at all.
+  That +40 is right; only its label is stale.
 
-That is not three unrelated facts, it is a consistent instruction to leave the bag alone — and the loop can't start on
-its own, because a first item can only arrive by a route nothing demonstrates. So:
+**Why the app let the first one through.** Its own anti-loop guard compares a new reply against the last **12**
+assistant replies. Reply 36 → reply 49 is thirteen. The identical paragraph was one row outside its sight, so there
+was no repeat mark, no retry, and the ledger did what a ledger does — it paid the deed the story had just retold.
+Nothing about the thresholds was wrong; the guard simply couldn't see it.
 
-1. **An empty bag is now said out loud**, where the list would be: `Inventory: empty — nothing is recorded here yet, so
-   a held thing has no row to change; this list fills only from a change the player approves`. It names no item, so it
-   gives nothing to copy, and it is skipped entirely when suggestions are off, because that ask closes the route it
-   points at.
-2. **The grammar now says a block is not one line**: a thing the player now holds that they did not hold before is a
-   change of its own, to be named in the same block beside the XP. Nothing was loosened about counts — `never a count
-   you invent` stands, a `remove` of something you don't hold is still refused where you can see it — and the per-turn
-   ceiling was checked first, because if `max:40` counted *changes* instead of XP, a second line would have cost you
-   the award. It doesn't: the cap is arithmetic on `next.xp`, and your XP is safe.
-3. **The diagnosis can see fields now**, which is the reason this went unnoticed for 43 rounds. A stamp records which
-   fields a block put forward (names only, never values), and the report prints `what the blocks put forward: xp on 3,
-   inventory on 1 of 3 replies that offered one · 1 of those proposed nothing but XP, and the rules dropped 0 lines in
-   total — so a field above at zero was never put forward, which is a choice the model made and not a refusal by the
-   app`. Unanswered cards are counted too: an offer shows what was on it even if the swipe deleted it.
+**And why I couldn't see that from the export: the fact was already stored and the report never read it.** Every reply
+that lifts whole sentences from an earlier one carries `repeatBeats`, and the chat shows it as a chip — `repeats 2
+sentences from earlier`. After 43 rounds of building a diagnosis around this exact ledger, the diagnosis file had never
+once looked at it. That's what ships:
 
-**And one correction I owed from last round.** The report used to narrate a verdict on the length gap between awarded
-and silent replies on any two groups at all; across three exports of this chat it said 74% "a real gap and not noise",
-then 8% "no gap at all", then 29%, and nothing about your model changed — medians of nine to eleven rows slide when one
-short turn joins them. Under eight rows in either group the line now states what the medians stand on
-(`on 19 silent against 9 answered`) and declines the reading. Above that, it keeps saying what it means.
+1. The report now counts marked replies and, crucially, **pairs them with what landed on them**: `N replies in this
+   chat carry the repeat mark, on rows …; M awards were approved on top of a marked reply`.
+2. The deed-repeat bullet answers its own question where the data allows: `… and 1 reply among them carries the app's
+   own repeat mark (49: whole sentences lifted from an earlier reply), which is the shape of the same scene told again
+   rather than a new event with an old name` — or, when nothing is marked, `none of them carries the app's repeat mark,
+   so on what this file can see these are separate events wearing one label`. Same restraint as before: it points, it
+   never deducts, refuses or decides.
+3. The blind spot is printed beside the verdict — `the mark looks back 12 replies, so a lift older than that was never
+   in front of it` — and that number is now defined once (`LOOP_BEAT_REACH`) and shared by the three files that use it,
+   with a test failing if any of them drifts. A report that quietly keeps quoting an old reach is worse than one that
+   quotes none.
+4. A side-discovery, because it's true and it's funny: the report's pluraliser was `word + 's'`, so two of them printed
+   `replys`. It has shipped that way since `0ac184d`, the v1.48.34 release the diagnosis file arrived in, hidden because
+   every one of its callers usually fires at a single reply (`1 reply opened a block and never closed it`). Fixed.
 
-**What did not change:** the ledger's arithmetic, the card, how a proposal is parsed, what the rules may drop, or
-anything that decides or vetoes a proposal. No stored row is rewritten; your 240 XP and level 13 stand.
+**The one thing that fixes today's duplicate without a new build: dismiss it.** A refusal is quoted into the next ask
+as `REFUSED BY THE PLAYER, do not offer again in this chat: +40 XP for Slaying a six-limbed chitin creature in the
+lower chamber` — keyed to the deed, not the number, which makes it the only sentence in the whole prompt that carries
+your judgement about a specific event. Your chat has 10 approvals and **0 dismissals**: the control that means "not
+again" rather than "not now" has never been used on it.
 
-**Gates.** `tests/rpg-status-test.js` 300 → 307 assertions; `tests/diagnose-test.js` 124 → 133;
-`tools/mutation-check.py` 273 → 282 with all nine new breaks killed on their own; `rpg-example-test.js` 7/0 — which is
-the suite that caught my first draft of the empty-bag line, because it quoted `<rpg_update>` and would have made the
-request read as carrying a third worked example; the full battery 146 files, 0 problems.
+**What I am not doing, and why.** Not widening the 12-reply window on the strength of one case: 24 priors doubles a
+scan that runs inside every generation and starts treating old echoes as failures. If your next export shows awards
+landing on marked replies more than once — which is now one readable line — the window becomes worth weighing, cost
+included. And per the verdict I published last round, the loot line stays where it is: 3 offers under the new ask, all
+XP-only, `0 lines dropped`, with your bag visible to the model (`Inventory: ["Rusty dagger"]`) — so the sheet is the
+place held things go, by hand, and no more prompting.
+
+**Gates.** `tests/diagnose-test.js` 133 → 148 assertions (one break survived its first mutation run and the new
+assertion is what killed it: my reach pins only read source text, so deleting the export left everyone on a fallback
+with three green checks); `tools/mutation-check.py` 282 → 292, all ten new breaks
+killed on their own; `rpg-status-test.js` unchanged at 307 because the ask did not move; `card-rpg-doc-test.js` 130/0;
+battery 146 files, 0 problems.

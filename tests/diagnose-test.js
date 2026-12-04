@@ -580,6 +580,64 @@ ok('a second repeated deed is said to exist, and the bigger group is the one pri
   twoGroups.split('\n').filter(function (l) { return /carry the same reason/.test(l); }).join('\n'));
 ok('…and both groups are in the machine block', mach(twoGroups).stats.deedReps.length === 2,
   JSON.stringify(mach(twoGroups).stats.deedReps));
+console.log('\nthe app\u2019s own repeat mark, paired with what it landed on');
+var marked = msg('assistant', API.stripRpgUpdate(GOOD), 2, {
+  gen: D.factsFor(GOOD, SESSION, []), repeatBeats: 3,
+  rpgAward: { xp: 40, from: 0, at: 2, label: '+40 XP', reason: 'Killing the gate warden' },
+  rpgStatusProposal: { state: 'applied', reason: 'Killing the gate warden', changes: [] } });
+/* The reach of the guard is printed beside its verdict, so it must not be a number the
+   report invented. Three files have to agree: api.js defines it, app.js slices by it,
+   diagnose.js prints it. */
+var apiReach = Number((API_SRC.match(/var LOOP_BEAT_REACH = (\d+);/) || [])[1]);
+var appReach = read('js/app.js').match(/slice\(-\(API\.LOOP_BEAT_REACH \|\| (\d+)\)\)/);
+var diagReach = DIAG_SRC.match(/API\.LOOP_BEAT_REACH\) \|\| (\d+)/);
+ok('the beat reach is one number, defined once', apiReach === 12, String(apiReach));
+ok('…app.js slices its priors by that constant, not by its own literal',
+  !!appReach && Number(appReach[1]) === apiReach, appReach && appReach[1]);
+ok('…and the report reads the same constant before falling back',
+  !!diagReach && Number(diagReach[1]) === apiReach, diagReach && diagReach[1]);
+/* Reading the source text only proves the words are there: with the export removed both
+   consumers would sit on their fallbacks, every literal check would stay green and the
+   agreement would be fiction. This one runs against the loaded module. */
+ok('the constant is live on the API surface, not only in the source text',
+  Number(API.LOOP_BEAT_REACH) === apiReach, JSON.stringify(API.LOOP_BEAT_REACH));
+ok('…so the bullet can say what the mark is blind beyond', /the mark looks back 12 replies/.test(rep([
+  msg('user', 'x', 1), Object.assign(awarded('Killing the gate warden', 40, 2), { repeatBeats: 5 })])),
+  'the reach sentence ships with the count');
+var markTxt = rep([msg('user', 'again', 1), marked,
+  msg('assistant', API.stripRpgUpdate(SILENT), 4, { gen: D.factsFor(SILENT, SESSION, []), repeatBeats: 2 })]);
+ok('the marked replies are counted and named', /2 replies in this chat carry the repeat mark, on rows 1, 2/.test(markTxt),
+  (markTxt.match(/carry the repeat mark[^\n]*/) || ['absent'])[0]);
+ok('a count above one pluralises the word the report keeps reusing, and never prints "replys"',
+  /2 replies in this chat carry the repeat mark/.test(markTxt) && !/replys/.test(markTxt));
+var twoUnclosed = rep([msg('user', 'u1', 1), msg('assistant', API.stripRpgUpdate(UNCLOSED), 2, { gen: D.factsFor(UNCLOSED, SESSION, []) }),
+  msg('user', 'u2', 3), msg('assistant', API.stripRpgUpdate(UNCLOSED), 4, { gen: D.factsFor(UNCLOSED, SESSION, []) })]);
+ok('…which is the latent break in the older bullet too, at two unclosed replies',
+  /2 replies opened a block and never closed it/.test(twoUnclosed),
+  JSON.stringify((twoUnclosed.match(/[^\n]*never closed it[^\n]*/g) || ['absent'])));
+var oneMarked = rep([msg('user', 'u', 1), Object.assign(awarded('Killing the gate warden', 40, 2), { repeatBeats: 2 })]);
+ok('…and the singular still reads as one reply, with its verb agreeing',
+  /1 reply in this chat carries the repeat mark/.test(oneMarked),
+  JSON.stringify((oneMarked.match(/[^\n]*repeat mark[^\n]*/g) || ['absent'])));
+ok('…and an award landing on a marked one is said beside it, not merged into it',
+  /1 award was approved on top of a marked reply/.test(markTxt));
+ok('…with the reason kept separate: the mark is a generation fact, not a verdict on the deed',
+  /a mark is how the generation went, not whether the deed was earned/.test(markTxt));
+var twoSame = rep([msg('user', 'a', 1), awarded('Killing the gate warden', 40, 2), awarded('Killing the gate warden', 40, 4)]);
+ok('a repeated deed with no marks says so, and stops guessing',
+  /none of them carries the app\u2019s repeat mark, so on what this file can see these are separate events wearing one label/.test(twoSame),
+  (twoSame.match(/approved awards carry the same reason[^\n]*/) || ['absent'])[0]);
+var markedPair = rep([msg('user', 'a', 1), awarded('Killing the gate warden', 40, 2),
+  Object.assign(awarded('Killing the gate warden', 40, 4), { repeatBeats: 4 })]);
+ok('and when the later one is a marked reply, the bullet says the shape it is',
+  /1 reply among them carries the app\u2019s own repeat mark \(2: whole sentences lifted from an earlier reply\)/.test(markedPair),
+  (markedPair.match(/approved awards carry the same reason[^\n]*/) || ['absent'])[0]);
+ok('…which is the pair the counts carry into the machine block too',
+  mach(markedPair).stats.deedReps[0].rep.join(',') === '2' && mach(markedPair).stats.repeated === 1,
+  JSON.stringify({ rep: mach(markedPair).stats.deedReps[0].rep, r: mach(markedPair).stats.repeated }));
+ok('…and an unmarked group grows no key at all, so the old shape is still readable',
+  !('rep' in mach(twoSame).stats.deedReps[0]), JSON.stringify(mach(twoSame).stats.deedReps));
+
 console.log('\nwhich fields a block put forward');
 var TWOF = 'You pocket the iron keyring.\n<rpg_update>{"reason":"a clean win","changes":[{"op":"add","field":"xp","value":10},{"op":"add","field":"inventory","value":"Iron keyring"}]}</rpg_update>';
 var gF = D.factsFor(TWOF, SESSION, []);

@@ -1,5 +1,84 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.41 — the repeat mark: what the report had never read, and the day one deed got paid twice
+
+**What this release is.** Report only. **No prompt byte moved** — `git diff` on `api.js` is a constant, an export line
+and a comment; the ask a phone sends on v1.48.40 and on v1.48.41 is the same string, which is why `fingerprint` in the
+next export is expected to be unchanged apart from ledger content. Everything here exists because a measurement I made
+in the previous round was wrong in a way the data could not have contradicted yet.
+
+**The over-claim, stated plainly.** §53 closed the deed-name thread on three awards that each invented a fresh label.
+The next three replies produced two more repeated deeds:
+
+```
+deedReps: [{why:"Clearing three goblins at the edge gate", n:4, rows:[8,9,10,13]},
+           {why:"Slaying a six-limbed chitin creature in the lower chamber", n:2, rows:[36,49]},
+           {why:"Slaying an ice humanoid in the D-rank gate grotto", n:2, rows:[27,50]}]
+```
+
+36/49/50 were all priced on v1.48.40, i.e. with the "name the event in its own words" clause in the ask *and* the
+earlier deed inside the three-entry closed window (`api.js:2384`) that made the copy possible. So: the clause reduces
+borrowing, it does not prevent it, and the §50 stop-loss is what handles that — no third wording round, `state`/`sum`
+are the claim, and the label is model prose. §51's lesson (a median that moves on two rows is not a behaviour) applied
+to my own conclusion, one round late.
+
+**Why the two groups are not the same finding, from the transcript the user sent.** Lines 219 and 287 are
+**byte-identical** (`A creature emerges from the shadows, hunched and six-limbed, its body covered in pale chitin…`):
+reply 49 re-told reply 36's encounter, and the log paid `+40 · turn 71 → 280 XP · level 15` and `+40 · turn 97 → 320
+XP · level 17` for it — **one deed, billed twice**, which is §48's bug arriving through repeated prose rather than a
+re-counting turn. The other pair is the opposite: line 167 (a grotto, a sheet of ice, `A humanoid figure steps through
+the ice…`) against line 303 (a lower cavern, `You raise your sword and meet it. The ice cleaver comes down…`),
+paragraph similarity `0.006` — a real second kill whose caption was reused. Same report line, opposite verdicts, and
+the only thing that tells them apart is whether the reply repeats text.
+
+**The mechanism of the first one, read out of `app.js:3709-3711`:**
+
+```js
+var beatPriors = (st.messages || []).filter(…).slice(-12).map(…);
+```
+
+The guard compares a new reply with the last **12** assistant replies. Reply 36 to reply 49 is thirteen. The
+identical paragraph was one row outside its reach — no mark, no retry, nothing to see. Then the part that indicts me:
+that mark exists, `app.js:3849` writes `msg.repeatBeats` and `views.js:3384` renders it as a chip (`repeats 2 sentences
+from earlier`), and after 43 rounds of instrumenting this ledger `diagnose.js` had never read it.
+
+**Shipped.** `rep` on the report's rows; `repeated / repAwarded / repRows` in stats and the machine block; a bullet
+naming the marked replies and how many awards landed on them; the deed bullet cross-checking each group against the
+marks and saying either "these are the shape of the same scene told again" or "none carries a mark, so on what this
+file can see these are separate events wearing one label"; and the guard's reach printed with it — `the mark looks
+back 12 replies, so a lift older than that was never in front of it` — via a `LOOP_BEAT_REACH` constant defined once
+in `api.js`, consumed by `app.js`'s slice and by `diagnose.js`, with `diagnose-test.js` asserting all three agree, so a
+report cannot drift into quoting a stale reach. Restraint unchanged: nothing here deducts, refuses or decides.
+
+**A latent bug the new bullet found.** `plural(n, word)` was `word + 's'`, so `plural(2, 'reply')` prints `replys`.
+`git log -S` puts that helper's first commit at `0ac184d`, the v1.48.34 release the diagnosis file shipped in; it
+survived eight releases because all six callers usually fire at one reply, where the singular hides it. Now it handles
+the `-y` form and leaves a vowel before the y alone (`day` → `days`), with a two-unclosed-replies fixture pinning the
+older bullet too. Recorded because the lesson generalises: **a formatting helper used only at n=1 is an untested
+branch wearing a test.**
+
+**Declined, with reasons.** Widening 12 → 24 priors: it would have caught this, it doubles a per-generation scan and
+turns age-separated echoes into failures — one incident is a hypothesis, and the new line makes the second one
+legible, with its cost named if it comes. A reason-keyed veto in `rpgApplyUpdate`: cannot distinguish [36,49] from
+[27,50], so it confiscates a correct 40 and misses the wrong one (§48/§49, still true). A loot wording round: 3
+offers under v1.48.40 were all XP-only with `0 dropped` and a seeded bag visible (`Inventory: ["Rusty dagger"]`), which
+is row 2 of the decision table published with .40 — stop prompting, use the sheet.
+
+**Told to the player instead, because it needs no build:** dismiss the duplicate. `api.js:2750-2756` echoes a refusal
+into the next ask as `REFUSED BY THE PLAYER, do not offer again in this chat: +40 XP for <deed>`, keyed to the deed —
+the only sentence in the prompt carrying the player's judgement about a specific event. This chat ran `10 approved for
+360 in total · 0 dismissed`.
+
+**Gates.** `diagnose-test.js` 133 → 148; `tools/mutation-check.py` 282 → 292, ten new breaks, all killed on their
+own. One survived its first full run and the survivor is the lesson worth keeping: the break was deleting
+`LOOP_BEAT_REACH` from `api.js`'s exports, and every pin I had written read *source text*, so with the export gone both
+consumers sat on their `|| 12` fallbacks and all three literal checks stayed green — an agreement between comments.
+The fix is one runtime assertion (`Number(API.LOOP_BEAT_REACH) === apiReach`), which is also the only one of the four
+that a partial `API` would break loudly. `app.js` keeps its unrelated `slice(-12)` in the horde-world repair path, and
+the new pin is scoped to the `beatPriors` statement rather than banning the pattern file-wide, because a test that
+fails for the wrong reason gets loosened instead of read. `rpg-status-test.js` flat at 307
+because the ask did not move; `card-rpg-doc-test.js` 130/0; battery 146 files, 0 problems.
+
 ## v1.48.40 — published
 
 `main` @ `9fdd98b`, APK **638,509 bytes**, sha256 `64c7e830d979…cec3b3`. Pages

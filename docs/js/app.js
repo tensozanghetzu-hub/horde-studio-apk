@@ -3708,7 +3708,7 @@
        65, thirty replies earlier, and the file carried 65 sentences repeated verbatim. */
     var beatPriors = (st.messages || []).filter(function (m) {
       return m.role === 'assistant' && m.text && (!target || m.id !== target.id);
-    }).slice(-12).map(function (m) { return m.text; });
+    }).slice(-(API.LOOP_BEAT_REACH || 12)).map(function (m) { return m.text; });
 
     /* Once a few replies exist, say plainly that the scene must move. This is
        what stops the loop before it starts; the retry above catches the rest. */
