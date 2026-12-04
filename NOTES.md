@@ -2,7 +2,10 @@
 
 ## v1.48.43 — published
 
-`main` @ the round-48 commit, APK 628K, `webRev 73283cf639dd`, 26 shipped (+4 static). Report-only: the ask a phone
+`main` @ `6cfce89`, APK **642,605 bytes**, sha256 `c73ec405e69d4d72…`, `webRev 73283cf639dd`, 26 shipped (+4 static).
+Pages `version.json` returns `1.48.43 / code 247 / rev 73283cf639dd / 26 files`; release `v1.48.43` is public, the
+downloaded APK hashes byte-identical to what this workspace built, and the new `refusedHit` cross-check is inside the
+shipped `assets/js/diagnose.js`. Report-only: the ask a phone
 sends is the same string as v1.48.42. The measurement that justified it: the round-48 export shows the ice-bridge
 beast — refused at reply 57, with the `REFUSED BY THE PLAYER` line in the ask from reply 58 on — proposed again
 byte-identical at reply 81 and approved, so the deed group is now rows [56, 81]. A refusal is a line in the prompt,
