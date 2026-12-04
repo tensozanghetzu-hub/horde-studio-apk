@@ -1,5 +1,60 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.40 — the loot gap: an empty bag was invisible, so nothing could ever fill it
+
+**Why.** Two things arrived in one export (`…202612040513.hordiag.md`, `app 1.48.39`, 28 replies on 55 rows) and the
+user's own sentence named the second: *"Haven't got a single piece of loot in any prompts. Xp prompts seam to come
+either when i kill something or when i loot it's body. But never the loot itself."*
+
+**First, §50's test resolved in favour of the fix.** `deedReps` is still `{why: "Clearing three goblins at the edge
+gate", n: 4, rows: [8, 9, 10, 13]}` — the era before the sentence — while every award since has named its own event:
+reply 21 `Slaying two ice goblins inside the D-rank gate`, 25 `Slaying a large multi-legged creature in the D-rank gate
+chamber`, 27 `Slaying an ice humanoid in the D-rank gate grotto`. The reading rule §52 wrote down is what turns that
+into evidence: `api.js:2384` keeps the **three most recent distinct deeds** and folds duplicates, so all four stale
+rows entered that window as one entry and reply 21's ask held nothing but it. Three awards, three refusals to borrow
+the only name available. It has now aged out (`Clearing three goblins` occurs 0 times in this export's ask), which is
+why the wording thread closes: no further wording round on the deed list, and the stop-loss in §50 was not needed.
+
+**Then the gap, which the report could not have shown.** Nine replies carried a readable block; every one reported
+`changes: 1`. Seven were approved; each applied XP only; `0 offered lines the rules dropped`. The explanation is three
+lines of the same prompt, and all three are ours: `Inventory:` printed **only when non-empty** (`api.js:2759`), so an
+empty bag was not a state the model could see; two lines later, `Do not invent rewards, losses, items, skill changes,
+or level-ups`; and the one worked example in the request, `RPG_EXAMPLE_BLOCK` (`api.js:2531`), carries a single-element
+`changes` array. Shown no bag, told not to invent items, and handed an example of one line — the model concluded,
+correctly, that this ledger does not track items. It is the v1.48.21 finding again (a chat that has never seen a block
+cannot learn to write one) and the v1.48.37 finding again (an ask quotes what a model reproduces), now applied to an
+absence.
+
+**What shipped.** (1) An empty bag is stated where the list would be: `Inventory: empty — nothing is recorded here
+yet, so a held thing has no row to change; this list fills only from a change the player approves`. A fact about the
+app, not permission to invent; no item named, so nothing to copy; and suppressed when `suggestionsEnabled === false`,
+because that same ask ends with `Do not output an <rpg_update> block` — pointing at a route the request has just closed
+is the §43 mistake in a new costume. (2) The grammar says a block is not a single line: a thing the player now holds
+that they did not hold before belongs in the same block beside the XP. (3) `diagnose.js` records `fields` per stamp —
+names, never values, so a report cannot launder a deed out of a block — tallies `byField / offered / xpOnly / drop`,
+counts unanswered cards among the offers, and prints which fields were ever put forward beside how many lines the rules
+refused, which is the only pair that separates "the model never proposed it" from "the app threw it away".
+
+**Checked before writing, because an invite can be a tax.** The per-turn ceiling was read first: `lim.max > 0` computes
+`room = cap - |now|` against `next.xp` (`api.js:2303+`), so a second change line cannot reduce the XP award. If it had,
+the fix would have been a trap — "record your loot" paid for by the 40 the player was owed.
+
+**§51's deferred item went in this release, as promised.** The length-gap verdict is now withheld below eight rows in
+either group and says what the medians stand on above it. This chat's three exports read 74% → 8% → 29% with
+nothing about the model changing, which is exactly the movement the guard exists to refuse to narrate.
+
+**Also noted, not explained:** `answered after 13s (median of 6 timed)` against 6s before, as the ask grew 5,475 →
+5,798 characters; `noCard {swiped-or-reroll: 1, spun:reroll: 1}`, reply 18's card going with a regenerated take, which
+is the design Option A leaves silent; `0 unclosed · 0 unreadable` with the longest block-bearing reply at 1,531
+characters under a 768-token cap.
+
+**Gates.** `rpg-status-test.js` 300 → 307, `diagnose-test.js` 124 → 133, `tools/mutation-check.py` 273 → 282 with all
+nine new breaks killed on their own, `rpg-example-test.js` 7/0 (it is what caught the first draft of the empty-bag
+line, which quoted `<rpg_update>` and would have made the request read as carrying a third example), battery 146 files
+0 problems. **One process note for the record:** `tools/mutation-check.py` gained a SyntaxError from my own patcher — a
+comment line glued to the first tuple — and the harness's refusal to run on a red baseline is what caught it, alongside
+`mutation-harness-test.js`; a mutation run that says nothing is not a pass.
+
 ## v1.48.39 — published
 
 `main` @ `9083c07`, APK **638,509 bytes**, sha256 `a9b3b984e1ab…e89a57`. Pages

@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.39
+# Horde Studio — Mobile (Android) · v1.48.40
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,9 +6,21 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.39](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.40](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
+
+> **The deed-name fix passed, and the player found the next gap.** Twenty-eight replies later the ledger has three new
+> awards and `deedReps` still reports the same four rows from before the fix — `Slaying two ice goblins inside the
+> D-rank gate`, `Slaying a large multi-legged creature…`, `Slaying an ice humanoid…` each named their own event, while
+> the closed list held the goblins deed and nothing else beside it. That thread is done. What replaced it came from a
+> line of play rather than a report: *no prompt has ever offered me the loot itself*. Checked: nine blocks in that
+> chat, **nine** proposals of exactly one change, XP in every one. The reason was in our own ask — `Inventory:` prints
+> only when the bag is not empty, so an empty bag was invisible; the ask also forbids inventing items; and the single
+> worked example shows one change. v1.48.40 says the emptiness out loud, says a block may carry the item beside the XP,
+> and starts recording which fields a proposal touched, so "the model never offered it" can finally be told apart from
+> "the app dropped it". The per-turn cap was read first: it is arithmetic on XP alone, so the extra line can never cost
+> you an award.
 
 > **One sentence, and a question closed for good.** Your 14-reply export on v1.48.38 settled two things at once.
 > The clause works where it was aimed: the three turns whose prose settled nothing (`I continue`, an orc rising,
@@ -92,7 +104,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.39 needs no reinstall: ⋮ → App updates → Check for update**.
+> *unrecorded*, not *nothing happened*. **v1.48.40 needs no reinstall: ⋮ → App updates → Check for update**.
 
 Tap this on your phone and it downloads without any further clicking:
 

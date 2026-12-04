@@ -280,8 +280,23 @@ console.log('\nthe numbers that were the whole argument');
 ok('the offset is printed as a percent through the reply', /at%/.test(txt));
 ok('the medians of the two groups are counted here, not by whoever reads it',
   /with a block: median \d+/.test(txt) && /without one: median \d+/.test(txt));
-ok('and the gap between them is called a gap or refused as noise',
-  /real gap and not noise|no gap at all/.test(txt));
+ok('and at two silent rows against four the report refuses to call it anything',
+  /too few rows to call that a behaviour either way, so no verdict is offered/.test(txt),
+  (txt.match(/a silent reply runs[^\n]*/) || ['absent'])[0]);
+ok('…naming the groups the medians are standing on', /on 2 silent against 4 answered/.test(txt));
+var fatRows = [];
+for (var fi = 0; fi < 8; fi++) {
+  fatRows.push(msg('user', 'a turn to answer ' + fi, 300 + fi * 2));
+  fatRows.push(msg('assistant', API.stripRpgUpdate(SILENT), 301 + fi * 2, { gen: D.factsFor(SILENT, SESSION, []) }));
+}
+for (fi = 0; fi < 8; fi++) {
+  fatRows.push(msg('user', 'a turn that scored ' + fi, 500 + fi * 2));
+  fatRows.push(msg('assistant', API.stripRpgUpdate(GOOD), 501 + fi * 2, { gen: D.factsFor(GOOD, SESSION, []) }));
+}
+var fatTxt = rep(fatRows);
+ok('and eight rows in each group is enough for the verdict to come back',
+  /which is (a real gap and not noise|no gap at all)/.test(fatTxt),
+  (fatTxt.match(/a silent reply runs[^\n]*/) || ['absent'])[0]);
 ok('the stamped coverage is stated, so an old chat is not read as a clean one',
   /of 6 replies carry per-turn numbers/.test(txt));
 
@@ -565,6 +580,30 @@ ok('a second repeated deed is said to exist, and the bigger group is the one pri
   twoGroups.split('\n').filter(function (l) { return /carry the same reason/.test(l); }).join('\n'));
 ok('…and both groups are in the machine block', mach(twoGroups).stats.deedReps.length === 2,
   JSON.stringify(mach(twoGroups).stats.deedReps));
+console.log('\nwhich fields a block put forward');
+var TWOF = 'You pocket the iron keyring.\n<rpg_update>{"reason":"a clean win","changes":[{"op":"add","field":"xp","value":10},{"op":"add","field":"inventory","value":"Iron keyring"}]}</rpg_update>';
+var gF = D.factsFor(TWOF, SESSION, []);
+ok('a stamp records the fields, not only the count', gF.changes === 2 && gF.fields.join('+') === 'xp+inventory', gF.fields);
+ok('…so a one-line award is distinguishable from a one-line bag change',
+  D.factsFor(GOOD, SESSION, []).fields.join('+') === 'xp');
+ok('…and no values are stored, so the report cannot quote a deed it found in a block',
+  JSON.stringify(gF).indexOf('Iron keyring') === -1, JSON.stringify(gF));
+var mixed = rep([msg('user', 'I take the ring', 1), awarded(GATE, 30, 2),
+  msg('assistant', API.stripRpgUpdate(TWOF), 3, {
+    gen: D.factsFor(TWOF, SESSION, []),
+    rpgAward: { xp: 10, from: 0, at: 3, label: '+10 XP', reason: 'a clean win' },
+    rpgStatusProposal: { state: 'applied', reason: 'a clean win', changes: [] } }),
+  msg('assistant', API.stripRpgUpdate(GOOD), 5, { gen: D.factsFor(GOOD, SESSION, []) })]);
+ok('the numbers say which fields were ever offered',
+  /what the blocks put forward: xp on 3, inventory on 1 of 3 replies that offered one/.test(mixed), mixed.match(/what the blocks[^\n]*/));
+ok('…including how many were XP alone — two, because only the keyring reply carried a second line',
+  /2 of those proposed nothing but XP/.test(mixed));
+ok('…and that nothing was taken away by the rules, which is the whole point of counting it',
+  /the rules dropped 0 lines in total — so a field above at zero was never put forward/.test(mixed));
+ok('…and the same counts reach the machine block',
+  mach(mixed).stats.byField.inventory === 1 && mach(mixed).stats.xpOnly === 2 && mach(mixed).stats.drop === 0,
+  JSON.stringify({ f: mach(mixed).stats.byField, x: mach(mixed).stats.xpOnly, d: mach(mixed).stats.drop }));
+
 console.log('\nthe app is wired to it');
 var appSrc = read('js/app.js');
 var idx = read('index.html');

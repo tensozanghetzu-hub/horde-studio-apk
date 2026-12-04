@@ -1,59 +1,62 @@
-**Nothing to install.** v1.48.39 is signed with the same key as v1.42.0 through v1.48.38, and it is one sentence in the
-ask, chosen from what your last phone report showed. Take it through **Settings → App updates → Check for update** (the
-app also applies it by itself on the next start).
+**Nothing to install.** v1.48.40 is signed with the same key as v1.42.0 through v1.48.39, and it changes what the app
+shows the model about your bag. Take it through **Settings → App updates → Check for update** (the app also applies it
+by itself on the next start).
 
-## Your export read the fix working, and found the thing it can't fix
+## Two things your last export settled, and one gap you found that no field could see
 
-**First, the call you made is made.** Option A on the swipe question: a card deleted along with the take that earned it
-stays silent, no toast, no restore. That closes the thread that §47, §48 and §49 each ended with a question to you, and
-nothing further will be asked about it.
+**The deed-name fix worked.** The rule since v1.48.37 is that the ask lists the deeds already settled and paid for, and
+since v1.48.39 it says out loud that a new award must not borrow a name from that list. Your file, 28 replies deep:
 
-**What the fresh export (`app 1.48.38 · files 6f37ae94f38c`, 14 replies, 27 rows) proves about the settled-deed clause.**
-The three turns where your story settled nothing — `I continue` (10 characters), a red orc rising, searching the
-chamber — all came back **`no block anywhere in the reply`**. Before the clause, `I continue` at 10 characters was
-exactly the shape that priced a duplicate +30. The five replies that *did* carry a block are the five where something
-fell or was taken. `silentMed` 689 against `withBlockMed` 397 — the report calls that 74% "a real gap and not noise" at
-14 replies. Your ledger is now `level 7 · 120 into it`, `4 approved for 120 in total`, `answered after 6s (median of 3
-timed, 1 from before this build)`.
+> `deedReps: [{why: "Clearing three goblins at the edge gate", n: 4, rows: [8, 9, 10, 13]}]`
 
-**What it did not fix is the name.** The instrument built last round fired on its first real file:
+Those four rows are from before the sentence. Everything awarded since has named its own event — reply 21
+`Slaying two ice goblins inside the D-rank gate`, reply 25 `Slaying a large multi-legged creature in the D-rank gate
+chamber`, reply 27 `Slaying an ice humanoid in the D-rank gate grotto`, +40 each. And that is evidence rather than
+anecdote because of how the list is built: it keeps only the **three most recent distinct deeds**, so when reply 21's
+request was assembled the closed list held exactly one entry — the goblins, all four stale rows folded into it — and
+replies 25 and 27 were written with it still in the window. Three awards, each declining the only name on offer. It has
+now aged out of the list, which is why this thread closes here: **the wording did its job, and no further wording round
+is coming.** Your ledger agrees throughout — `7 approved for 240 in total` against `level 13 · 240 into it`, `0
+dismissed · 0 still open · 0 offered lines the rules dropped`.
 
-> · 4 approved awards carry the same reason, "Clearing three goblins at the edge gate" (replies 8, 9, 10, 13) — … read
-> the prose on those replies.
+**The loot gap is yours, and it was an omission of ours.** You wrote that XP prompts come when you kill something or
+search a body, but never for the loot itself — no item has ever been offered to the sheet. Checked, not assumed: nine
+replies in that chat carried a readable block, and **every one reported `changes: 1`**. Seven were approved; each
+applied an XP amount and nothing else. Here is why, in three lines of the ask:
 
-The prose says reply 13 is `You kneel beside the red orc's body and search its belt` — the orc from reply 12, dead and
-looted. **That +30 is earned.** So this is not one deed billed four times, and it is not four deeds labelled well
-either: correct numbers in the ledger, a stale caption on three of them. `tools/ledger-audit.py` recomputed the count
-from the rows and reported `counted off the rows here, and the report agrees` — the first time that cross-check ran on
-a phone file instead of a fixture.
+- the `Inventory:` line is printed **only when it is not empty** — your bag is empty, so the model was shown no bag at
+  all (`grep Inventory` in your ask returns nothing);
+- two lines below it the same ask says `Do not invent rewards, losses, items, skill changes, or level-ups`;
+- and the one worked example the request carries shows a block with a single `xp` change.
 
-**Why the copy is happening, including in the build meant to stop it.** The previous release removed the deed string
-from the example sentence so the ask would stop handing the model a ready-made award to imitate. It worked — and left
-the string in one place only: the closed list itself. A warning written as a quotation is still a quotation, and a
-model with a name on the tip of its pen looks at the only name in the room. The app cannot paraphrase a deed it never
-understood, and the name has to stay in the ask for the list to be checkable at all. So the fix is what the list *says
-about itself*:
+That is not three unrelated facts, it is a consistent instruction to leave the bag alone — and the loop can't start on
+its own, because a first item can only arrive by a route nothing demonstrates. So:
 
-> … and a new proposal must be for a different event this reply actually narrates. **Name the event this reply settles
-> in its own words: a reason copied from that list claims a deed the ledger already holds, which makes a real award
-> read as a second payment for a finished one.**
+1. **An empty bag is now said out loud**, where the list would be: `Inventory: empty — nothing is recorded here yet, so
+   a held thing has no row to change; this list fills only from a change the player approves`. It names no item, so it
+   gives nothing to copy, and it is skipped entirely when suggestions are off, because that ask closes the route it
+   points at.
+2. **The grammar now says a block is not one line**: a thing the player now holds that they did not hold before is a
+   change of its own, to be named in the same block beside the XP. Nothing was loosened about counts — `never a count
+   you invent` stands, a `remove` of something you don't hold is still refused where you can see it — and the per-turn
+   ceiling was checked first, because if `max:40` counted *changes* instead of XP, a second line would have cost you
+   the award. It doesn't: the cap is arithmetic on `next.xp`, and your XP is safe.
+3. **The diagnosis can see fields now**, which is the reason this went unnoticed for 43 rounds. A stamp records which
+   fields a block put forward (names only, never values), and the report prints `what the blocks put forward: xp on 3,
+   inventory on 1 of 3 replies that offered one · 1 of those proposed nothing but XP, and the rules dropped 0 lines in
+   total — so a field above at zero was never put forward, which is a choice the model made and not a refusal by the
+   app`. Unanswered cards are counted too: an offer shows what was on it even if the swipe deleted it.
 
-One sentence, because the measurement is one line of one report — and it argues from your interest, not from a rule:
-nothing is forbidden, the model is told that a borrowed name damages the award it just wrote. The deed is still quoted
-exactly once in the whole line, now inside a warning rather than an example, and a test pins that so it cannot quietly
-become a second thing to copy.
+**And one correction I owed from last round.** The report used to narrate a verdict on the length gap between awarded
+and silent replies on any two groups at all; across three exports of this chat it said 74% "a real gap and not noise",
+then 8% "no gap at all", then 29%, and nothing about your model changed — medians of nine to eleven rows slide when one
+short turn joins them. Under eight rows in either group the line now states what the medians stand on
+(`on 19 silent against 9 answered`) and declines the reading. Above that, it keeps saying what it means.
 
-**The limit on this, said now rather than after the next export.** If a later chat still carries the same reason across
-four kills, **wording stops here and does not reopen**. At that point the label is established as model-owned prose
-that prompting does not steer, and the honest response is to stop asking an ask to be an editor: read `state` and
-`sum`, treat `reason` as flavour, and let the audit's count be the only claim made about it. This project has already
-spent eleven rounds learning that about card text.
+**What did not change:** the ledger's arithmetic, the card, how a proposal is parsed, what the rules may drop, or
+anything that decides or vetoes a proposal. No stored row is rewritten; your 240 XP and level 13 stand.
 
-**What did not change:** the ledger, your XP, the card, how a proposal is parsed, or anything that decides or vetoes a
-proposal. No stored row is rewritten; the four awards stand at 120 XP and level 7, correctly.
-
-**Gates.** `tests/rpg-status-test.js` +2 assertions, 0 failed; `tools/mutation-check.py` 272 → **273** with the new
-break killed on its own; `diagnose-test.js` 124/0, `card-rpg-doc-test.js` 130/0, `version-consistency-test.js` 30/0,
-`transcript-rpg-test.js` 73/0, `rpg-log-test.js` 54/0, the full battery 146 files with 0 problems, and the shipped APK
-verified byte-for-byte against the tree on all 30 assets. `apk-build/build.sh` also gained a build-tools preflight
-before it wipes its own output directory, after two attempts this round died halfway when the SDK was not restored.
+**Gates.** `tests/rpg-status-test.js` 300 → 307 assertions; `tests/diagnose-test.js` 124 → 133;
+`tools/mutation-check.py` 273 → 282 with all nine new breaks killed on their own; `rpg-example-test.js` 7/0 — which is
+the suite that caught my first draft of the empty-bag line, because it quoted `<rpg_update>` and would have made the
+request read as carrying a third worked example; the full battery 146 files, 0 problems.

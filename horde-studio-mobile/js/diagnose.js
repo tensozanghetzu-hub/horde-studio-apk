@@ -158,6 +158,19 @@
         out.read = true;
       }
       if (parsed && parsed.changes) out.changes = parsed.changes.length;
+      /* Which FIELDS a block put forward, not just how many lines. A player noticed the
+         card had never once offered the loot the prose handed over, and the reply text
+         cannot answer that: the block is stripped before the row is stored, and a count
+         of changes says "1" whether it was an award or a bag. Names only — no values, so
+         this records the shape of an offer and never copies a deed out of it. */
+      if (parsed && Array.isArray(parsed.changes) && parsed.changes.length) {
+        var fs = [];
+        parsed.changes.forEach(function (c) {
+          var k = String((c && c.field) || '').toLowerCase().replace(/\s+/g, '');
+          if (k && fs.indexOf(k) < 0) fs.push(k);
+        });
+        if (fs.length) out.fields = fs;
+      }
       var c = t.search(CUT);
       if (c >= 0) out.cutAt = c;
       var asm = API && API.lastAssembly ? API.lastAssembly() : null;
@@ -321,8 +334,22 @@
     });
     var deedReps = byDeed.filter(function (x) { return x.n > 1; })
       .sort(function (a, b) { return b.n - a.n || a.rows[0] - b.rows[0]; });
+    /* Counted off every reply that carried a readable block — an unanswered card is
+       included, because the offer still shows what was on it. `drop` is the separate
+       count of lines the RULES threw away, which is what tells a field the model never
+       proposed apart from one it proposed and the app refused. */
+    var byField = {}, offered = 0, xpOnly = 0, drop = 0;
+    rows.forEach(function (r) {
+      drop += int(r.dropped, 0);
+      var f = r.g && Array.isArray(r.g.fields) ? r.g.fields : null;
+      if (!f || !f.length) return;
+      offered++;
+      f.forEach(function (k) { byField[k] = int(byField[k], 0) + 1; });
+      if (f.length === 1 && f[0] === 'xp') xpOnly++;
+    });
     return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed,
-      unreadable: unreadable, stamped: stamped, noCard: noCard, deedReps: deedReps };
+      unreadable: unreadable, stamped: stamped, noCard: noCard, deedReps: deedReps,
+      byField: byField, offered: offered, xpOnly: xpOnly, drop: drop };
   }
 
   /* Read through rpgView rather than off the raw record: the view is the same
@@ -718,14 +745,39 @@
     if (st.withB.p90 && st.noB.n) out.push('- ' + st.silentLate + ' of the silent replies are longer than the p90 of the block-bearing ones (' + st.withB.p90 + ' characters)');
     if (st.withB.n && st.noB.n) {
       var ratio = st.noB.med / Math.max(1, st.withB.med);
+      /* v1.48.40: the verdict used to be printed for any two groups at all, and one phone
+         chat walked it from “a real gap and not noise” (14 replies, 74%) to “no gap at all”
+         (16 replies, 8%) because two short turns joined an 11-row median — nothing about the
+         model changed between the two files. A median of nine slides on a single reply, so
+         under eight rows in either group this prints the numbers, says what they stand on,
+         and declines the reading. */
+      var thin = st.noB.n < 8 || st.withB.n < 8;
       out.push('- a silent reply runs ' + Math.round(Math.abs(ratio - 1) * 100) + '% '
-        + (ratio >= 1 ? 'longer' : 'shorter') + ' than the median reply that answered, which at '
-        + st.n + ' replies is ' + (ratio > 1.15 || ratio < 0.87 ? 'a real gap and not noise' : 'no gap at all'));
+        + (ratio >= 1 ? 'longer' : 'shorter') + ' than the median reply that answered, on '
+        + st.noB.n + ' silent against ' + st.withB.n + ' answered'
+        + (thin ? ' — too few rows to call that a behaviour either way, so no verdict is offered'
+                : ', which is ' + (ratio > 1.15 || ratio < 0.87 ? 'a real gap and not noise' : 'no gap at all')));
     }
     var offs = shown.filter(function (r) { return r.pct !== null; }).map(function (r) { return r.pct; });
     if (offs.length) {
       var oq = quantiles(offs);
       out.push('- where a block opens: median ' + oq.med + '% through the reply, earliest ' + oq.min + '%, latest ' + oq.max + '%');
+    }
+    if (st.offered) {
+      var fkeys = Object.keys(st.byField).sort(function (a, b) { return st.byField[b] - st.byField[a] || (a < b ? -1 : 1); });
+      if (!fkeys.length) fkeys = ['xp'];
+      var line = '- what the blocks put forward: ' + fkeys.map(function (k) {
+        return k + ' on ' + st.byField[k];
+      }).join(', ') + ' of ' + st.offered + ' replies that offered one';
+      line += ' · ' + st.xpOnly + ' of those proposed nothing but XP';
+      /* The point of counting fields is to be able to say which way a missing one went, so
+         say it only as far as the two counts allow: a field at zero with no refused line was
+         never asked for, and this file cannot say why. Nothing here withholds a field — the
+         rules keep their own refusals in `drop`, printed beside it. */
+      line += ', and the rules dropped ' + st.drop + ' line' + (st.drop === 1 ? '' : 's') +
+        ' in total' + (st.drop ? ' — read them in the per-reply stamps below'
+          : ' — so a field above at zero was never put forward, which is a choice the model made and not a refusal by the app');
+      out.push(line);
     }
     /* The ask length on the row is the fingerprint of the whole gate. The sentence
        that invites a block is only in the ask while suggestions are on (api.js
@@ -942,7 +994,8 @@
       stats: { n: st.n, withBlock: st.withB.n, silent: st.noB.n, withBlockMed: st.withB.med,
         withBlockP90: st.withB.p90, silentMed: st.noB.med, silentP90: st.noB.p90,
         silentOverP90: st.silentLate, unclosed: st.unclosed, unreadable: st.unreadable, noCard: st.noCard,
-        deedReps: (st.deedReps || []).map(function (x) { return { why: x.why.slice(0, 160), n: x.n, rows: x.rows }; }) },
+        deedReps: (st.deedReps || []).map(function (x) { return { why: x.why.slice(0, 160), n: x.n, rows: x.rows }; }),
+        byField: st.byField || {}, offered: st.offered || 0, xpOnly: st.xpOnly || 0, drop: st.drop || 0 },
       replies: rows.map(function (r) {
         return { n: r.n, len: r.len, blk: r.blkAt, via: r.via, atPct: r.pct, had: r.had,
           closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped,

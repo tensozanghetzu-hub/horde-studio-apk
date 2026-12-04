@@ -1111,4 +1111,28 @@ assert(!/Already settled/.test(noReason), 'a bare amount names no event, so noth
 assert(/the most recent was \+15 XP \u2014/.test(noReason) === false && /the most recent was/.test(noReason),
   'and that row falls back to the wording it always had');
 
+/* ---------- v1.48.40: the bag is printed even when it is empty ----------
+   55 rows, 9 blocks, 9 proposals of exactly one change, and the prose handed the player
+   rusty daggers, cracked stones, an iron keyring and two purses of coins while the sheet
+   never gained a line. `Inventory:` prints only when it is not empty, so the one field that
+   could have kept a found thing showed the model an absence under a rule that forbids
+   inventing items — an empty bag that is not named at all cannot be told apart from a
+   ledger that does not track items. */
+const bareBag = API.rpgStatusPrompt({ rpgStatus: okStatus });
+assert(/Inventory: empty — nothing is recorded here yet/.test(bareBag),
+  'an empty inventory has to be said, not hidden');
+assert(/One block may carry more than one change/.test(bareBag),
+  'and the ask says a block can hold more than the XP line');
+const filledBag = API.rpgStatusPrompt({ rpgStatus: Object.assign({}, okStatus,
+  { inventory: ['Iron keyring'] }) });
+assert(/Inventory: \["Iron keyring"\]/.test(filledBag),
+  'a filled bag prints exactly as it always did, as the strings the ledger stores');
+assert(!/Inventory: empty/.test(filledBag), 'and never both lines at once');
+assert.strictEqual(filledBag.split('\n').length, bareBag.split('\n').length,
+  'the empty-state line replaces a list, it does not add a section');
+assert(!/Iron keyring/.test(bareBag), 'the emptiness names no item, so there is nothing to copy into a block');
+assert(!/Inventory: empty/.test(API.rpgStatusPrompt({ rpgStatus: Object.assign({}, okStatus,
+  { suggestionsEnabled: false }) })),
+  'and with suggestions off it stays unsaid, because that ask closes the route it points at');
+
 console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, counted bag with a visible remainder, a log line that keeps the changes beside an award, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');
