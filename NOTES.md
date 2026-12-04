@@ -2,7 +2,10 @@
 
 ## v1.48.42 — published
 
-`main` @ the round-46 commit, APK 628K, `webRev 945133ad6564`, 26 shipped (+4 static). Report-only: the ask a phone
+`main` @ `d2f660c`, APK **642,605 bytes**, sha256 `2c474f7bec29543b…`, `webRev 945133ad6564`, 26 shipped (+4 static).
+Pages `version.json` returns `1.48.42 / code 246 / rev 945133ad6564 / 26 files`; release `v1.48.42` is public and the
+downloaded APK hashes byte-identical to what this workspace built, and the new reach line is inside the shipped
+`assets/js/diagnose.js`. Report-only: the ask a phone
 sends is the same string as v1.48.41 — no prompt bytes changed. What changed is one sentence in the diagnosis file,
 and the measurement that justified it came from the round-46 export itself: **0 repeat marks over 3 repeated deed
 groups**, and the report said *"separate events wearing one label"* with no way for a reader to know the mark could
