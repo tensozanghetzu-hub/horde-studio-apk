@@ -174,6 +174,17 @@ var channel = read('tools/build-channel.py');
 ok('build.sh stamps before it copies assets', /stamp-version\.py/.test(buildSh));
 ok('build-channel.py stamps before it hashes', /stamp-version\.py/.test(channel));
 ok('the stamp script exists', fs.existsSync(path.join(ROOT, 'tools', 'stamp-version.py')));
+/* v1.48.39: the SDK lives outside the workspace snapshot on purpose, so it is gone after
+   every restore — and a build that dies at "compiling resources" leaves the channel
+   holding the previous release's APK under a manifest that already says otherwise. The
+   refusal has to come before the build directory is wiped, or the check itself destroys
+   the last good artifact. */
+ok('build.sh checks for the build tools before it cleans, so a missing SDK cannot half-build',
+  buildSh.indexOf('if [ ! -x "$AAPT2" ]') !== -1 &&
+  buildSh.indexOf('if [ ! -x "$AAPT2" ]') < buildSh.indexOf('rm -rf \"$OUT\"'),
+  'aapt2 preflight at ' + buildSh.indexOf('if [ ! -x \"$AAPT2\" ]') + ', clean at ' + buildSh.indexOf('rm -rf \"$OUT\"'));
+ok('…and it names the one command that puts the SDK back',
+  /bash apk-build\/setup-sdk\.sh/.test(buildSh));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.38
+# Horde Studio — Mobile (Android) · v1.48.39
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,9 +6,22 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.38](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.39](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
+
+> **One sentence, and a question closed for good.** Your 14-reply export on v1.48.38 settled two things at once.
+> The clause works where it was aimed: the three turns whose prose settled nothing (`I continue`, an orc rising,
+> searching a chamber) came back with **no block at all**, while all five block-bearing rows are turns where something
+> fell — the 10-character `I continue` that produced a duplicate +30 on v1.48.35 now produces nothing. What it did not
+> change is the *name*: the new instrument caught `4 approved awards carry the same reason, “Clearing three goblins at
+> the edge gate” (replies 8, 9, 10, 13)`, and reading the prose as it instructs showed reply 13 was the **red orc
+> being looted** — an earned +30 wearing a stale caption. Removing the deed string from the example sentence had left
+> it in exactly one place in the ask: the closed list, which is what the model then copied. v1.48.39 says out loud, in
+> one sentence, that a name borrowed from that list makes a real award read as a second payment for a finished one —
+> and if a later chat still copies it, wording stops here for good: `state` and `sum` are the claim, `reason` is
+> flavour. Also settled by your answer: a card deleted with the take that earned it stays silent, no toast, no restore
+> (“Option A”) — the question §47 to §49 kept ending on is closed and will not come back.
 
 > **The fix went back through the chat that found it, and an idea of mine died there.** Same chat, exported before
 > and after two deliberately tempting turns, both reading `app 1.48.37 · files 03fed1de742d`: the settled-deed clause
@@ -79,7 +92,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.38 needs no reinstall: ⋮ → App updates → Check for update**.
+> *unrecorded*, not *nothing happened*. **v1.48.39 needs no reinstall: ⋮ → App updates → Check for update**.
 
 Tap this on your phone and it downloads without any further clicking:
 

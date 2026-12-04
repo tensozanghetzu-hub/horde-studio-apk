@@ -2427,7 +2427,12 @@
     }
     if (deeds.length) {
       line += ' Already settled and paid for in this chat: ' + deeds.join(', ') +
-        '. An event on that list is closed — the ledger holds it, so a later reply that only walks past it, loots it or re-describes it earns nothing, and a new proposal must be for a different event this reply actually narrates.';
+        '. An event on that list is closed — the ledger holds it, so a later reply that only walks past it, loots it or re-describes it earns nothing, and a new proposal must be for a different event this reply actually narrates.' +
+        /* v1.48.39, one sentence, because a phone chat priced four separate beats under
+           this one wording after the list above shipped: the list is a record of what is
+           finished, and a model reading it as a house style for naming fights writes a
+           true award that the log then cannot tell from a duplicate. */
+        ' Name the event this reply settles in its own words: a reason copied from that list claims a deed the ledger already holds, which makes a real award read as a second payment for a finished one.';
     }
     line += ' A yes here is not a promise about the next one: score this event on the scale the ' +
       'stated rules give it, and never copy a past amount.';

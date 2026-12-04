@@ -27,6 +27,19 @@ KEYTOOL="$JAVA_HOME/bin/keytool"
 JAVAC="$JAVA_HOME/bin/javac"
 
 OUT="$ROOT/build"
+
+# Preflight, because the SDK is deliberately outside the workspace snapshot (see above)
+# and therefore vanishes on every sandbox restore. Without this the failure arrives at
+# "compiling resources", hundreds of files into the build, and the channel is left holding
+# the PREVIOUS release's APK while the manifest already says otherwise — the one shape where
+# a publish can go out with a new number over old bytes. Say it before anything is copied.
+if [ ! -x "$AAPT2" ] || [ ! -x "$D8" ] || [ ! -f "$PLAT/android.jar" ]; then
+  echo "error    the Android build tools are not where the manifest expects them ($BT)."
+  echo "         This is normal after a sandbox restore: $HOME/.local is not snapshotted."
+  echo "         Restore them and build again:"
+  echo "             bash apk-build/setup-sdk.sh    # ~400 MB, a few minutes"
+  exit 1
+fi
 KEY="$ROOT/horde-studio.keystore"
 # Derived from the manifest, so bumping the version can never ship an APK
 # under a stale filename (it used to overwrite the previous release).

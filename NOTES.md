@@ -1,5 +1,57 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.39 — Option A on the swipe, and one sentence against a deed name the model keeps borrowing
+
+**Why.** The user answered the question that had been parked since §45: **Option A** — a card deleted with the take that
+earned it (`app.js:7011-7021`) stays silent. No toast, no restore, no confirmation. That retires the "still yours"
+sentence at the end of §47, §48 and §49 and the same line in the v1.48.36, .37 and .38 sections here: closed as of this
+round, on the merits (the offer belonged to those words; a notice on a constant gesture is noise; the report already
+names it after the fact as `swiped`, or `swiped-or-reroll` where the mode stamp is missing).
+
+**The measurement that set this release's content** was a fresh device export of the same chat, 14 replies deep,
+`app 1.48.38 · files 6f37ae94f38c`, standing `level 7 · 120 into it`: replies 11, 12 and 14 — the turns whose prose
+settled nothing — carry `no block anywhere in the reply`, while all five block-bearing rows are turns where something
+fell or was taken. The 10-character `I continue` shape that produced reply 9's duplicate no longer produces anything.
+`deedReps` fired on its first real file: `4 approved awards carry the same reason, “Clearing three goblins at the edge
+gate” (replies 8, 9, 10, 13)`, and `tools/ledger-audit.py` recomputed the same grouping from the rows and said the
+report agrees — the first run of that cross-check against a phone report rather than a fixture.
+
+**What the count turned out to mean.** Reading the prose as the bullet instructs: reply 13 is `You kneel beside the red
+orc's body and search its belt` — the orc that rose in reply 12, dead and looted, so the +30 is **earned**. Neither of
+the two readings the instrument offers is the right one: three of four awards carry a stale caption over correct
+numbers. A mislabelled award is not cosmetic here — the same string is what let round 38 read a legitimate second kill
+as a double payment in the first place, and it is what the export had to be diffed by hand to unpick.
+
+**The uncomfortable mechanism, recorded because it changes what the fix could be.** v1.48.37 took the deed string out of
+the example clause precisely so the ask would stop presenting a copyable award, which left exactly one occurrence in
+the whole request: inside the closed list. A warning phrased as a quotation is a quotation, and the model has since
+nothing else to look at. The name cannot be removed (the list is only checkable if it names something) and cannot be
+paraphrased by an app that does not understand the event, so what changed is the instruction attached to it
+(`api.js:2435`): `Name the event this reply settles in its own words: a reason copied from that list claims a deed the
+ledger already holds, which makes a real award read as a second payment for a finished one.` One sentence, argued from
+the player's interest rather than as a prohibition; `rpg-status-test.js` pins both that it is there and that the deed
+is still quoted exactly once in the line, so the warning cannot become the second example.
+
+**The discipline, written before the evidence, which is the only use a pre-commitment has.** If a later chat repeats a
+settled reason across several kills anyway, the wording thread closes at this sentence: the label becomes established
+as model-owned prose that prompting does not steer, the audit count stands as the claim, and `reason` is read as
+flavour. Not "one more try" — this project measured eleven rounds of card-text churn already, and §43 is on the record
+that a sentence which authorises an action cannot also be the sentence that withholds it.
+
+**Gates.** `tests/rpg-status-test.js` +2 assertions, 0 failed; `tools/mutation-check.py` 272 → **273** with the new
+break (`the ask names closed deeds without saying their wording must not be reused`) killed on its own;
+`diagnose-test.js` 124/0, `card-rpg-doc-test.js` 130/0, battery 146 files with 0 problems, the APK's 30 assets
+byte-identical to the tree. `rpg-status-test.js` 298 → 300 assertions.
+
+**The release also changed `apk-build/build.sh`,** because twice in this round the SDK was gone at build time
+(`~/.local/android-sdk` is outside the workspace snapshot by design) and the failure landed at “compiling
+resources”, after `rm -rf "$OUT"`. `build-channel.py` caught the aftermath exactly as intended — `docs/HordeStudio-
+latest.apk carries 1.48.38, not 1.48.39 (code 243) from the manifest. The APK on this channel is the previous release's
+bytes.` — but the build itself had already destroyed the last good output directory. The script now preflights `-x` on
+`aapt2`, `d8` and `platforms/android-34/android.jar` before it cleans and prints `bash apk-build/setup-sdk.sh` as the
+recovery; `tests/version-consistency-test.js` 28 → **30 assertions** pins that ordering so a later tidy-up cannot move
+the check below the cleanup, which is the only way this guard fails silently.
+
 ## v1.48.38 — the same chat tested the fix: the re-count stopped, a copied label didn't, and a veto of mine is dead
 
 **Why.** The instruction after v1.48.37 was: update, diagnose the same chat before playing, send the two temptation

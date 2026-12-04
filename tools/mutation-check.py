@@ -1533,6 +1533,12 @@ MUTATIONS = [
      "          proposal.state = 'dismissed';\n          proposal.decidedAt = Date.now();",
      "          proposal.state = 'dismissed';",
      ['diagnose-test.js']),
+    # ---- v1.48.39: a copied deed name, said out loud in the ask ----
+    ("the ask names closed deeds without saying their wording must not be reused",
+     'api.js',
+     "        ' Name the event this reply settles in its own words: a reason copied from that list claims a deed the ledger already holds, which makes a real award read as a second payment for a finished one.';",
+     "        '';",
+     ['rpg-status-test.js']),
     # ---- v1.48.38: counting a deed name twice, and nothing more than that ----
     ("a dismissal starts counting as a second payment for the deed it refused",
      'diagnose.js',

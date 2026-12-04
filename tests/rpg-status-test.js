@@ -1056,6 +1056,14 @@ assert(/the most recent was \+30 XP\./.test(twicePaid),
   'the number the ledger moved is still stated, without the deed riding on it');
 assert(!/the most recent was \+30 XP \u201c/.test(twicePaid),
   'which is exactly the clause that used to quote it whole');
+/* v1.48.39: the list also has to stop being a phrasebook. The chat that followed this
+   one priced four separate beats \u2014 three goblins, then a red orc killed and looted two
+   turns later \u2014 under one identical reason, because the only wording for an award the
+   ask shows is the wording in the closed list. */
+assert(/Name the event this reply settles in its own words: a reason copied from that list claims a deed the ledger already holds, which makes a real award read as a second payment for a finished one\./.test(twicePaid),
+  'the clause says out loud that copying a settled deed\u2019s name mislabels a true award');
+assert(twicePaid.split('\u201c').length === 2 && twicePaid.split('\u201d').length === 2,
+  'and the deed is still quoted exactly once, now inside a warning rather than an example');
 /* A re-price of the same event folds with it, because the thing that is closed is the
    event: keying on the label as `declined` does would let +25 through under a name the
    ledger already holds, which is how the round-38 duplicate would keep arriving. */
