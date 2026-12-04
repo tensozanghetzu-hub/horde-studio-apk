@@ -1,7 +1,33 @@
-**Nothing to install if you are on v1.48.41 and don't care about diagnosis** — v1.48.42 changes no prompt bytes at all.
-It changes one sentence in the app's own diagnosis file: the 12-reply reach of the repeat mark now prints even when no
-reply in the chat carries a mark, which is exactly the case a reader needs it in. If you export reports, take it:
-**Settings → App updates → Check for update**.
+**Nothing to install if you are on v1.48.42 and don't care about diagnosis** — v1.48.43 changes no prompt bytes at all.
+It changes one sentence in the app's own diagnosis file: an award that sits on a deed the player dismissed is now
+named, with its row, because a refusal is a line in the prompt and nothing in the app holds it. If you export reports,
+take it: **Settings → App updates → Check for update**.
+
+## The player's refusal was a line in the prompt, and the ledger moved on the deed anyway
+
+**What the round-48 export measured.** 86 replies, 25 cards, 21 approved for 690 in total and 2 dismissed. The
+ice-bridge beast — refused at reply 57, with `REFUSED BY THE PLAYER, do not offer again in this chat: +40 XP for
+Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm` carried in the ask from reply 58 onward —
+was **proposed again, byte-identical, at reply 81, and approved**: `+40 XP "Slaying a four-legged pale blue-furred
+beast on an ice bridge over a chasm" · turn 161 → 650 XP · level 33`. The deed group is now rows [56, 81] — the same
+double-payment shape as §54's 36/49, except this time the ledger moved on a deed the player had explicitly declined,
+twenty-four replies after the refusal. The refusal echo is the only prompt sentence carrying the player's judgement
+about a specific deed, and it is advice to the model, not a rule the app enforces: nothing in the app can hold a
+refusal, and the standing rule is that nothing will — no app code decides or vetoes a proposal.
+
+**The change.** `diagnose.js` now cross-checks every approved award's deed against the session's own declined list and
+prints, when they match: `N awards in this chat sit on a deed the player refused earlier (rows …) — the ask carries
+REFUSED BY THE PLAYER for it, and the model offered the same deed again; the tap paid it, because a refusal is a line
+in the prompt and nothing in the app holds it`. Counted and reported only — nothing is withheld, refused or decided,
+and the tap remains the only thing that moves XP. The count travels into the machine block as `refusedHit` /
+`refusedRows`.
+
+**Also measured this round, both confirming shipped behaviour.** The repeat mark fired in the wild for the first time:
+reply 84, one lifted sentence, one award approved on top of it — the v1.48.41/1.48.42 instrument doing its job on real
+data. And the loot rate held at model-side: inventory offered on 2 of 16 cards (one of them the marked reply's own
+loot deed), the same ~12% as the previous two exports. Four pins in `diagnose-test.js` (the award is named with its
+row; the count reaches the machine block; a deed never refused does not trip it; a *dismissed* award on a refused
+deed is not counted as an approval) and one mutation entry.
 
 ## The reach sentence was gated on the mark existing — and the one chat that needed it had no mark
 

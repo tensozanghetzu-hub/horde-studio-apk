@@ -633,6 +633,31 @@ ok('…and with no mark anywhere the reach is still reported, so the "separate e
 ok('…while a chat with no deed groups and no marks stays quiet about it',
   !/0 replies in this chat carry the repeat mark/.test(rep([msg('user', 'u', 1), msg('assistant', API.stripRpgUpdate(GOOD), 2, { gen: D.factsFor(GOOD, SESSION, []) })])),
   'noise guard');
+
+/* v1.48.43: the refusal is the player's own judgement echoed into the ask — a line in a
+   prompt, not a rule the app holds. The round-48 export paid a refused deed a second time
+   and nothing in the report said so. Counted here; nothing is withheld or decided. */
+var ICE = 'Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm';
+var REFUSED_SESSION = Object.assign({}, SESSION, {
+  rpgStatus: Object.assign({}, SESSION.rpgStatus, {
+    declined: [{ label: '+40 XP', reason: ICE, at: 1 }]
+  })
+});
+var refusedTxt = D.report({ session: REFUSED_SESSION, character: L.CARD,
+  messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 2)] }).text;
+ok('an award sitting on a deed the player refused is named, because the refusal is only a line in the ask',
+  /- 1 award in this chat sits on a deed the player refused earlier \(rows 1\)/.test(refusedTxt),
+  (refusedTxt.match(/[^\n]*refused earlier[^\n]*/) || ['absent'])[0]);
+ok('…and the count travels into the machine block, so a second pass never parses prose',
+  mach(refusedTxt).stats.refusedHit === 1 && JSON.stringify(mach(refusedTxt).stats.refusedRows) === '[1]',
+  JSON.stringify({ hit: mach(refusedTxt).stats.refusedHit, rows: mach(refusedTxt).stats.refusedRows }));
+ok('…while a deed the player never refused does not trip it',
+  !/sits on a deed the player refused/.test(rep([msg('user', 'a', 1), awarded(GATE, 30, 2)])),
+  'no false positive');
+ok('…and a dismissed award on a refused deed is not counted as an approval',
+  !/sits on a deed the player refused/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 2, 'dismissed')] }).text),
+  'the tap is the only thing that moves XP');
 var markedPair = rep([msg('user', 'a', 1), awarded('Killing the gate warden', 40, 2),
   Object.assign(awarded('Killing the gate warden', 40, 4), { repeatBeats: 4 })]);
 ok('and when the later one is a marked reply, the bullet says the shape it is',

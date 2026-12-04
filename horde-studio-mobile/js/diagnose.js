@@ -301,7 +301,7 @@
     return (n / 3600000).toFixed(1) + 'h';
   }
 
-  function statsFor(rows) {
+  function statsFor(rows, session) {
     var withB = [], noB = [], silentLate = 0, unclosed = 0, unreadable = 0, stamped = 0, noCard = {};
     rows.forEach(function (r) { (r.had ? withB : noB).push(r.len); });
     var w = quantiles(withB), q = quantiles(noB);
@@ -371,10 +371,31 @@
       f.forEach(function (k) { byField[k] = int(byField[k], 0) + 1; });
       if (f.length === 1 && f[0] === 'xp') xpOnly++;
     });
+    /* v1.48.43: the refusal the app writes into the ask is the player's own judgement —
+       "REFUSED BY THE PLAYER, do not offer again in this chat: +40 XP for <deed>" — and it is
+       advice to the model, not a rule the app enforces. Measured on the round-48 export: the
+       ice-bridge beast was refused at reply 57, the line stayed in the ask for every reply
+       after it, the model proposed the identical deed again at reply 81, and the tap paid it.
+       Counted here so the report can say when the line did not hold. Nothing is withheld,
+       refused or decided by this count: the tap is still the only thing that moves XP. */
+    var declined = (session && session.rpgStatus && Array.isArray(session.rpgStatus.declined))
+      ? session.rpgStatus.declined : [];
+    var refusedHit = 0, refusedRows = [];
+    rows.forEach(function (r) {
+      if (r.state !== 'applied' && r.state !== 'approved') return;
+      var why = ((r.offer && r.offer.reason) || (r.award && r.award.reason) || '')
+        .replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!why) return;
+      for (var di = 0; di < declined.length; di++) {
+        var dr = String((declined[di] && declined[di].reason) || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (dr && dr === why) { refusedHit++; refusedRows.push(r.n); break; }
+      }
+    });
     return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed,
       unreadable: unreadable, stamped: stamped, noCard: noCard, deedReps: deedReps,
       byField: byField, offered: offered, xpOnly: xpOnly, drop: drop,
-      repeated: repeated, repAwarded: repAwarded, repRows: repRows, beatReach: beatReach };
+      repeated: repeated, repAwarded: repAwarded, repRows: repRows, beatReach: beatReach,
+      refusedHit: refusedHit, refusedRows: refusedRows };
   }
 
   /* Read through rpgView rather than off the raw record: the view is the same
@@ -616,7 +637,7 @@
   function build(input) {
     var session = input.session, msgs = input.messages || [];
     var rows = replyRows(msgs), shown = rows.slice(-MAX_ROWS);
-    var st = statsFor(shown), rule = ruleView(session), counts = tally(msgs);
+    var st = statsFor(shown, session), rule = ruleView(session), counts = tally(msgs);
     /* The ask, taken from the builder rather than retyped: it is the one string
        that says what the model was told about the ledger, and it embeds the rule,
        the ceiling and the grammar, so nothing here has to reconstruct them. Built
@@ -891,6 +912,18 @@
           + 'deed above with no mark is either a separate event or outside that reach, and only the '
           + 'prose on those replies says which');
     }
+    if (st.refusedHit) {
+      /* The refusal is the player's own judgement, echoed into the ask — and it is a line in a
+         prompt, not a rule the app holds. When the model offers the refused deed again and the
+         tap pays it, the report has to say so: this is the one case where the ledger moved on a
+         deed the player explicitly declined, and the count is the only place it is visible. */
+      out.push('- ' + st.refusedHit + ' ' + plural(st.refusedHit, 'award') + ' in this chat '
+        + (st.refusedHit === 1 ? 'sits' : 'sit') + ' on a deed the player refused earlier (rows '
+        + st.refusedRows.join(', ') + ') — the ask carries REFUSED BY THE '
+        + 'PLAYER for it, and the model offered the same deed again; the tap paid it, because a refusal is a '
+        + 'line in the prompt and nothing in the app holds it. The dismissal binds only what the model chooses '
+        + 'to honour, and the row above is where the ledger moved despite it');
+    }
     if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
     if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
     out.push('- ' + st.stamped + ' of ' + st.n + ' replies carry per-turn numbers; the rest predate this build');
@@ -1070,7 +1103,8 @@
         }),
         byField: st.byField || {}, offered: st.offered || 0, xpOnly: st.xpOnly || 0, drop: st.drop || 0,
         repeated: st.repeated || 0, repAwarded: st.repAwarded || 0, repRows: st.repRows || [],
-        beatReach: st.beatReach || null },
+        beatReach: st.beatReach || null,
+        refusedHit: st.refusedHit || 0, refusedRows: st.refusedRows || [] },
       replies: rows.map(function (r) {
         return { n: r.n, len: r.len, blk: r.blkAt, via: r.via, atPct: r.pct, had: r.had,
           closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped, rep: r.rep || null,

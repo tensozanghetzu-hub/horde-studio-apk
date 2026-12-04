@@ -1,5 +1,24 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.43 — published
+
+`main` @ the round-48 commit, APK 628K, `webRev 73283cf639dd`, 26 shipped (+4 static). Report-only: the ask a phone
+sends is the same string as v1.48.42. The measurement that justified it: the round-48 export shows the ice-bridge
+beast — refused at reply 57, with the `REFUSED BY THE PLAYER` line in the ask from reply 58 on — proposed again
+byte-identical at reply 81 and approved, so the deed group is now rows [56, 81]. A refusal is a line in the prompt,
+not a rule the app enforces, and the report now says so when an approved award sits on a refused deed
+(`refusedHit` / `refusedRows`, with the bullet naming the rows). Counted and reported only; nothing is withheld or
+decided, per the standing rule.
+
+Two confirmations rode along. The repeat mark fired in the wild for the first time (reply 84, one lifted sentence,
+one award approved on top of it — the v1.48.41/1.48.42 instrument working on real data). And loot stayed model-side:
+inventory offered on 2 of 16 cards, the same ~12% as the previous two exports.
+
+Gates: `diagnose-test.js` 150 → **154/0** (four new pins), `version-consistency-test.js` 30/0,
+`card-rpg-doc-test.js` 130/0, `rpg-status-test.js` 307 (no ask change), `tools/mutation-check.py` 293 → **294
+killed / 0 survived / 0 anchors lost**, battery 146/0, manifest 247 / 1.48.43. §57 of the ledger carries the finding;
+README, RELEASE-NOTES and this file are the other three write-ups of the round.
+
 ## v1.48.42 — published
 
 `main` @ `d2f660c`, APK **642,605 bytes**, sha256 `2c474f7bec29543b…`, `webRev 945133ad6564`, 26 shipped (+4 static).
