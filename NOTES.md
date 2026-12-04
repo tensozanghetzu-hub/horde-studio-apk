@@ -1,5 +1,19 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.40 — published
+
+`main` @ `9fdd98b`, APK **638,509 bytes**, sha256 `64c7e830d979…cec3b3`. Pages
+`version.json` returns `1.48.40 / code 244 / rev 3d9c2a123031 / 26 files`; the release `v1.48.40` is public with both
+APK assets, and 30/30 assets inside the downloaded APK are byte-identical to the tree — including the new
+`Inventory: empty` line, the multi-change grammar and the `fields` instrument. `build-channel.py` run twice reports the
+same `webRev` with a clean working tree, which is the check that the committed bundle is the built one.
+
+**Two things worth knowing from the mechanics of it.** The size is 638,509 for the third release running (.38, .39
+and .40) because the APK stores its assets aligned rather than deflated, so a two-hundred-character change moves the
+hash and not the length — which is why the hash and the per-asset byte compare are the checks, and "the size looks
+familiar" is not a signal. And the tag was again cut by `.github/workflows/release.yml` off the manifest version rather
+than pushed by hand (as recorded in the v1.48.39 entry), so no manual tag was attempted this round.
+
 ## v1.48.40 — the loot gap: an empty bag was invisible, so nothing could ever fill it
 
 **Why.** Two things arrived in one export (`…202612040513.hordiag.md`, `app 1.48.39`, 28 replies on 55 rows) and the
