@@ -1,5 +1,22 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.41 — published
+
+`main` @ `09f1175`, APK **642,605 bytes**, sha256 `123fbb05ee3f…1befca`. Pages `version.json` returns
+`1.48.41 / code 245 / rev ad0ea2eb26c6 / 26 files`; the release `v1.48.41` is public with both APK assets and the
+downloaded file hashes byte-identical to what this workspace built. 29 comparable source files under
+`horde-studio-mobile/` are byte-identical to what is served from `docs/`, and inside the shipped APK `assets/js/diagnose.js`
+carries the repeat bullet, the reach sentence and the `[^aeiou]y` pluraliser while `assets/js/api.js` still carries the
+v1.48.40 `Inventory: empty` line and the `LOOP_BEAT_REACH` export — which is the check that matters for a release that
+claims it moved no prompt bytes: the ask line is *unchanged*, only the report around it grew.
+
+**Two process facts worth keeping.** The SDK vanished at build time a third consecutive round and `build.sh`'s
+preflight caught it before `rm -rf build/` — which is the whole point of the guard: the failure arrived as
+`error the Android build tools are not where the manifest expects them` and `build-channel.py` then refused to publish
+`docs/HordeStudio-latest.apk carries 1.48.40, not 1.48.41 (code 245)`, so a half-build could not put a new number over
+old bytes. And the `release.yml` workflow cut the `v1.48.41` tag itself again, so no manual `git push --tags` was
+attempted and there was no tag collision to unwind.
+
 ## v1.48.41 — the repeat mark: what the report had never read, and the day one deed got paid twice
 
 **What this release is.** Report only. **No prompt byte moved** — `git diff` on `api.js` is a constant, an export line
