@@ -261,7 +261,13 @@
            why: the mode the reply was generated in, or a later edit or swipe that
            deleted the card with the words that earned it. */
         whyNoCard: whyNoCard(m, g, of),
-        decAt: of ? of.decided : null, awardAt: aw ? num(aw.at) : null,
+        decAt: of ? of.decided : null,
+        /* The award's own turn, read off the RAW stored award rather than the normalized one:
+           `rpgAwardIn` keeps xp, from, label, reason, speaker and cut, and drops `at`, so reading
+           it off `aw` made this field null on every row. Both this and a refusal's `at` are the
+           session's messageCount at the moment of the action, which is what lets the report tell
+           a payment made in good faith before a refusal from one that landed after it. */
+        awardAt: num(m.rpgAward && m.rpgAward.at),
         promptChars: prev ? String(prev.text || '').length : null,
         gap: (prev && num(prev.createdAt) !== null && num(m.createdAt) !== null)
           ? Math.round(num(m.createdAt) - num(prev.createdAt)) : null
@@ -386,9 +392,17 @@
       var why = ((r.offer && r.offer.reason) || (r.award && r.award.reason) || '')
         .replace(/\s+/g, ' ').trim().toLowerCase();
       if (!why) return;
+      var awardAt = Math.floor(Number(r.awardAt) || 0);
       for (var di = 0; di < declined.length; di++) {
         var dr = String((declined[di] && declined[di].reason) || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        if (dr && dr === why) { refusedHit++; refusedRows.push(r.n); break; }
+        var decAt = Math.floor(Number(declined[di] && declined[di].at) || 0);
+        /* v1.48.44: both stamps are the session's messageCount at the moment of the action, so
+           they compare. The round-49 export counted row 56 — the ice-bridge beast's FIRST payment,
+           approved at turn 111, twenty-four replies BEFORE the refusal was recorded — alongside
+           row 81, the one the bullet is actually about. An award approved before the refusal
+           existed is a payment the player made in good faith, not a refusal that did not hold.
+           When the timing is not on either side the report stays quiet rather than accuse. */
+        if (dr && dr === why && decAt > 0 && awardAt >= decAt) { refusedHit++; refusedRows.push(r.n); break; }
       }
     });
     return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed,
@@ -1114,7 +1128,7 @@
              field a second pass could not re-count repeated deeds at all. */
           whyA: r.award && r.award.reason ? r.award.reason.slice(0, 160) : null,
           whyNoCard: r.whyNoCard || null,
-          decAt: r.decAt, promptChars: r.promptChars, gap: r.gap, p: r.g || null };
+          decAt: r.decAt, awardAt: r.awardAt, promptChars: r.promptChars, gap: r.gap, p: r.g || null };
       })
     }));
     out.push('```');

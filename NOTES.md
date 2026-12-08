@@ -1,5 +1,25 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.44 — published
+
+`main` @ the round-49 commit, APK 628K, `webRev 053c4913bedd`, 26 shipped (+4 static). Report-only: the ask a phone
+sends is the same string as v1.48.43. The measurement that justified it: the round-49 export's refusal bullet counted
+**2** awards on a refused deed (rows 56, 81), and row 56 is the ice-bridge beast's first payment — approved at turn
+111, twenty-four replies *before* the refusal was recorded. The check matched every approved award against the
+session's current declined list without asking which came first. Both stamps are the session `messageCount` at the
+moment of the action, so `diagnose.js` now counts only when `awardAt >= declinedAt`, and stays quiet when the timing
+is missing. The fix also found that the row's `awardAt` read `at` off the normalized award, which `rpgAwardIn` drops —
+so the field had been null on every row; it now reads the raw stored award and travels into the machine block beside
+`decAt`.
+
+Also measured: the repeat mark fired five times (rows 84, 94, 95, 97, 98; two awards on marked replies), and loot
+offered on 4 of 22 cards (~18%, up from ~12%) — model-side, nothing the app should force.
+
+Gates: `diagnose-test.js` 154 → **157/0** (three new pins), `version-consistency-test.js` 30/0,
+`card-rpg-doc-test.js` 130/0, `rpg-status-test.js` 307 (no ask change), `tools/mutation-check.py` **294
+killed / 0 survived / 0 anchors lost** (the refusal-check anchor moved with the new condition), battery 146/0, manifest 248 / 1.48.44. §58 of the ledger carries the finding;
+README, RELEASE-NOTES and this file are the other three write-ups of the round.
+
 ## v1.48.43 — published
 
 `main` @ `6cfce89`, APK **642,605 bytes**, sha256 `c73ec405e69d4d72…`, `webRev 73283cf639dd`, 26 shipped (+4 static).

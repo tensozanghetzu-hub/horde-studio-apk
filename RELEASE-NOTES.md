@@ -1,7 +1,29 @@
-**Nothing to install if you are on v1.48.42 and don't care about diagnosis** — v1.48.43 changes no prompt bytes at all.
-It changes one sentence in the app's own diagnosis file: an award that sits on a deed the player dismissed is now
-named, with its row, because a refusal is a line in the prompt and nothing in the app holds it. If you export reports,
-take it: **Settings → App updates → Check for update**.
+**Nothing to install if you are on v1.48.43 and don't care about diagnosis** — v1.48.44 changes no prompt bytes at
+all. It fixes one count in the app's own diagnosis file: the refusal check now compares the award's and the refusal's
+stamps, so a payment made before the refusal existed is no longer reported as a refusal that did not hold. If you
+export reports, take it: **Settings → App updates → Check for update**.
+
+## The refusal check counted the payment the player made in good faith, and the stamps were there to tell it apart
+
+**What the round-49 export measured.** 100 replies, 32 cards, 27 approved for 890 in total, 2 dismissed — and the
+v1.48.43 bullet fired as `2 awards in this chat sit on a deed the player refused earlier (rows 56, 81)`. One of those
+two rows is not what the bullet is about. Row 56 is the ice-bridge beast's **first** payment, approved at turn 111;
+the refusal was recorded at reply 57, twenty-four replies later; row 81 is the payment that actually landed after the
+refusal. The check matched every approved award against the session's *current* declined list and never asked which
+came first — so it counted a legitimate payment as a refusal that did not hold.
+
+**The fix, and the bug it exposed on the way.** Both stamps are the session's `messageCount` at the moment of the
+action — the award's `at` is written by `rpgAwardOf` at approval, the refusal's `at` at dismissal — so they compare.
+`diagnose.js` now counts an award only when `awardAt >= declinedAt`, and stays quiet when the timing is missing
+rather than accuse. Along the way the check found that the row's `awardAt` field read `at` off the *normalized*
+award, and `rpgAwardIn` drops `at` — so the field had been null on every row since it was added. It now reads the raw
+stored award, and the field travels into the machine block beside `decAt` so a second pass can re-derive the same
+comparison without parsing prose. Three new pins (an award before the refusal is not counted; a refusal with no `at`
+stays quiet; the machine block carries the award's turn) alongside the four from v1.48.43.
+
+**Also measured this round.** The repeat mark fired five times (rows 84, 94, 95, 97, 98; two awards approved on
+marked replies) — the instrument is now exercised on real data repeatedly. Loot offered on 4 of 22 cards (~18%, up
+from ~12%), still model-side, still nothing the app should force.
 
 ## The player's refusal was a line in the prompt, and the ledger moved on the deed anyway
 

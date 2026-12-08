@@ -1582,7 +1582,7 @@ MUTATIONS = [
      ['diagnose-test.js']),
     ("and an award on a refused deed is counted as if the player had never refused it",
      'diagnose.js',
-     "        if (dr && dr === why) { refusedHit++; refusedRows.push(r.n); break; }",
+     "        if (dr && dr === why && decAt > 0 && awardAt >= decAt) { refusedHit++; refusedRows.push(r.n); break; }",
      "        if (false) { refusedHit++; refusedRows.push(r.n); break; }",
      ['diagnose-test.js']),
     ("an award on a marked reply is counted as if it were unmarked",

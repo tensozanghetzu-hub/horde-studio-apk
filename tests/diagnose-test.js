@@ -640,7 +640,7 @@ ok('…while a chat with no deed groups and no marks stays quiet about it',
 var ICE = 'Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm';
 var REFUSED_SESSION = Object.assign({}, SESSION, {
   rpgStatus: Object.assign({}, SESSION.rpgStatus, {
-    declined: [{ label: '+40 XP', reason: ICE, at: 1 }]
+    declined: [{ label: '+40 XP', reason: ICE, at: 2 }]
   })
 });
 var refusedTxt = D.report({ session: REFUSED_SESSION, character: L.CARD,
@@ -658,6 +658,23 @@ ok('…and a dismissed award on a refused deed is not counted as an approval',
   !/sits on a deed the player refused/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
     messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 2, 'dismissed')] }).text),
   'the tap is the only thing that moves XP');
+/* v1.48.44: both stamps are the session messageCount at the moment of the action, so an award
+   approved BEFORE the refusal was recorded is a payment made in good faith — the round-49
+   export counted the ice-bridge beast's first payment (turn 111) alongside the later one. */
+ok('…while an award approved before the refusal existed is a payment made in good faith, not a refusal that did not hold',
+  !/sits on a deed the player refused/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 1)] }).text),
+  'award at 1, refusal at 2 — the refusal did not exist yet');
+ok('…and with the timing missing on the refusal the report stays quiet rather than accuse',
+  !/sits on a deed the player refused/.test(D.report({ session: Object.assign({}, REFUSED_SESSION, {
+    rpgStatus: Object.assign({}, REFUSED_SESSION.rpgStatus, {
+      declined: [{ label: '+40 XP', reason: ICE }] })
+  }), character: L.CARD, messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 5)] }).text),
+  'no `at` on the refusal: the comparison cannot be made');
+ok('…and the award\'s own turn is read off the raw stored award, not the normalized one that drops it',
+  /"awardAt":2/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 2)] }).text),
+  'the row field that carries the timing');
 var markedPair = rep([msg('user', 'a', 1), awarded('Killing the gate warden', 40, 2),
   Object.assign(awarded('Killing the gate warden', 40, 4), { repeatBeats: 4 })]);
 ok('and when the later one is a marked reply, the bullet says the shape it is',

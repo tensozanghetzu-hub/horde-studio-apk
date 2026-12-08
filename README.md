@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.43
+# Horde Studio — Mobile (Android) · v1.48.44
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,7 +6,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.43](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.44](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
@@ -116,7 +116,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.43 needs no reinstall: ⋮ → App updates → Check for update** (no prompt bytes changed; it is the diagnosis file that gained eyes, and this round it can now say when the player's own refusal did not hold — an award that sits on a deed the player dismissed is named, with the row, because a refusal is a line in the prompt and nothing in the app enforces it).
+> *unrecorded*, not *nothing happened*. **v1.48.44 needs no reinstall: ⋮ → App updates → Check for update** (no prompt bytes changed; it is the diagnosis file that gained eyes, and this round it learned to tell a payment made in good faith before a refusal from one that landed after it — the refusal check now compares the two stamps instead of counting every award that matches a refused name).
 
 Tap this on your phone and it downloads without any further clicking:
 
