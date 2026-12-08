@@ -2,7 +2,10 @@
 
 ## v1.48.44 — published
 
-`main` @ the round-49 commit, APK 628K, `webRev 053c4913bedd`, 26 shipped (+4 static). Report-only: the ask a phone
+`main` @ `96c3e4f`, APK **642,605 bytes**, sha256 `225fb751008f7e0c…`, `webRev 053c4913bedd`, 26 shipped (+4 static).
+Pages `version.json` returns `1.48.44 / code 248 / rev 053c4913bedd / 26 files`; release `v1.48.44` is public, the
+downloaded APK hashes byte-identical to what this workspace built, and the new stamp comparison is inside the shipped
+`assets/js/diagnose.js`. Report-only: the ask a phone
 sends is the same string as v1.48.43. The measurement that justified it: the round-49 export's refusal bullet counted
 **2** awards on a refused deed (rows 56, 81), and row 56 is the ice-bridge beast's first payment — approved at turn
 111, twenty-four replies *before* the refusal was recorded. The check matched every approved award against the
