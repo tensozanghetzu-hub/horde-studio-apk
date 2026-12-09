@@ -2,7 +2,10 @@
 
 ## v1.48.46 — published
 
-`main` @ the round-51 commit, APK 628K, `webRev e1fef0190af8`, 26 shipped (+4 static). A one-clause refinement of
+`main` @ `140f89d`, APK **642,605 bytes**, sha256 `94cd7eb82fe12f3e…`, `webRev e1fef0190af8`, 26 shipped (+4 static).
+Pages `version.json` returns `1.48.46 / code 250 / rev e1fef0190af8 / 26 files`; release `v1.48.46` is public, the
+downloaded APK hashes byte-identical to what this workspace built, and the new anchoring clause is inside the shipped
+`assets/js/api.js`. A one-clause refinement of
 v1.48.45's level-difference sentence, on the player's clarification: the creature's level is **read off the story, not
 chosen**. The ask now anchors it — `a zone the story names with a level range (a level 20 dungeon whose monsters are
 levels 20-30) fixes the level of the creatures in it, so take the mob's level from that range` — and where the story
