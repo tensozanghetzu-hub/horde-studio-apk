@@ -2,7 +2,10 @@
 
 ## v1.48.47 — published
 
-`main` @ the round-52 commit, APK 628K, `webRev 39e9ed0210b9`, 26 shipped (+4 static). A one-line dead-code removal
+`main` @ `2659d13`, APK **642,605 bytes**, sha256 `f53b9d5363087811…`, `webRev 39e9ed0210b9`, 26 shipped (+4 static).
+Pages `version.json` returns `1.48.47 / code 251 / rev 39e9ed0210b9 / 26 files`; release `v1.48.47` is public, the
+downloaded APK hashes byte-identical to what this workspace built, and the shadowed key is gone from the shipped
+`assets/js/app.js`. A one-line dead-code removal
 in `app.js`'s chat-import row builder, found by an oxlint sweep rather than by a report: `rpgStatusProposal` was
 assigned twice in the same object literal, the first assignment silently shadowed by the second (which already
 carried the same clamp plus the applied/dismissed state fallback). Dead weight in a shipped path, and a maintenance
