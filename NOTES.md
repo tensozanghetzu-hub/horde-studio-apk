@@ -1,5 +1,26 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.46 — published
+
+`main` @ the round-51 commit, APK 628K, `webRev e1fef0190af8`, 26 shipped (+4 static). A one-clause refinement of
+v1.48.45's level-difference sentence, on the player's clarification: the creature's level is **read off the story, not
+chosen**. The ask now anchors it — `a zone the story names with a level range (a level 20 dungeon whose monsters are
+levels 20-30) fixes the level of the creatures in it, so take the mob's level from that range` — and where the story
+establishes no level, the kill is priced by the rank table **with that fact named in the row's reason**, so no row
+ever rests on a level the story did not give. The honest scope, agreed with the player: the app cannot correct the
+model's invention and will not veto a proposal; the inference being anchored to the story and visible in the row is
+the whole of what the app can do, and it is what makes a wrong inference checkable and one-tap correctable instead of
+silent.
+
+The v1.48.45 pre-registered measurement stands, judged on the next export: kills count (cards ≥ 50% of replies,
+awards ≥ 2× baseline), loot (inventory ≥ 30% of offering cards), refused deeds (`refusedHit` 0), and the level rule
+(far-below-level kills propose reduced/zero XP with the rule named — or the absence of a level stated — in the reason).
+
+Gates: `rpg-status-test.js` 312 → **315/0** (three new pins), `rpg-progression-test.js` 63/0, `diagnose-test.js`
+157/0, `version-consistency-test.js` 30/0, `card-rpg-doc-test.js` 130/0, `tools/mutation-check.py` 294 → **295
+killed / 0 survived / 0 anchors lost**, battery 146/0, manifest 250 / 1.48.46. §60 of the ledger carries the finding;
+README, RELEASE-NOTES and this file are the other three write-ups of the round.
+
 ## v1.48.45 — published
 
 `main` @ `1c37a54`, APK **642,605 bytes**, sha256 `b44a497a92d79c47…`, `webRev 6b5866e22c9f`, 26 shipped (+4 static).

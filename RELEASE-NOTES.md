@@ -1,7 +1,35 @@
-**This one changes the ask** — v1.48.45 rewrites four sentences of the prompt the app sends, on the player's
-explicit targets: every kill counts, a story-established level-difference rule is applied and named, loot goes in the
-bag, and a refused deed is closed in every form. The app still decides nothing: it instructs, and the tap is still the
-only thing that moves XP. **Settings → App updates → Check for update**.
+**This one changes the ask** — v1.48.46 carries the player's four targets in the prompt the app sends: every kill
+counts, a story-established level-difference rule is applied and named (with the creature's level anchored to the
+story's own zone establishment), loot goes in the bag, and a refused deed is closed in every form. The app still
+decides nothing: it instructs, and the tap is still the only thing that moves XP. **Settings → App updates → Check for
+update**.
+
+## The creature's level is read off the story, not chosen — and when the story has none, the row says so
+
+**What changed.** v1.48.45 told the model to apply a level-difference rule and name it in the row's reason. The
+player's clarification sharpened the missing half: *how* the creature's level is determined. The ask now says —
+`The creature's level is what the story has established, not a number you choose: a zone the story names with a level
+range (a level 20 dungeon whose monsters are levels 20-30) fixes the level of the creatures in it, so take the mob's
+level from that range; when the story establishes no level for the creature or its zone, price the kill by the rank
+table and say in the row's reason that no level was established, so no row ever rests on a level the story did not
+give.`
+
+**Why this is the whole of what the app can do, and why that is enough to try.** The app cannot know a creature's
+level, cannot correct the model's invention, and will not veto a proposal — the standing rules. What it can do is
+(a) state the character's level as fact, which the ask already prints; (b) anchor the mob's level to the story's own
+establishment, so the model reads a zone's level range instead of inventing a number; and (c) make the basis visible —
+the row names the rule it applied, or that no level was established — so a wrong inference is checkable in the export
+and correctable with one tap, instead of silent. The player has said this is a story following game mechanics to some
+degree, not a game: the design goal is the inference being anchored and visible, not perfection.
+
+**Measurement.** The pre-registered table from v1.48.45 stands unchanged and is judged on the next export: the level
+target reads from the transcript — kills of far-below-level creatures propose reduced or zero XP, the row's reason
+names the rule or states that no level was established, and no row rests on an invented level.
+
+**Gates:** `rpg-status-test.js` 312 → **315/0** (three new pins on the anchoring and the fallback),
+`rpg-progression-test.js` 63/0, `diagnose-test.js` 157/0, `version-consistency-test.js` 30/0,
+`card-rpg-doc-test.js` 130/0, `tools/mutation-check.py` 294 → **295 killed / 0 survived / 0 anchors lost** (one entry
+for the new sentence), battery 146/0, manifest 250 / 1.48.46.
 
 ## Four sentences for the player's four targets, and the measurement they will be judged by
 

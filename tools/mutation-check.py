@@ -60,6 +60,11 @@ MUTATIONS = [
      "propose that deed again in any form.",
      '',
      ['rpg-progression-test.js']),
+    ("and the creature's level is the model's to choose, so a row can rest on an invented level",
+     'api.js',
+     "The creature\\'s level is what the story has established, not a number you choose: a zone the story names with a level range (a level 20 dungeon whose monsters are levels 20-30) fixes the level of the creatures in it, so take the mob\\'s level from that range; when the story establishes no level for the creature or its zone, price the kill by the rank table and say in the row\\'s reason that no level was established, so no row ever rests on a level the story did not give.",
+     "",
+     ['rpg-status-test.js']),
     # ---- v1.48.32: which reply carries a row is the contract, not the scene -------------
     ('the ask stops naming the reply that earns the row, so a later collection reply may carry it',
      'api.js',

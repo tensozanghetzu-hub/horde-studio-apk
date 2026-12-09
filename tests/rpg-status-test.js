@@ -206,6 +206,18 @@ assert(/a kill narrated with no block beside it is a kill the ledger never heard
 assert(/If the story's rules make a level difference diminish or void a kill's XP/.test(ask) &&
        /apply that rule to the amount you propose, and name the rule you applied in the row's reason/.test(ask),
   'a level-difference rule the story establishes is to be applied and named — the app cannot know the creature\'s level, so the model applies it and the row says what it read');
+/* v1.48.46: the creature's level is anchored to what the story has established — a zone's
+   level range fixes the mobs in it — and a kill with no established level is priced by the
+   rank table with that fact named in the row, so no row rests on an invented level. */
+assert(/The creature's level is what the story has established, not a number you choose/.test(ask),
+  'the level is read off the story, not chosen');
+assert(/a zone the story names with a level range \(a level 20 dungeon whose monsters are levels 20-30\) fixes the level of the creatures in it/.test(ask) &&
+       /take the mob's level from that range/.test(ask),
+  'a zone-level range is the anchor for the mobs in it — the player\'s own example, written in');
+assert(/when the story establishes no level for the creature or its zone, price the kill by the rank table/.test(ask) &&
+       /say in the row's reason that no level was established/.test(ask) &&
+       /so no row ever rests on a level the story did not give/.test(ask),
+  'and with no level established the kill is priced by the table and the row says so — the inference is visible, which is the only correction the app has');
 assert(/When the player loots a body, chest or cache and the prose establishes an item taken, that item is its own inventory change in the same block/.test(ask),
   'looting is named as its own inventory change, with the count the prose states');
 assert(/<rpg_update>\{/.test(ask), 'and the example reaches the model with its tag name intact');
