@@ -195,6 +195,19 @@ assert(!/no later reply can re-score/.test(ask),
   'the lie about our own reader stays dead — the reader takes a proposal from any reply (v1.48.17, re-earned)');
 assert(/do not offer a change the player has already refused/.test(ask),
   'the refused list is still honoured by the ask that replaced this one');
+/* v1.48.45: the player's three standing targets, written into the ask. Baseline from the
+   round-46 to round-49 exports: cards on ~30% of replies, kills narrated without a block,
+   loot proposed on ~10-18% of cards, one refused deed re-paid 24 replies after its refusal. */
+assert(/A kill is always one of those events where the rules state a number/.test(ask) &&
+       /every opponent this reply kills, defeats or routes earns the XP the card's table grants for its rank/.test(ask),
+  'a kill is named as always-scored, in the model\'s own terms, not folded into the enumeration');
+assert(/a kill narrated with no block beside it is a kill the ledger never heard about/.test(ask),
+  'and the cost of skipping one is stated, because the model has been skipping them');
+assert(/If the story's rules make a level difference diminish or void a kill's XP/.test(ask) &&
+       /apply that rule to the amount you propose, and name the rule you applied in the row's reason/.test(ask),
+  'a level-difference rule the story establishes is to be applied and named — the app cannot know the creature\'s level, so the model applies it and the row says what it read');
+assert(/When the player loots a body, chest or cache and the prose establishes an item taken, that item is its own inventory change in the same block/.test(ask),
+  'looting is named as its own inventory change, with the count the prose states');
 assert(/<rpg_update>\{/.test(ask), 'and the example reaches the model with its tag name intact');
 assert(/Promising to propose it when the next event settles is not proposing it/.test(ask) &&
        /reads the reply you are writing and no other/.test(ask),
@@ -455,6 +468,8 @@ const toldPrompt = API.rpgStatusPrompt({ rpgStatus: refused.status });
 assert(/REFUSED BY THE PLAYER/.test(toldPrompt) && toldPrompt.includes('+10 XP'),
   'the next request has to carry the refusal, or the same +10 comes back forever');
 assert(/do not offer a change the player has already refused/.test(toldPrompt));
+assert(/re-pricing it at another number, or carrying it inside a larger row, is the same offer: do not propose that deed again in any form/.test(toldPrompt),
+  'a refusal is closed in every form the model could smuggle it through (v1.48.45: it was re-offered byte-identical 24 replies after the refusal)');
 let pile = { rule: '100', xp: 0, declined: [] };
 for (let i = 0; i < 9; i++) {
   pile = API.rpgApplyUpdate(pile, [{ field: 'xp', op: 'add', value: i + 1 }], { decline: true, at: i }).status;

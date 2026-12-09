@@ -1,7 +1,45 @@
-**Nothing to install if you are on v1.48.43 and don't care about diagnosis** — v1.48.44 changes no prompt bytes at
-all. It fixes one count in the app's own diagnosis file: the refusal check now compares the award's and the refusal's
-stamps, so a payment made before the refusal existed is no longer reported as a refusal that did not hold. If you
-export reports, take it: **Settings → App updates → Check for update**.
+**This one changes the ask** — v1.48.45 rewrites four sentences of the prompt the app sends, on the player's
+explicit targets: every kill counts, a story-established level-difference rule is applied and named, loot goes in the
+bag, and a refused deed is closed in every form. The app still decides nothing: it instructs, and the tap is still the
+only thing that moves XP. **Settings → App updates → Check for update**.
+
+## Four sentences for the player's four targets, and the measurement they will be judged by
+
+**What changed, in the ask (`api.js`, `rpgStatusPrompt`).** The model was already told to propose on scored events,
+and the card already says "whenever an event grants exp, propose the gain" — but four rounds of exports measured the
+model skipping them anyway. So the ask now says it plainly:
+
+- **Every kill counts.** `A kill is always one of those events where the rules state a number: every opponent this
+  reply kills, defeats or routes earns the XP the card's table grants for its rank, and the proposal for it goes in this
+  reply — a kill narrated with no block beside it is a kill the ledger never heard about.`
+- **The level-difference rule.** `If the story's rules make a level difference diminish or void a kill's XP — as when
+  the character is far above the creature's level — apply that rule to the amount you propose, and name the rule you
+  applied in the row's reason so the player can see what you read.` The app cannot know a creature's level; the model
+  applies the story's rule and the row names it, which is the only place that judgement can live without the app
+  inventing narrative facts.
+- **Loot in the bag.** `When the player loots a body, chest or cache and the prose establishes an item taken, that item
+  is its own inventory change in the same block, with the count the prose states.`
+- **Refused deeds closed in every form.** The refusal echo now ends `re-pricing it at another number, or carrying it
+  inside a larger row, is the same offer: do not propose that deed again in any form.` **The honest limit:** the app
+  cannot hold a refusal — that is the standing rule, no app code decides or vetoes a proposal — so this is instruction
+  plus detection. The report's `refusedHit` names any re-payment, and the tap still decides.
+
+**Pre-registered measurement (baseline from the round-46 to round-49 exports, judged on the next export):**
+
+| target | baseline | success on the next export |
+| --- | --- | --- |
+| kills count | cards on ~30% of replies; kills narrated without a block | `withBlock` at ≥ 50% of replies, and approved awards ≥ 2× the 27-per-100 baseline |
+| loot in the bag | inventory proposed on 2 of 22 cards (~9–18%) | `byField.inventory` ≥ 30% of cards that offered a field |
+| refused deeds not re-paid | 1 re-payment in ~40 replies after the refusal | `refusedHit` 0 |
+| level-difference rule | not established in the card; no instruction to honour it | kills of far-lower-level creatures propose a reduced or zero amount, and the row's reason names the rule (read from the transcript) |
+
+If a target does not move, the next lever is named in advance: the card's own `post_history_instructions` — the ask
+instructs, but the card's rules are where the model's scoring habits live, and the card is the player's to edit.
+
+**Gates:** `rpg-status-test.js` 307 → 312 (five new pins, one moved), `rpg-progression-test.js` 63/0,
+`diagnose-test.js` 157/0, `version-consistency-test.js` 30/0, `card-rpg-doc-test.js` 130/0,
+`tools/mutation-check.py` 294 killed / 0 survived / 0 anchors lost (one anchor moved with the refusal sentence),
+battery 146/0, manifest 249 / 1.48.45.
 
 ## The refusal check counted the payment the player made in good faith, and the stamps were there to tell it apart
 

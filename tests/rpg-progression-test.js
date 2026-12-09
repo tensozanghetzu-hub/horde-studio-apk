@@ -248,7 +248,7 @@ function refusalSection() {
     ok('the refusal reaches the model with the DEED it refused',
       /\+10 XP for A tidy hour of practice\./.test(prompt), prompt.slice(prompt.indexOf('REFUSED'), 220));
     ok('and it says that re-pricing the same deed is the same offer',
-      /re-pricing it at another number is the same offer/.test(prompt));
+      /re-pricing it at another number, or carrying it inside a larger row, is the same offer/.test(prompt));
     /* Two deeds, one amount: these must NOT fold, or a dismissed traversal erases a
        dismissed slay (or the reverse) and the model reads the wrong thing as refused. */
     var w4b = world({

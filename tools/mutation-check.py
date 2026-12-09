@@ -56,7 +56,8 @@ MUTATIONS = [
     ('the re-pricing sentence is dropped, so the number is all the model is told',
      'api.js',
      ". A refusal names the deed as much as the number: a row for that deed was refused, so that deed earns "
-     "no row, and re-pricing it at another number is the same offer.",
+     "no row, and re-pricing it at another number, or carrying it inside a larger row, is the same offer: do not "
+     "propose that deed again in any form.",
      '',
      ['rpg-progression-test.js']),
     # ---- v1.48.32: which reply carries a row is the contract, not the scene -------------

@@ -1,5 +1,29 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.45 — published
+
+`main` @ the round-50 commit, APK 628K, `webRev 6b5866e22c9f`, 26 shipped (+4 static). **This round changes the
+ask** — the first prompt-bytes change since v1.48.40, on the player's explicit targets. Four sentences in
+`api.js:rpgStatusPrompt`: every kill is always scored (with the cost of a kill narrated without a block stated); a
+level-difference rule the story establishes is applied to the amount and named in the row's reason; a looted item is
+its own inventory change in the same block; and a refused deed is closed in every form (`re-pricing it at another
+number, or carrying it inside a larger row, is the same offer: do not propose that deed again in any form`). The app
+still decides nothing — it instructs, and the tap is still the only thing that moves XP. The level rule is the one
+target the app cannot compute: it cannot know a creature's level, so the model applies the story's rule and the row
+names what it read.
+
+**Pre-registered measurement, judged on the next export:** kills count — `withBlock` ≥ 50% of replies and approved
+awards ≥ 2× the 27-per-100 baseline; loot — `byField.inventory` ≥ 30% of offering cards; refused deeds —
+`refusedHit` 0; level rule — far-below-level kills propose reduced or zero amounts with the rule named in the reason
+(read from the transcript). If a target does not move, the next lever is the card's `post_history_instructions`,
+pre-declared in advance.
+
+Gates: `rpg-status-test.js` 307 → **312/0** (five new pins, one moved with the refusal sentence),
+`rpg-progression-test.js` 63/0, `diagnose-test.js` 157/0, `version-consistency-test.js` 30/0,
+`card-rpg-doc-test.js` 130/0, `tools/mutation-check.py` **294 killed / 0 survived / 0 anchors lost**, battery 146/0,
+manifest 249 / 1.48.45. §59 of the ledger carries the finding; README, RELEASE-NOTES and this file are the other three
+write-ups of the round.
+
 ## v1.48.44 — published
 
 `main` @ `96c3e4f`, APK **642,605 bytes**, sha256 `225fb751008f7e0c…`, `webRev 053c4913bedd`, 26 shipped (+4 static).
