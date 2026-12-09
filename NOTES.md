@@ -2,7 +2,10 @@
 
 ## v1.48.45 — published
 
-`main` @ the round-50 commit, APK 628K, `webRev 6b5866e22c9f`, 26 shipped (+4 static). **This round changes the
+`main` @ `1c37a54`, APK **642,605 bytes**, sha256 `b44a497a92d79c47…`, `webRev 6b5866e22c9f`, 26 shipped (+4 static).
+Pages `version.json` returns `1.48.45 / code 249 / rev 6b5866e22c9f / 26 files`; release `v1.48.45` is public, the
+downloaded APK hashes byte-identical to what this workspace built, and all four new ask clauses are inside the shipped
+`assets/js/api.js`. **This round changes the
 ask** — the first prompt-bytes change since v1.48.40, on the player's explicit targets. Four sentences in
 `api.js:rpgStatusPrompt`: every kill is always scored (with the cost of a kill narrated without a block stated); a
 level-difference rule the story establishes is applied to the amount and named in the row's reason; a looted item is
