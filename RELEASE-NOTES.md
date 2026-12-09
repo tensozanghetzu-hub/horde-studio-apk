@@ -1,3 +1,21 @@
+## v1.48.47 — published
+
+**A dead-code fix from a linter sweep.** v1.48.46's release round came with a tooling survey of the shipped codebase
+(oxlint, the current JS linter pick). Of its 416 findings, the bulk were intentional test-harness patterns and
+short-circuit guards; one was real. In `app.js`, the chat-import row builder assigned `rpgStatusProposal` **twice**:
+the first assignment was silently shadowed by the second, which already contained the identical clamp plus the
+applied/dismissed state fallback. The first was dead weight in the shipped path — and a trap: an edit to it would
+look live and never reach the restored rows. The shadowed line is removed. Behavior is unchanged (the surviving
+definition is a superset of the removed one), which the battery confirms: **no test changed**, all green,
+`rpg-status-test.js` 315/0, `diagnose-test.js` 157/0, mutation 295 killed / 0 survived / 0 anchors lost.
+
+**What the sweep did NOT find, stated honestly:** no app-code bug beyond this. The `eval` calls are the test harness
+loading source into a sandbox; the control-character regexes are deliberate scrubbing; the `no-unused-expressions`
+hits are `global.Logs && Logs.push(...)` guards. The sweep is worth keeping in the round loop — it cost 64 ms and
+found one real defect in a code path no measurement had touched this session.
+
+**Settings → App updates → Check for update.**
+
 **This one changes the ask** — v1.48.46 carries the player's four targets in the prompt the app sends: every kill
 counts, a story-established level-difference rule is applied and named (with the creature's level anchored to the
 story's own zone establishment), loot goes in the bag, and a refused deed is closed in every form. The app still

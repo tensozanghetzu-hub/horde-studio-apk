@@ -2084,7 +2084,6 @@
         imageCaption: m.imageCaption || null,
         alts: m.text ? [String(m.text)] : [], altIdx: 0,
         autonomous: !!m.autonomous,
-        rpgStatusProposal: safeImportedRpgProposal(m.rpgStatusProposal),
         continuityProposal: safeImportedContinuityProposal(m.continuityProposal),
         /* Untrusted, like everything in a file: clamped by the same function the
            live rows go through, so a hand-edited backup cannot mint a million XP

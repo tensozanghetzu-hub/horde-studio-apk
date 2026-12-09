@@ -1,5 +1,20 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.47 — published
+
+`main` @ the round-52 commit, APK 628K, `webRev 39e9ed0210b9`, 26 shipped (+4 static). A one-line dead-code removal
+in `app.js`'s chat-import row builder, found by an oxlint sweep rather than by a report: `rpgStatusProposal` was
+assigned twice in the same object literal, the first assignment silently shadowed by the second (which already
+carried the same clamp plus the applied/dismissed state fallback). Dead weight in a shipped path, and a maintenance
+trap — an edit to the shadowed line would never reach the restored rows. Behavior unchanged; no test changed; battery
+and mutation green. The sweep is kept as a standing gate: 64 ms over the whole tree, and it caught one real defect
+in a path no measurement had visited this session.
+
+Gates: `rpg-status-test.js` 315/0, `rpg-progression-test.js` 63/0, `diagnose-test.js` 157/0,
+`version-consistency-test.js` 30/0, `card-rpg-doc-test.js` 130/0, `tools/mutation-check.py` 295/0/0, battery 146 files
+0 problems. Manifest 251 / **v1.48.47**. §61 of the ledger carries the finding; README, RELEASE-NOTES and this file are
+the other three write-ups of the round.
+
 ## v1.48.46 — published
 
 `main` @ `140f89d`, APK **642,605 bytes**, sha256 `94cd7eb82fe12f3e…`, `webRev e1fef0190af8`, 26 shipped (+4 static).

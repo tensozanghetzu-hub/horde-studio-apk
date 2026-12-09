@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.46
+# Horde Studio — Mobile (Android) · v1.48.47
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,7 +6,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.46](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.47](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
@@ -116,7 +116,9 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > veto, because the ledger learns a number only when you tap yes. Everything v1.48.33 brought stands with it — a
 > refusal names the deed beside the amount, an event with no number under it is scenery, an award lands on the reply
 > that earned it — and a chat played before this build shows em dashes where the stamped numbers go, which means
-> *unrecorded*, not *nothing happened*. **v1.48.46 needs no reinstall: ⋮ → App updates → Check for update** — and this one DOES change the ask: the model is told, in its own terms, that every kill is scored, that a level-difference rule the story establishes is to be applied and named — with the creature's level anchored to what the story has established, a zone's level range fixing the mobs in it, and a kill with no established level priced by the rank table with that fact named in the row — that a looted item is its own inventory row, and that a refused deed is closed in every form. The app still decides nothing: it instructs, and the tap is still the only thing that moves XP.
+> *unrecorded*, not *nothing happened*. **v1.48.47 needs no reinstall: ⋮ → App updates → Check for update** — and this one DOES change the ask: the model is told, in its own terms, that every kill is scored, that a level-difference rule the story establishes is to be applied and named — with the creature's level anchored to what the story has established, a zone's level range fixing the mobs in it, and a kill with no established level priced by the rank table with that fact named in the row — that a looted item is its own inventory row, and that a refused deed is closed in every form. The app still decides nothing: it instructs, and the tap is still the only thing that moves XP.
+
+**v1.48.47 is a small correctness round found by tooling, not by a report:** a linter sweep of the shipped code found a duplicated `rpgStatusProposal` key in the chat-import path — the first assignment was silently shadowed by the second, so it was dead weight and a trap (an edit to it would never reach the restored rows). The shadowed line is gone; the surviving definition already carried the same clamp plus the applied/dismissed state fallback, so behavior is unchanged and the battery is green.
 
 Tap this on your phone and it downloads without any further clicking:
 
