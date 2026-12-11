@@ -2108,6 +2108,37 @@
     return (changes || []).slice(0, 4).map(rpgChangeLabel).filter(Boolean).join(', ').slice(0, 160);
   }
 
+  /* v1.48.48: the refusal is the player's own prior tap, and the app holds it. A
+     proposal whose DEED is one the player already refused is dropped before it
+     reaches the offer, so a refusal is enforced rather than only detected after
+     the tap pays it. The match is on the deed (the reason text), never the
+     amount: the rule is that re-pricing a refused deed at another number is the
+     same offer. Matching is on the normalized deed — equal, or one containing
+     the other with the contained string long enough to be a real deed — so an
+     exact re-offer and a restatement of the same deed are both caught, while a
+     short fragment or a genuinely new deed is left alone. Returns the matching
+     declined entry, or null when the deed was not refused. */
+  function rpgDeedRefused(reason, declined) {
+    var want = String(reason === undefined || reason === null ? '' : reason)
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!want) return null;
+    var list = Array.isArray(declined) ? declined : [];
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (!e) continue;
+      var had = String(e.reason || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!had) continue;
+      if (want === had) return e;
+      /* A restatement of the same deed: one side contains the other, and the
+         contained string is long enough to be a deed rather than a fragment. */
+      var contained = null;
+      if (want.indexOf(had) !== -1) contained = had;
+      else if (had.indexOf(want) !== -1) contained = want;
+      if (contained && contained.length >= 25) return e;
+    }
+    return null;
+  }
+
   /* The one write path for a model proposal: apply it, then let rpgNormalize
      re-derive the level and the threshold. It returns what was thrown away as
      well, because a half-awarded request has to be visible to the player and to
@@ -6121,6 +6152,8 @@
     rpgApplyUpdate: rpgApplyUpdate, rpgStatusDefaults: rpgStatusDefaults,
     rpgStack: rpgStack, rpgStacks: rpgStackList,
     rpgChangeLabel: rpgChangeLabel, rpgDeclinedLabel: rpgDeclinedLabel,
+    /* v1.48.48: does this proposal name a deed the player already refused? */
+    rpgDeedRefused: rpgDeedRefused,
     emptyContinuity: emptyContinuity, normalizeContinuity: normalizeContinuity,
     /* v1.39.104: chat facts keep a history, the same way a world's do */
     chatFactObjects: chatFactObjects, currentChatFacts: currentChatFacts,

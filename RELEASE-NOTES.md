@@ -1,3 +1,28 @@
+## v1.48.48 — published
+
+**The one fix the last export justified, and it is enforced before the offer rather than after.** The round-53
+`.hordiag.md` export (app 1.48.47, 104 replies) measured the four pre-registered targets and found exactly one genuine
+defect: `refusedHit 1` — row 81 re-offered a deed the player had already tapped **refuse** on. The app has told the
+model to "close a refused deed in every form" since v1.48.46, and the model still let one slip through, because that
+instruction is model behavior and models drift. v1.48.48 stops the slip in code. A new matcher, `API.rpgDeedRefused`,
+compares a proposal's deed reason against the player's own `declined[]` list **by the deed, never the amount** — so a
+deed re-priced at another number is still the same offer and is still caught — normalized, matching exactly or by
+containment with the contained string ≥25 chars (catching a restatement of the same deed, not a short fragment and not
+a genuinely new deed). At the pending-proposal site in `app.js`, a matching proposal is dropped: it is never stored as
+pending, never shown, the reply still reaches the player, `msg.rpgRefusedFilter` records what was held, and a toast
+says "A deed you refused was not offered again." This holds **the tap the player already gave** — the app makes no new
+decision for them, it simply refuses to re-present a deed they already declined. It converts `refusedHit` from
+"detected after the fact" to "prevented before the offer." Battery green with a new `rpgDeedRefused` test battery;
+`rpg-status-test.js` /0, `diagnose-test.js` 157/0, mutation 295 killed / 0 survived / 0 anchors lost.
+
+**Settings → App updates → Check for update.**
+
+**The ask is unchanged from v1.48.47** — the model is still told, in its own terms, that every kill is scored, that a
+story-established level-difference rule is applied and named (creature level anchored to the story's own zone
+establishment), that loot goes in the bag, and that a refused deed is closed in every form. v1.48.48 adds the code
+that makes the last of those hold even when the model drifts. The app still decides nothing: it instructs, and the tap
+is still the only thing that moves XP. **Settings → App updates → Check for update**.
+
 ## v1.48.47 — published
 
 **A dead-code fix from a linter sweep.** v1.48.46's release round came with a tooling survey of the shipped codebase

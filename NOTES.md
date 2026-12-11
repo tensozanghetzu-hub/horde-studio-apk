@@ -1,5 +1,26 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.48 — published
+
+`main` @ `9d4c345`, APK **642,605 bytes**, sha256 `c71f837bbc8c9cd8…`, `webRev 510515b7ee3b`, 26 shipped
+(+4 static). Pages `version.json` returns `1.48.48 / code 252 / rev 510515b7ee3b / 26 files`; release `v1.48.48` is
+public, the downloaded APK hashes byte-identical to what this workspace built, and the new matcher is inside the
+shipped `assets/js/api.js`. **The one fix the round-53 export justified.** The `.hordiag.md` export (app 1.48.47, 104
+replies) measured `refusedHit 1`: row 81 re-offered a deed the player had already tapped refuse on — the single
+genuine defect among the four targets. The app already told the model to close a refused deed "in every form," and it
+still slipped one through, because that instruction is a model behavior and models drift. So v1.48.48 enforces it in
+code, before the offer. A new `API.rpgDeedRefused(reason, declined)` matches a proposal's deed reason against the
+player's `declined[]` list by the **deed**, never the amount — normalized, exact or containment (the contained string
+≥25 chars, so a restatement of the same deed is caught but a short fragment and a genuinely new deed are not). In
+`app.js`, at the pending-proposal site, a matching proposal is dropped: no `rpgStatusProposal` is stored, the reply
+still reaches the player, `msg.rpgRefusedFilter` records the dropped deed, and a toast says "A deed you refused was not
+offered again." This holds the player's **own prior tap** — it makes no new decision for them, it simply refuses to
+re-present what they already declined. It converts `refusedHit` from "detected after the fact" to "prevented before the
+offer." Gates: `rpg-status-test.js` (new `rpgDeedRefused` battery) /0, `rpg-progression-test.js` 63/0,
+`diagnose-test.js` 157/0, `version-consistency-test.js` 30/0, `card-rpg-doc-test.js` 130/0, `tools/mutation-check.py`
+295/0/0, battery 146 files 0 problems. Manifest 252 / **v1.48.48**. §71 of the ledger carries the finding; README,
+RELEASE-NOTES and this file are the other three write-ups of the round.
+
 ## v1.48.47 — published
 
 `main` @ `2659d13`, APK **642,605 bytes**, sha256 `f53b9d5363087811…`, `webRev 39e9ed0210b9`, 26 shipped (+4 static).

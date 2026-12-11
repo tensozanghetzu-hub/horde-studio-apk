@@ -3873,11 +3873,27 @@
       else delete msg.rpgUpdateUnread;
       if (statusProposal && session.rpgStatus && session.rpgStatus.enabled === true &&
           session.rpgStatus.suggestionsEnabled !== false && !(opts.rerollFor || opts.replaceBubble || opts.continueFor)) {
-        msg.rpgStatusProposal = {
-          state: 'pending', reason: statusProposal.reason,
-          changes: statusProposal.changes, createdAt: Date.now()
-        };
-        UI.toast('A status change was suggested — review the reply action', 4500);
+        /* v1.48.48: a deed the player already refused is not offered again. The
+           refusal is the player's own prior tap, so holding it enforces that
+           tap — it is not the app making a new decision. A matching proposal is
+           dropped before the offer and written on the reply so the player can
+           see it was filtered, not silently lost. */
+        var refusedDeed = API.rpgDeedRefused
+          ? API.rpgDeedRefused(statusProposal.reason, session.rpgStatus.declined) : null;
+        if (refusedDeed) {
+          delete msg.rpgStatusProposal;
+          msg.rpgRefusedFilter = {
+            reason: statusProposal.reason,
+            declined: String(refusedDeed.reason || refusedDeed.label || '')
+          };
+          UI.toast('A deed you refused was not offered again', 4000);
+        } else {
+          msg.rpgStatusProposal = {
+            state: 'pending', reason: statusProposal.reason,
+            changes: statusProposal.changes, createdAt: Date.now()
+          };
+          UI.toast('A status change was suggested — review the reply action', 4500);
+        }
       }
       if (continuityProposal && session.continuity && session.continuity.enabled === true &&
           !(opts.rerollFor || opts.replaceBubble || opts.continueFor)) {

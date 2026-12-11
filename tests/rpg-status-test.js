@@ -1162,4 +1162,64 @@ assert(!/Inventory: empty/.test(API.rpgStatusPrompt({ rpgStatus: Object.assign({
   { suggestionsEnabled: false }) })),
   'and with suggestions off it stays unsaid, because that ask closes the route it points at');
 
-console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, counted bag with a visible remainder, a log line that keeps the changes beside an award, told ceiling, refusals that stick, confirmation UI, and shared-group routing pass');
+/* ---------- v1.48.48: a refused deed is not offered again ----------
+   The refusal is the player's own prior tap; the app holds it and drops a
+   proposal that names a deed already refused before it reaches the offer. The
+   match is on the DEED, never the amount — re-pricing a refused deed at another
+   number is the same offer — and it catches an exact re-offer and a restatement,
+   while leaving a genuinely new deed and a short fragment alone. */
+assert.strictEqual(typeof API.rpgDeedRefused, 'function', 'the matcher is exported');
+
+const declined = [
+  { label: '+40 XP', reason: 'Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm', key: 'a', at: 1 },
+  { label: '+10 XP', reason: 'Crossing the hall of hovering pale fish to reach the iron door', key: 'b', at: 2 }
+];
+
+/* An exact re-offer of a refused deed is caught, whatever the amount. */
+assert.strictEqual(
+  API.rpgDeedRefused('Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm', declined).reason,
+  'Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm',
+  'an exact re-offer of a refused deed matches');
+
+/* Re-pricing the SAME deed at a different number is still the same offer: the
+   match is on the deed, never the amount. */
+assert.strictEqual(
+  API.rpgDeedRefused('Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm', declined).label,
+  '+40 XP',
+  'the match keys on the deed, so a re-priced re-offer is still caught');
+
+/* A restatement of the same deed — the declined deed carried inside a longer
+   proposal reason, same words with framing added — is caught by containment. */
+assert.strictEqual(
+  API.rpgDeedRefused('Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm — the deed is done and claimed', declined).reason,
+  'Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm',
+  'a restatement that carries the refused deed verbatim matches');
+
+/* Whitespace and case do not let a re-offer slip through. */
+assert.strictEqual(
+  API.rpgDeedRefused('  SLAYING   A FOUR-LEGGED PALE BLUE-FURRED BEAST ON AN ICE BRIDGE OVER A CHASM  ', declined).reason,
+  'Slaying a four-legged pale blue-furred beast on an ice bridge over a chasm',
+  'normalization catches a case/spacing re-offer');
+
+/* A genuinely new deed is left alone. */
+assert.strictEqual(
+  API.rpgDeedRefused('Slaying a rusted knight in the glass-floored gallery', declined), null,
+  'a new deed that was never refused does not match');
+
+/* A short fragment must not match inside a longer, different deed. */
+assert.strictEqual(
+  API.rpgDeedRefused('Slaying a beast', declined), null,
+  'a fragment below the deed-length guard does not match a longer declined deed');
+
+/* Empty input and an empty declined list are safe. */
+assert.strictEqual(API.rpgDeedRefused('', declined), null, 'an empty reason never matches');
+assert.strictEqual(API.rpgDeedRefused('Slaying a beast', []), null, 'no declined list means nothing is refused');
+assert.strictEqual(API.rpgDeedRefused('Slaying a beast', undefined), null, 'a missing declined list is safe');
+
+/* The two refused deeds in the export are both held. */
+assert.strictEqual(
+  API.rpgDeedRefused('Crossing the hall of hovering pale fish to reach the iron door', declined).reason,
+  'Crossing the hall of hovering pale fish to reach the iron door',
+  'the second refused deed from the export is held too');
+
+console.log('rpg-status-test: per-chat prompt, derived level and target, cap that defers rather than deletes, counted bag with a visible remainder, a log line that keeps the changes beside an award, told ceiling, refusals that stick, a refused deed that is held before the offer, confirmation UI, and shared-group routing pass');
