@@ -2,7 +2,7 @@
 
 ## v1.48.48 — published
 
-`main` @ `9d4c345`, APK **642,605 bytes**, sha256 `c71f837bbc8c9cd8…`, `webRev 510515b7ee3b`, 26 shipped
+`main` @ `bb40ff7`, APK **642,605 bytes**, sha256 `4e23a5f803c34ad4…`, `webRev 510515b7ee3b`, 26 shipped
 (+4 static). Pages `version.json` returns `1.48.48 / code 252 / rev 510515b7ee3b / 26 files`; release `v1.48.48` is
 public, the downloaded APK hashes byte-identical to what this workspace built, and the new matcher is inside the
 shipped `assets/js/api.js`. **The one fix the round-53 export justified.** The `.hordiag.md` export (app 1.48.47, 104
