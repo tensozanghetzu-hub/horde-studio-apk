@@ -1,3 +1,22 @@
+## v1.48.49 — published
+
+**The measurement that tells a filter failure from a list that was empty when the filter ran.** v1.48.48 built the
+refused-deed filter; the round-54 live run (`refusedHit 1`, row 81) missed it. The round-55 diagnosis proved the
+filter logic is correct — a replay of the export's own action sequence through the real `rpgDeedRefused` matches at
+row 81, the dismiss writes the refusal, `declined` is preserved through every normalization and persistence path,
+and the ask and the filter read the same `session` object — so the miss is a **session-state divergence on the
+device**, not a filter bug. The gap was also a measurement gap: the export snapshots `declined` only once, at export
+time, so `refusedHit` could not say whether the refusal was in the list when the filter ran. v1.48.49 closes it.
+Every reply (ledger on) now stamps `msg.rpgDeclinedSnap` — the refused list **as this turn's filter read it**, the
+reasons joined and each truncated to 60 chars. `refusedHit` is unchanged and stays the headline, but it is now split
+by what the row's own snapshot says: **`refusedFilterMiss`** (the deed *was* in the snapshot — a genuine filter
+miss) and **`refusedAbsentAtTime`** (the deed was *not* yet in it — the refusal had not reached the list, so the
+filter correctly let it through and the divergence is upstream of the filter). The membership check mirrors
+`rpgDeedRefused` (exact or containment ≥25 chars) so a deed longer than the 60-char snapshot truncation is not
+false-negatived; rows written before this build land in neither half. The snapshot is read-only — it changes nothing
+about the ledger, the offer, the tap or the filter; it only makes the next export able to say *which* half a missed
+refusal is. `diagnose-test.js` 163/0 (6 new). **Settings → App updates → Check for update.**
+
 ## v1.48.48 — published
 
 **The one fix the last export justified, and it is enforced before the offer rather than after.** The round-53

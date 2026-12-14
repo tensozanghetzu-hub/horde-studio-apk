@@ -1,5 +1,24 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.49 — published
+
+**The measurement that separates a filter failure from a list that was empty when the filter ran.** v1.48.48 built
+the refused-deed filter; the round-54 live run (`refusedHit 1`, row 81) missed it. The round-55 diagnosis proved the
+filter logic correct — a replay of the export's own action sequence through the real `rpgDeedRefused` matches at row
+81, the dismiss writes the refusal, `declined` survives every normalization/persistence path, and the ask and filter
+read the same `session` object — so the miss is a session-state divergence on the device, not a filter bug. The gap
+was also a measurement gap: the export snapshotted `declined` only once, at export time. v1.48.49 stamps
+`msg.rpgDeclinedSnap` on every reply (ledger on) — the refused list **as this turn's filter read it**, reasons joined
+and each truncated to 60 chars. `refusedHit` stays the headline but is now split: **`refusedFilterMiss`** (deed *was*
+in the snapshot — a real filter miss) vs **`refusedAbsentAtTime`** (deed was *not* yet in it — the refusal had not
+reached the list, divergence upstream of the filter). Membership mirrors `rpgDeedRefused` (exact or containment
+≥25 chars) so a >60-char deed is not false-negatived; pre-build rows land in neither half. The snapshot is read-only
+and changes nothing about the ledger, offer, tap or filter — it only makes the next export able to name which half a
+missed refusal is. Gates: `diagnose-test.js` 163/0 (6 new), `rpg-status-test.js` /0, `rpg-log-test.js` 54/0,
+`rpg-progression-test.js` 63/0, `transcript-rpg-test.js` 73/0, `export-md-test.js` 44/0, `export-shape-test.js` 19/0,
+`chat-health-test.js` 14/0, `session-defects-test.js` 119/0. Manifest 253 / **v1.48.49**. §72 of the ledger carries
+the finding; README, RELEASE-NOTES and this file are the other three write-ups of the round.
+
 ## v1.48.48 — published
 
 `main` @ `bb40ff7`, APK **642,605 bytes**, sha256 `4e23a5f803c34ad4…`, `webRev 510515b7ee3b`, 26 shipped
