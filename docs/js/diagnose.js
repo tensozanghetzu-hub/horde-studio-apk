@@ -270,7 +270,14 @@
         awardAt: num(m.rpgAward && m.rpgAward.at),
         promptChars: prev ? String(prev.text || '').length : null,
         gap: (prev && num(prev.createdAt) !== null && num(m.createdAt) !== null)
-          ? Math.round(num(m.createdAt) - num(prev.createdAt)) : null
+          ? Math.round(num(m.createdAt) - num(prev.createdAt)) : null,
+        /* v1.48.49: the refused-deed list as this reply's filter read it, stamped on
+           the message at generation time (app.js). Null on rows written before this
+           build. This is what separates "the filter failed to drop the deed" from
+           "the list was empty when the filter ran": a refused row whose deed IS in
+           its own snapshot is a filter miss; one whose deed is NOT in its snapshot
+           was correctly not dropped, because the refusal had not reached the list. */
+        decSnap: m.rpgDeclinedSnap == null ? null : String(m.rpgDeclinedSnap)
       });
       prev = null;
     });
@@ -387,12 +394,34 @@
     var declined = (session && session.rpgStatus && Array.isArray(session.rpgStatus.declined))
       ? session.rpgStatus.declined : [];
     var refusedHit = 0, refusedRows = [];
+    /* v1.48.49: the same count, split by what the row's own snapshot says. `refusedHit`
+       stays the headline — a deed the player refused, re-offered and paid — but the two
+       halves are different faults. A hit whose deed WAS in the row's `decSnap` (the list
+       as the filter read it) is a filter miss: the list held the refusal and the offer
+       was still made. A hit whose deed was NOT in its snapshot was not a filter failure —
+       the refusal had not reached the list when the filter ran, so the filter correctly
+       let it through and the divergence is upstream of the filter. Rows written before
+       this build carry no snapshot and land in neither half, keeping the headline honest. */
+    var refusedFilterMiss = 0, refusedFilterMissRows = [], refusedAbsentAtTime = 0, refusedAbsentRows = [];
     rows.forEach(function (r) {
       if (r.state !== 'applied' && r.state !== 'approved') return;
       var why = ((r.offer && r.offer.reason) || (r.award && r.award.reason) || '')
         .replace(/\s+/g, ' ').trim().toLowerCase();
       if (!why) return;
       var awardAt = Math.floor(Number(r.awardAt) || 0);
+      /* The deed as this row's own filter saw it, if this build stamped one. The
+         snapshot stores each reason truncated to 60 chars, so an exact comparison
+         would miss any deed longer than that — the ice-bridge reason is ~73. Match
+         the same way the filter does: exact, or one side containing the other with
+         the contained string long enough to be a deed. */
+      var inSnap = r.decSnap == null ? null
+        : String(r.decSnap).split(' || ').some(function (x) {
+          var sx = x.replace(/\s+/g, ' ').trim().toLowerCase();
+          if (!sx) return false;
+          if (sx === why) return true;
+          var contained = (why.indexOf(sx) !== -1) ? sx : ((sx.indexOf(why) !== -1) ? why : null);
+          return !!(contained && contained.length >= 25);
+        });
       for (var di = 0; di < declined.length; di++) {
         var dr = String((declined[di] && declined[di].reason) || '').replace(/\s+/g, ' ').trim().toLowerCase();
         var decAt = Math.floor(Number(declined[di] && declined[di].at) || 0);
@@ -402,14 +431,21 @@
            row 81, the one the bullet is actually about. An award approved before the refusal
            existed is a payment the player made in good faith, not a refusal that did not hold.
            When the timing is not on either side the report stays quiet rather than accuse. */
-        if (dr && dr === why && decAt > 0 && awardAt >= decAt) { refusedHit++; refusedRows.push(r.n); break; }
+        if (dr && dr === why && decAt > 0 && awardAt >= decAt) {
+          refusedHit++; refusedRows.push(r.n);
+          if (inSnap === true) { refusedFilterMiss++; refusedFilterMissRows.push(r.n); }
+          else if (inSnap === false) { refusedAbsentAtTime++; refusedAbsentRows.push(r.n); }
+          break;
+        }
       }
     });
     return { n: rows.length, withB: w, noB: q, silentLate: silentLate, unclosed: unclosed,
       unreadable: unreadable, stamped: stamped, noCard: noCard, deedReps: deedReps,
       byField: byField, offered: offered, xpOnly: xpOnly, drop: drop,
       repeated: repeated, repAwarded: repAwarded, repRows: repRows, beatReach: beatReach,
-      refusedHit: refusedHit, refusedRows: refusedRows };
+      refusedHit: refusedHit, refusedRows: refusedRows,
+      refusedFilterMiss: refusedFilterMiss, refusedFilterMissRows: refusedFilterMissRows,
+      refusedAbsentAtTime: refusedAbsentAtTime, refusedAbsentRows: refusedAbsentRows };
   }
 
   /* Read through rpgView rather than off the raw record: the view is the same
@@ -927,16 +963,24 @@
           + 'prose on those replies says which');
     }
     if (st.refusedHit) {
-      /* The refusal is the player's own judgement, echoed into the ask — and it is a line in a
-         prompt, not a rule the app holds. When the model offers the refused deed again and the
-         tap pays it, the report has to say so: this is the one case where the ledger moved on a
-         deed the player explicitly declined, and the count is the only place it is visible. */
+      /* The refusal is the player's own judgement, echoed into the ask. Since v1.48.48 the app
+         also holds it: a proposal whose deed matches a refused one is dropped before the offer.
+         When the model offers the refused deed again and the tap pays it, the report has to say
+         so — and since v1.48.49 it says WHICH half of the fault it is, using the row's own
+         snapshot of the list as the filter read it. */
       out.push('- ' + st.refusedHit + ' ' + plural(st.refusedHit, 'award') + ' in this chat '
         + (st.refusedHit === 1 ? 'sits' : 'sit') + ' on a deed the player refused earlier (rows '
         + st.refusedRows.join(', ') + ') — the ask carries REFUSED BY THE '
-        + 'PLAYER for it, and the model offered the same deed again; the tap paid it, because a refusal is a '
-        + 'line in the prompt and nothing in the app holds it. The dismissal binds only what the model chooses '
-        + 'to honour, and the row above is where the ledger moved despite it');
+        + 'PLAYER for it, and the model offered the same deed again; the tap paid it. The app drops a '
+        + 'matching proposal before the offer (v1.48.48), so a paid re-offer means the drop did not '
+        + 'happen. Of these, ' + st.refusedFilterMiss + ' ' + plural(st.refusedFilterMiss, 'row') +
+        (st.refusedFilterMiss === 1 ? ' WAS' : ' were') + ' in the list when the filter ran (rows '
+        + (st.refusedFilterMissRows.join(', ') || '—') + ') — a filter miss, the refusal reached the '
+        + 'list and the offer was still made. ' + st.refusedAbsentAtTime + ' '
+        + plural(st.refusedAbsentAtTime, 'row') + (st.refusedAbsentAtTime === 1 ? ' was' : ' were') +
+        ' NOT yet in the list when its filter ran (rows ' + (st.refusedAbsentRows.join(', ') || '—') +
+        ') — not a filter failure: the refusal had not reached the list, so the filter correctly let '
+        + 'it through and the divergence is upstream of the filter');
     }
     if (st.unclosed) out.push('- ' + st.unclosed + ' ' + plural(st.unclosed, 'reply') + ' opened a block and never closed it — that is the reply cap, and no wording fixes it');
     if (st.unreadable) out.push('- ' + st.unreadable + ' ' + plural(st.unreadable, 'block') + ' reached the parser and could not be read');
@@ -1118,7 +1162,9 @@
         byField: st.byField || {}, offered: st.offered || 0, xpOnly: st.xpOnly || 0, drop: st.drop || 0,
         repeated: st.repeated || 0, repAwarded: st.repAwarded || 0, repRows: st.repRows || [],
         beatReach: st.beatReach || null,
-        refusedHit: st.refusedHit || 0, refusedRows: st.refusedRows || [] },
+        refusedHit: st.refusedHit || 0, refusedRows: st.refusedRows || [],
+        refusedFilterMiss: st.refusedFilterMiss || 0, refusedFilterMissRows: st.refusedFilterMissRows || [],
+        refusedAbsentAtTime: st.refusedAbsentAtTime || 0, refusedAbsentRows: st.refusedAbsentRows || [] },
       replies: rows.map(function (r) {
         return { n: r.n, len: r.len, blk: r.blkAt, via: r.via, atPct: r.pct, had: r.had,
           closed: r.closed, read: r.read, state: r.state || null, sum: r.sum, dropped: r.dropped, rep: r.rep || null,
@@ -1128,6 +1174,7 @@
              field a second pass could not re-count repeated deeds at all. */
           whyA: r.award && r.award.reason ? r.award.reason.slice(0, 160) : null,
           whyNoCard: r.whyNoCard || null,
+          decSnap: r.decSnap,
           decAt: r.decAt, awardAt: r.awardAt, promptChars: r.promptChars, gap: r.gap, p: r.g || null };
       })
     }));

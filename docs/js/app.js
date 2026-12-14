@@ -3871,6 +3871,21 @@
       }
       if (rpgUnread) msg.rpgUpdateUnread = true;
       else delete msg.rpgUpdateUnread;
+      /* v1.48.49: the refused-deed list as this turn's filter actually read it. The
+         export's `refusedHit` compares a row against the list as of EXPORT time, which
+         cannot separate a filter that failed to drop a re-offered deed from a list
+         that was empty when the filter ran — the two look identical in the final state.
+         Stamped on every reply (ledger on) so the report can show, row by row, what
+         the list held at the moment the proposal was offered. The reasons are joined
+         on ' || ' and each truncated; the filter reads the same array, so a deed the
+         filter matched is a deed this snapshot contains. */
+      if (session.rpgStatus && session.rpgStatus.enabled === true) {
+        msg.rpgDeclinedSnap = (session.rpgStatus.declined || []).map(function (d) {
+          return String((d && d.reason) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        }).join(' || ');
+      } else {
+        delete msg.rpgDeclinedSnap;
+      }
       if (statusProposal && session.rpgStatus && session.rpgStatus.enabled === true &&
           session.rpgStatus.suggestionsEnabled !== false && !(opts.rerollFor || opts.replaceBubble || opts.continueFor)) {
         /* v1.48.48: a deed the player already refused is not offered again. The

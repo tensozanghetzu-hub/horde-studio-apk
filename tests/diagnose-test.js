@@ -675,6 +675,47 @@ ok('…and the award\'s own turn is read off the raw stored award, not the norma
   /"awardAt":2/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
     messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 2)] }).text),
   'the row field that carries the timing');
+/* v1.48.49: the same hit is split by what the row's own snapshot of the refused list
+   says the filter saw. A deed IN the snapshot is a filter miss; a deed NOT in it was
+   correctly let through, because the refusal had not reached the list. */
+var ICE_SNAP = ICE.slice(0, 60); /* the snapshot truncates each reason to 60 chars */
+ok('…and a hit whose deed WAS in the row\'s own snapshot is a filter miss, not a silent count',
+  /1 row WAS in the list when the filter ran/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1),
+      Object.assign(awarded(ICE, 40, 2), { rpgDeclinedSnap: ICE_SNAP })] }).text),
+  'the refusal reached the list and the offer was still made');
+ok('…counted as refusedFilterMiss, and the headline still counts it',
+  (function () { var t = D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1),
+      Object.assign(awarded(ICE, 40, 2), { rpgDeclinedSnap: ICE_SNAP })] }).text;
+    var s = mach(t).stats;
+    return s.refusedHit === 1 && s.refusedFilterMiss === 1 && s.refusedAbsentAtTime === 0
+      && JSON.stringify(s.refusedFilterMissRows) === '[1]'; })(),
+  JSON.stringify({ hit: 1, miss: 1, absent: 0 }));
+ok('…while a hit whose deed was NOT in its snapshot was correctly let through, not a filter failure',
+  /1 row was NOT yet in the list when its filter ran/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1),
+      Object.assign(awarded(ICE, 40, 2), { rpgDeclinedSnap: 'Some other deed the player refused' })] }).text),
+  'the refusal had not reached the list when the filter ran');
+ok('…counted as refusedAbsentAtTime, and the machine block carries both halves',
+  (function () { var t = D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1),
+      Object.assign(awarded(ICE, 40, 2), { rpgDeclinedSnap: 'Some other deed the player refused' })] }).text;
+    var s = mach(t).stats;
+    return s.refusedHit === 1 && s.refusedAbsentAtTime === 1 && s.refusedFilterMiss === 0
+      && JSON.stringify(s.refusedAbsentRows) === '[1]'; })(),
+  JSON.stringify({ hit: 1, miss: 0, absent: 1 }));
+ok('…and a pre-v1.48.49 row with no snapshot lands in neither half but keeps the headline',
+  (function () { var t = D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1), awarded(ICE, 40, 2)] }).text;
+    var s = mach(t).stats;
+    return s.refusedHit === 1 && s.refusedFilterMiss === 0 && s.refusedAbsentAtTime === 0; })(),
+  'no snapshot: the split stays quiet, the count does not');
+ok('…and the snapshot rides into the machine block on every reply that has one',
+  /"decSnap":"/.test(D.report({ session: REFUSED_SESSION, character: L.CARD,
+    messages: [msg('user', 'I cross the bridge', 1),
+      Object.assign(awarded(ICE, 40, 2), { rpgDeclinedSnap: ICE_SNAP })] }).text),
+  'a second pass can read it without parsing prose');
 var markedPair = rep([msg('user', 'a', 1), awarded('Killing the gate warden', 40, 2),
   Object.assign(awarded('Killing the gate warden', 40, 4), { repeatBeats: 4 })]);
 ok('and when the later one is a marked reply, the bullet says the shape it is',
