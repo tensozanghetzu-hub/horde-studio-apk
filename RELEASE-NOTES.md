@@ -1,3 +1,21 @@
+## v1.48.50 — published
+
+**Replace a character card in place, so a running chat continues on the fixed card.** The round-55
+answer to "can I upload a card over another" was no — import always creates a new character with a
+fresh id, so a fixed card re-imported beside the original left an open chat bound to the old card.
+v1.48.50 adds the in-place counterpart. A new **"Replace with card file…"** action sits beside Export
+and Duplicate in the character menu: pick the fixed card (the same `.json`/`.png` reader import uses),
+preview, confirm, and the fixed card's content lands **on the character the chat is already using, by
+the same id** — so the chat and its messages stay bound and the next reply runs on the fixed card,
+with no restart and no new chat. The merge is deliberately split: the card's **authored content**
+(name, persona, scenario, greeting, examples, post-history, lorebook, alternate intros, avatar/images,
+the card's system prompt, tags, directives) is replaced; your **identity and runtime state** are kept
+— the id, the created date, the portable-human settings, the character's internal state, your
+expression portraits, your per-character temperature/maxTokens, and your system-prompt choice. A file
+holding several cards is refused (never guessed), Cancel writes nothing, and a busy guard waits for an
+in-flight reply. New suite `tests/card-replace-test.js` 29/0; card suite + `rpg-status-test` +
+`diagnose-test` all green. **Settings → App updates → Check for update.**
+
 ## v1.48.49 — published
 
 **The measurement that tells a filter failure from a list that was empty when the filter ran.** v1.48.48 built the

@@ -1,5 +1,25 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.50 — published
+
+**Replace a character card in place, so a running chat continues on the fixed card.** Import always
+creates a new character (fresh id), so a fixed card re-imported beside the original left an open chat
+bound to the old card. v1.48.50 adds the in-place counterpart: a **"Replace with card file…"** action
+in the character menu (beside Export/Duplicate) picks the fixed card through the same reader import
+uses, shows a preview + confirm, and writes the fixed card's content **onto the character the chat is
+already using, by the same id** — the chat and its messages stay bound and the next reply runs on the
+fixed card. The merge replaces the card's authored content (name, persona, scenario, greeting,
+examples, post-history, lorebook, intros, avatar/images, system prompt, tags, directives) and keeps
+your identity and runtime state (id, createdAt, portable-human settings, internal state, portraits,
+per-character temperature/maxTokens, systemPromptSource). Multi-card files are refused, Cancel writes
+nothing, a busy guard waits for an in-flight reply, and the open chat's in-memory copy is refreshed
+immediately. Gates: `card-replace-test.js` 29/0 (new), `card-roundtrip-test.js` 105/0,
+`card-container-test.js` 25/0, `card-file-notes-test.js` 28/0, `card-persona-changes-test.js` 54/0,
+`card-placement-lore-test.js` 124/0, `card-provenance-test.js` 52/0, `cardimages-test.js` 23/0,
+`altintros-test.js` 15/0, `rpg-status-test.js` /0, `diagnose-test.js` 163/0. Manifest 254 / **v1.48.50**.
+§73 of the ledger carries the finding; README, RELEASE-NOTES and this file are the other three
+write-ups of the round.
+
 ## v1.48.49 — published
 
 **The measurement that separates a filter failure from a list that was empty when the filter ran.** v1.48.48 built

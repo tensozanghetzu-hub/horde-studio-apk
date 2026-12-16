@@ -234,6 +234,12 @@
               ? '<div class="opt" data-a="file">' + icon('eye') + ' From the card file</div>'
               : '') +
             '<div class="opt" data-a="export">' + icon('download') + ' Export as card (JSON)</div>' +
+            /* v1.48.50: bring a fixed card back over this one. Import always makes a
+               NEW character (fresh id), which leaves an open chat on the old card —
+               this is the in-place counterpart: the fixed card's content lands on the
+               character the chat is already bound to, by the same id, so the chat
+               continues. Preview + confirm before anything is written. */
+            '<div class="opt" data-a="replace">' + icon('upload') + ' Replace with card file…</div>' +
             '<div class="opt" data-a="dup">' + icon('copy') + ' Duplicate</div>' +
             '<div class="opt danger" data-a="del">' + icon('trash') + ' Delete</div>',
           dismissible: true,
@@ -290,6 +296,8 @@
                   }
                   UI.download((c.name || 'character').replace(/[^\w\-]+/g, '_') + '.json',
                     JSON.stringify(exported, null, 2));
+                } else if (a === 'replace') {
+                  App.replaceCharacterWithCard(c);
                 } else if (a === 'dup') {
                   var d = Object.assign({}, c, { id: UI.uid('c'), name: (c.name || '') + ' (copy)', createdAt: Date.now() });
                   Store.putCharacter(d).then(function () { App.go('characters'); UI.toast('Duplicated'); });
@@ -817,6 +825,95 @@
         }
       });
     });
+  };
+
+  /* v1.48.50: the in-place counterpart to import. Import always mints a NEW
+     character (fresh id), so a fixed card re-imported beside the original leaves
+     the open chat bound to the old card. This brings the fixed card's content
+     ONTO the character the chat is already using, by the same id, so the chat and
+     its messages stay put and the next reply runs on the fixed card.
+
+     What is replaced: the card's authored content — name, persona, scenario,
+     greeting, examples, post-history, lorebook, alternate intros, avatar/images,
+     the card's system prompt and what it asked for, tags and directives.
+     What is kept (yours, not the card's): the id (so the chat stays bound), the
+     createdAt, the portable-human settings, the character's internal state, your
+     expression portraits, your per-character temperature/maxTokens, and your
+     systemPromptSource choice. The new card's import notes are carried over.
+     Preview + confirm before anything is written. */
+  App.replaceCharacterWithCard = function (c) {
+    if (!c) return;
+    /* A replace mid-generation would swap the in-memory character the running
+       reply is reading. Same guard as delete: wait for the turn to finish. */
+    if (App.state.busy && App.state.char && App.state.char.id === c.id) {
+      UI.toast('Wait for the current reply or stop it first', 3500);
+      return;
+    }
+    return Views.pickFile('.json,.png,application/json,image/png').then(function (f) {
+      if (!f) return;
+      return Store.readCardsFile(f).then(function (cards) {
+        if (!cards || !cards.length) throw new Error('No character found in that file');
+        /* Replace one card at a time: with several there is no way to know which
+           the player means, and guessing would overwrite with the wrong one. */
+        if (cards.length !== 1) throw new Error('Replace one card at a time — this file holds ' + cards.length + ' characters');
+        return App.prepareImportedCharacter(cards[0]);
+      }).then(function (imported) {
+        var merged = App.mergeReplacedCharacter(c, imported);
+        return UI.sheet({
+          title: 'Replace "' + (c.name || 'character') + '" with this card',
+          body: '<p style="margin:0 0 8px;color:var(--muted);font-size:13.5px">' +
+            'This puts the card above onto the character your chat is using, by the same id — <b>the chat and its messages stay put</b> and the next reply runs on the fixed card.</p>' +
+            esc((merged.persona || '').slice(0, 260)) + (merged.persona && merged.persona.length > 260 ? '…' : '') +
+            (merged.lorebook && merged.lorebook.length
+              ? '<div class="hint">The fixed card carries <b>' + merged.lorebook.length + ' lorebook entr' + (merged.lorebook.length === 1 ? 'y' : 'ies') + '</b>.</div>'
+              : '<div class="hint">The fixed card carries no lorebook.</div>') +
+            (merged.alternateGreetings && merged.alternateGreetings.length
+              ? '<div class="hint">It also brings <b>' + (merged.alternateGreetings.length + 1) + ' intros</b>.</div>'
+              : '') +
+            (merged.importNotes && merged.importNotes.length
+              ? '<div class="hint" style="margin-top:8px"><b>Not carried over:</b></div>' +
+                merged.importNotes.map(function (n) { return '<div class="hint" style="margin-top:4px">• ' + esc(n) + '</div>'; }).join('')
+              : '') +
+            '<div class="hint" style="margin-top:8px">Kept: the id (chat stays bound), created date, portable-human settings, internal state, portraits, per-character token settings, and your system-prompt choice.</div>',
+          actions: [
+            { label: 'Cancel', cls: 'ghost', value: null },
+            { label: 'Replace', cls: 'primary', value: 'go' }
+          ]
+        }).then(function (go) {
+          if (!go) return;
+          return Store.putCharacter(merged).then(function () {
+            /* If the open chat is this character, refresh the in-memory copy so the
+               running thread and its strip reflect the fixed card immediately. */
+            if (App.state.char && App.state.char.id === merged.id) {
+              App.state.char = merged;
+              if (Views.thread) Views.thread(App.state.char, App.state.session, App.state.messages);
+              if (Views.stateStrip) Views.stateStrip(App.state.char);
+            }
+            UI.toast('Replaced "' + (merged.name || 'character') + '" — your chat continues');
+            App.go('characters');
+          });
+        });
+      }).catch(function (e) { UI.toast('Replace failed: ' + e.message, 4500); });
+    });
+  };
+
+  /* Fold a fixed card's content onto an existing character, keeping the identity
+     and the app-runtime fields that are not the card's authored content. The
+     imported object carries every card-content field (cardToCharacter sets them
+     all); the preserved fields are layered back on top. */
+  App.mergeReplacedCharacter = function (existing, imported) {
+    var merged = Object.assign({}, imported);
+    merged.id = existing.id;
+    merged.createdAt = existing.createdAt;
+    if (existing.vh) merged.vh = existing.vh;
+    if (existing.state) merged.state = existing.state;
+    if (existing.expressionPortraits) merged.expressionPortraits = existing.expressionPortraits;
+    if (existing.temperature !== undefined && existing.temperature !== null) merged.temperature = existing.temperature;
+    if (existing.maxTokens !== undefined && existing.maxTokens !== null) merged.maxTokens = existing.maxTokens;
+    if (existing.systemPromptSource) merged.systemPromptSource = existing.systemPromptSource;
+    /* the new card's own compatibility notes travel with the replacement */
+    merged.importNotes = imported.importNotes;
+    return merged;
   };
 
   App.importCard = function () {
