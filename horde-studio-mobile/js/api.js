@@ -2018,6 +2018,17 @@
      maths. `manual` keeps exactly what the player typed — the level stays a
      string there, because a card may want "Apprentice" as a rank, and that is
      the player's business rather than the arithmetic's. */
+  /* v1.48.51: how many refusals the ledger holds, newest first. The v1.48.48
+     filter matches a proposal's deed against `declined`, so this number IS the
+     enforcement ceiling: a refusal pushed off the list by newer ones stops being
+     held, the filter can no longer see it, and the model is no longer told not to
+     offer the deed. The round-56 live run measured exactly that — six dismissals
+     in one chat and the ice-bridge refusal was evicted at the old cap of 5, after
+     which the deed was no longer refused by the app. 50 is still bounded (a line
+     in the prompt is built from every entry), but no realistic chat refuses fifty
+     distinct deeds, so a refusal now holds for the chat it happened in. */
+  var RPG_DECLINED_CAP = 50;
+
   function rpgNormalize(raw) {
     var out = Object.assign(rpgStatusDefaults(), raw || {});
     out.enabled = true;
@@ -2066,13 +2077,17 @@
     out.inventory = rpgStackList(out.inventory).map(function (e) { return rpgStackEntry(e.name, e.count); });
     /* The refused list is the model's only memory of a dismissal, because the tag
        is stripped from the reply before the reply is stored: without it the same
-       +10 comes back every turn for ever. Bounded, newest first, and shown back
-       verbatim — which is why the label is built here and nowhere else.
+       +10 comes back every turn for ever. Bounded at RPG_DECLINED_CAP, newest first,
+       and shown back verbatim — which is why the label is built here and nowhere
+       else.
        v1.48.33: the label is an AMOUNT ("+30 XP"), and a round-30 export showed what
        that costs — the player refused +30/+15/+20 and the model answered with +25
        twice, because a number teaches nothing about which deed was refused. So the
        reason travels with the entry, and dedup stays on the label: two refusals of
-       "+30 XP" are still one line, and the first one's deed is the one kept. */
+       "+30 XP" are still one line, and the first one's deed is the one kept.
+       v1.48.51 raised the bound from 5 to 50: the list is also what the v1.48.48
+       refusal filter reads, so an evicted refusal was no longer merely unseen by
+       the model but unenforced by the app (round-56 measurement). */
     var dec = [];
     (Array.isArray(out.declined) ? out.declined : []).forEach(function (e) {
       var label = String(typeof e === 'string' ? e : (e && e.label) || '').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -2089,7 +2104,7 @@
       if (dec.some(function (x) { return x.key === key; })) return;
       dec.push({ label: label, reason: why, key: key, at: Math.max(0, Math.floor(Number(e && e.at) || 0)) });
     });
-    out.declined = dec.slice(0, 5);
+    out.declined = dec.slice(0, RPG_DECLINED_CAP);
     out.suggestionsEnabled = out.suggestionsEnabled !== false;
     return out;
   }
@@ -6154,6 +6169,9 @@
     rpgChangeLabel: rpgChangeLabel, rpgDeclinedLabel: rpgDeclinedLabel,
     /* v1.48.48: does this proposal name a deed the player already refused? */
     rpgDeedRefused: rpgDeedRefused,
+    /* v1.48.51: the bound the refused list is held to — the enforcement ceiling of
+       the filter above. Exposed so the test can assert against the real number. */
+    rpgDeclinedCap: RPG_DECLINED_CAP,
     emptyContinuity: emptyContinuity, normalizeContinuity: normalizeContinuity,
     /* v1.39.104: chat facts keep a history, the same way a world's do */
     chatFactObjects: chatFactObjects, currentChatFacts: currentChatFacts,

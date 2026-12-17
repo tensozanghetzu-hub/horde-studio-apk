@@ -1,3 +1,19 @@
+## v1.48.51 — published
+
+**A refusal now holds for the whole chat that made it.** The v1.48.48 rule drops a proposal naming a
+deed the player already refused — but it reads the same `declined` list the prompt is built from, and
+that list was capped at **five**. In a chat that refuses more than five distinct deeds, the oldest
+refusal aged off the list: the filter could no longer see it and the model was no longer told not to
+offer the deed. A round-56 live export measured exactly that — six dismissals in one chat and the
+ice-bridge refusal was evicted at the old bound. v1.48.51 raises the bound to **50**, as a named
+constant `RPG_DECLINED_CAP` (exported as `API.rpgDeclinedCap`) instead of a magic literal. Still
+bounded, so the ledger cannot accrete prose forever, but no chat refuses fifty distinct deeds, so a
+refusal holds for its chat. `tests/rpg-status-test.js` checks the round-56 case itself: the oldest of
+six refusals — the one the old cap evicted — is still enforced by the filter and still named on the
+REFUSED line; sixty declines hold exactly fifty, with the entry at the eviction edge still held. The
+mutation harness's two stale anchors were refreshed with the source. **Settings → App updates →
+Check for update.**
+
 ## v1.48.50 — published
 
 **Replace a character card in place, so a running chat continues on the fixed card.** The round-55

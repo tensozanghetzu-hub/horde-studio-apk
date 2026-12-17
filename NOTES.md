@@ -1,5 +1,17 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.51 — published
+
+**A refusal now holds for the whole chat that made it.** The v1.48.48 refused-deed filter reads the
+same `declined` list the prompt is built from, and that list was capped at five — so in a chat that
+refused more than five distinct deeds, the oldest refusal aged off the list and stopped being held
+(and stopped being told to the model). Round-56's live export measured it: six dismissals, the
+ice-bridge refusal evicted at the old bound. v1.48.51 raises the bound to **50** as the named
+constant `RPG_DECLINED_CAP` (exported as `API.rpgDeclinedCap`): still bounded, but a refusal now holds
+for the chat it happened in. `tests/rpg-status-test.js` asserts the round-56 case (the oldest of six
+refusals is still enforced and still named) and the bound itself (60 declines → 50 held, eviction
+edge enforced). Mutation-harness anchors refreshed. **Settings → App updates → Check for update.**
+
 ## v1.48.50 — published
 
 **Replace a character card in place, so a running chat continues on the fixed card.** Import always
