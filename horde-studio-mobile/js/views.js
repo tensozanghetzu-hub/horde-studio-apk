@@ -28,11 +28,19 @@
     var p = (Store.personas || []).find(function (x) { return x.id === id; });
     return (p && p.avatar) || '';
   }
-  function pickFile(accept) {
+  /* v1.48.52: with `multiple`, the picker resolves the whole selection as an
+     array, so a batch import can queue every picked card file. Without it, the
+     behavior every other caller depends on is unchanged: the first file, or
+     undefined when nothing was picked. */
+  function pickFile(accept, multiple) {
     return new Promise(function (resolve) {
       var inp = document.createElement('input');
       inp.type = 'file'; inp.accept = accept;
-      inp.onchange = function () { resolve(inp.files && inp.files[0]); };
+      if (multiple) inp.multiple = true;
+      inp.onchange = function () {
+        if (multiple) { resolve(inp.files ? Array.prototype.slice.call(inp.files) : []); }
+        else { resolve(inp.files && inp.files[0]); }
+      };
       inp.click();
     });
   }

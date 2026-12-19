@@ -1,3 +1,18 @@
+## v1.48.52 — published
+
+**Import several character cards at once — one picker, the usual prompt, accepted one by one.** A new
+**"Import multiple card files"** action beside "Import character card" in the Cast menu opens the file
+picker with multi-select on: pick as many card files (`.json`/`.png`) as you like at once, and the app
+queues them. Each file gets the exact per-card Import prompt the single import shows — persona
+preview, lorebook and intro notes, Cancel/Import — in the order picked, each labeled with its place in
+the run ("card 2 of 4"), so you accept them one by one without running import per file. The batch
+navigates to the character list once at the end and toasts the count. **Nothing is guessed or
+silently dropped:** cancelling a card stops the batch and reports how many files were left, writing
+nothing; a file that cannot be read fails the run with the usual error without touching the files
+after it; and a picked file that itself holds several cards keeps the existing bulk-import path, with
+the queue continuing to the next file. New suite `tests/card-batch-import-test.js` 32/0; full sweep
+green. **Settings → App updates → Check for update.**
+
 ## v1.48.51 — published
 
 **A refusal now holds for the whole chat that made it.** The v1.48.48 rule drops a proposal naming a

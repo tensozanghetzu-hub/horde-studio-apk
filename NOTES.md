@@ -1,5 +1,15 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.52 — published
+
+**Import several character cards at once.** The Cast menu gains **"Import multiple card files"**:
+pick several card files in one picker and the app queues them, showing the usual per-card Import
+prompt for each — in order, each labeled "card i of n" — so the player accepts them one by one
+instead of importing per file. Cancel stops the batch (reported, nothing written); an unreadable file
+fails the run without touching the rest; a file holding several cards keeps the bulk path and the
+queue continues. New suite `tests/card-batch-import-test.js` 32/0; full sweep green. **Settings →
+App updates → Check for update.**
+
 ## v1.48.51 — published
 
 **A refusal now holds for the whole chat that made it.** The v1.48.48 refused-deed filter reads the

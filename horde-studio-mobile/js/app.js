@@ -770,12 +770,19 @@
 
   /* One card -> the preview sheet -> in. The sheet says plainly whether a
      lorebook and alternate intros came along, so a missing pill is never
-     mistaken for a book that failed to import. */
-  App.previewImport = function (card) {
+     mistaken for a book that failed to import.
+     v1.48.52: `batch` = {index, total} marks this prompt as one step of a
+     multi-file import. The prompt is the one the player already knows — the
+     batch adds only a progress line and keeps the sheet in place (the batch
+     navigates once at the end) — and cancelling stops the whole batch. */
+  App.previewImport = function (card, batch) {
     return App.prepareImportedCharacter(card).then(function (c) {
       return UI.sheet({
         title: 'Import "' + (c.name || 'character') + '"',
-        body: '<p style="margin:0 0 8px;color:var(--muted);font-size:13.5px">' +
+        body: (batch
+          ? '<div class="hint" style="margin:0 0 8px">Batch import — card <b>' + batch.index + '</b> of <b>' + batch.total + '</b>. Cancel stops the batch.</div>'
+          : '') +
+          '<p style="margin:0 0 8px;color:var(--muted);font-size:13.5px">' +
           esc((c.persona || '').slice(0, 260)) + (c.persona && c.persona.length > 260 ? '…' : '') + '</p>' +
           /* v1.39.11: say it plainly either way — a missing pill was
              indistinguishable from a book that failed to import */
@@ -799,7 +806,14 @@
         ]
       }).then(function (res) {
         if (!res) return;
-        return Store.putCharacter(res).then(function () { App.go('characters'); UI.toast('Imported ' + res.name); });
+        return Store.putCharacter(res).then(function () {
+          if (batch) { UI.toast('Imported ' + res.name, 2500); }
+          else { App.go('characters'); UI.toast('Imported ' + res.name); }
+          /* v1.48.52: resolve the imported character, so a batch driver can tell
+             an accepted card from a cancelled one (both used to resolve to
+             undefined). */
+          return res;
+        });
       });
     });
   };
@@ -923,6 +937,48 @@
         if (!cards || !cards.length) throw new Error('No character found in that file');
         return cards.length === 1 ? App.previewImport(cards[0]) : App.importMany(cards);
       }).catch(function (e) { UI.toast('Import failed: ' + e.message, 4000); });
+    });
+  };
+
+  /* v1.48.52: import several card files in one picker. The queue shows the
+     usual one-card prompt for each file, in the order picked, so the player
+     accepts them one by one exactly as before — no "Import character card"
+     per file. Cancel on a card stops the batch (reported, not silent), and a
+     single file picked by this path behaves like the ordinary import. A file
+     that itself holds several cards keeps the existing bulk path: there is no
+     per-card prompt for a bulk export, and inventing one would mean guessing
+     which card the player means. */
+  App.importCards = function () {
+    return Views.pickFile('.json,.png,application/json,image/png', true).then(function (files) {
+      if (!files || !files.length) return;
+      var total = files.length, imported = [];
+      function next(i) {
+        if (i >= total) {
+          if (imported.length) {
+            App.go('characters');
+            UI.toast('Imported ' + imported.length + ' cards from ' + total + ' files');
+          }
+          return Promise.resolve();
+        }
+        return Store.readCardsFile(files[i]).then(function (cards) {
+          if (!cards || !cards.length) throw new Error('No character found in that file');
+          if (cards.length > 1) {
+            return App.importMany(cards).then(function () {
+              imported.push.apply(imported, cards.map(function (c) { return c.name; }));
+              return next(i + 1);
+            });
+          }
+          return App.previewImport(cards[0], { index: i + 1, total: total }).then(function (res) {
+            if (!res) {
+              UI.toast('Stopped the batch — ' + (total - i - 1) + ' file(s) not imported', 4000);
+              return null;
+            }
+            imported.push(res.name);
+            return next(i + 1);
+          });
+        });
+      }
+      return next(0).catch(function (e) { UI.toast('Import failed: ' + e.message, 4000); });
     });
   };
 
@@ -6951,6 +7007,7 @@
         UI.sheet({
           title: 'Cast',
           body: '<div class="opt" data-a="import">' + icon('upload') + ' Import character card</div>' +
+                '<div class="opt" data-a="import-cards">' + icon('upload') + ' Import multiple card files</div>' +
                 '<div class="opt" data-a="import-url">' + icon('download') + ' Import from URL</div>' +
                 '<div class="opt" data-a="new">' + icon('plus') + ' New character</div>',
           onMount: function (b, close) {
@@ -6959,6 +7016,7 @@
                 close();
                 var a = el.getAttribute('data-a');
                 if (a === 'import') App.importCard();
+                else if (a === 'import-cards') App.importCards();
                 else if (a === 'import-url') App.importCardFromUrl();
                 else App.editCharacter(null);
               };
