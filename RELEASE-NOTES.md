@@ -1,3 +1,17 @@
+## v1.48.54 — published
+
+**"Import multiple card files" now works regardless of the phone's file picker.** v1.48.52's batch logic
+was correct and v1.48.53 fixed the picker input (attached to the document, `multiple` set as a content
+attribute) — but some Android WebView builds ignore `multiple` even on a properly attached input, and
+the picker then returns one file no matter what, so the action could not get past the platform. The
+action now **never depends on multi-select support**: it still tries the multi picker first, and when
+the queue drains it pauses at an **"Import more card files?"** sheet — **Add another file** keeps the
+*same* action going with another picker (one file at a time, which works on every device), **Done**
+finishes. On phones whose picker does allow multi-select, everything is picked at once and the sheet
+just closes the run. Cancelling a card pauses the run instead of ending it, and the summary counts
+every file across the whole action. The batch suite is now 48 checks, including the cancel-then-
+continue path. **Settings → App updates → Check for update.**
+
 ## v1.48.53 — published
 
 **Fix: "Import multiple card files" now actually lets you select more than one.** The batch import

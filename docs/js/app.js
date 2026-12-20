@@ -940,26 +940,27 @@
     });
   };
 
-  /* v1.48.52: import several card files in one picker. The queue shows the
+  /* v1.48.52: import several card files in one action. The queue shows the
      usual one-card prompt for each file, in the order picked, so the player
      accepts them one by one exactly as before — no "Import character card"
-     per file. Cancel on a card stops the batch (reported, not silent), and a
-     single file picked by this path behaves like the ordinary import. A file
-     that itself holds several cards keeps the existing bulk path: there is no
-     per-card prompt for a bulk export, and inventing one would mean guessing
-     which card the player means. */
+     per file. Cancel on a card stops that file's place in the queue (reported,
+     not silent), and a single file picked by this path behaves like the
+     ordinary import. A file that itself holds several cards keeps the existing
+     bulk path: there is no per-card prompt for a bulk export, and inventing one
+     would mean guessing which card the player means.
+     v1.48.54: the multi-select picker is still tried first, but the ACTION no
+     longer depends on the platform honoring `multiple` — some Android WebView
+     builds ignore it even on an attached input, and the picker then returns one
+     file no matter what. After the queue drains, the run pauses at an "Import
+     more card files?" sheet: Add another file keeps the same action going with
+     another picker (which always works, single-file, everywhere), Done finishes.
+     On a platform that does honor multiple, the player picks everything at
+     once and the sheet is just the polite way to close the run. */
   App.importCards = function () {
-    return Views.pickFile('.json,.png,application/json,image/png', true).then(function (files) {
-      if (!files || !files.length) return;
-      var total = files.length, imported = [];
+    var total = 0, imported = [];
+    function runQueue(files) {
       function next(i) {
-        if (i >= total) {
-          if (imported.length) {
-            App.go('characters');
-            UI.toast('Imported ' + imported.length + ' cards from ' + total + ' files');
-          }
-          return Promise.resolve();
-        }
+        if (i >= files.length) return Promise.resolve();
         return Store.readCardsFile(files[i]).then(function (cards) {
           if (!cards || !cards.length) throw new Error('No character found in that file');
           if (cards.length > 1) {
@@ -970,7 +971,7 @@
           }
           return App.previewImport(cards[0], { index: i + 1, total: total }).then(function (res) {
             if (!res) {
-              UI.toast('Stopped the batch — ' + (total - i - 1) + ' file(s) not imported', 4000);
+              UI.toast('Skipped this card — the batch pauses here', 4000);
               return null;
             }
             imported.push(res.name);
@@ -978,8 +979,38 @@
           });
         });
       }
-      return next(0).catch(function (e) { UI.toast('Import failed: ' + e.message, 4000); });
-    });
+      return next(0);
+    }
+    function finish() {
+      if (imported.length) {
+        App.go('characters');
+        UI.toast('Imported ' + imported.length +
+          (imported.length === 1 ? ' card from ' : ' cards from ') +
+          total + (total === 1 ? ' file' : ' files'));
+      }
+    }
+    function step() {
+      return Views.pickFile('.json,.png,application/json,image/png', true).then(function (files) {
+        if (!files || !files.length) return null;
+        total += files.length;
+        return runQueue(files).then(function () {
+          return UI.sheet({
+            title: 'Import more card files?',
+            body: '<div class="hint">' + imported.length + ' card(s) imported so far in this run. ' +
+              'Choose <b>Add another file</b> to keep going with the same import — you stay in this one action the whole time.</div>',
+            actions: [
+              { label: 'Done', cls: 'primary', value: 'done' },
+              { label: 'Add another file', cls: 'ghost', value: 'more' }
+            ]
+          }).then(function (v) {
+            if (v === 'more') return step();
+            finish();
+            return null;
+          });
+        });
+      });
+    }
+    return step().catch(function (e) { UI.toast('Import failed: ' + e.message, 4000); });
   };
 
   /* v1.39.54: Sillytavern-style "External Import" — paste a character page

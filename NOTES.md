@@ -1,5 +1,14 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.54 — published
+
+**"Import multiple card files" no longer depends on the platform's multi-select.** Some Android WebView
+builds ignore `multiple` even on an attached input, so the picker returns one file regardless. The
+action now tries the multi picker first, then pauses at an "Import more card files?" sheet: **Add
+another file** continues the *same* action with another picker (works everywhere, one file at a time),
+**Done** finishes. Cancelling a card pauses rather than ends the run; the summary counts every file.
+Batch suite 48/0; full sweep green. **Settings → App updates → Check for update.**
+
 ## v1.48.53 — published
 
 **Fix: the multi-select in "Import multiple card files".** v1.48.52's batch logic was correct, but
