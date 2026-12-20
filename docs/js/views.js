@@ -31,16 +31,30 @@
   /* v1.48.52: with `multiple`, the picker resolves the whole selection as an
      array, so a batch import can queue every picked card file. Without it, the
      behavior every other caller depends on is unchanged: the first file, or
-     undefined when nothing was picked. */
+     undefined when nothing was picked.
+     v1.48.52 (fix): the input is attached to the document before it is clicked,
+     and `multiple` is written as a content attribute as well as the IDL
+     property. Android WebView builds open the picker from a detached input fine
+     for a SINGLE file, but the system picker then ignores `multiple` — the
+     selection came back one file no matter what. Attached, the multi-select is
+     honored. The guard keeps callers without a real document body (the node
+     harnesses) working unchanged. */
   function pickFile(accept, multiple) {
     return new Promise(function (resolve) {
       var inp = document.createElement('input');
       inp.type = 'file'; inp.accept = accept;
-      if (multiple) inp.multiple = true;
+      if (multiple) { inp.multiple = true; inp.setAttribute('multiple', ''); }
       inp.onchange = function () {
+        try { if (inp.parentNode) inp.parentNode.removeChild(inp); } catch (e) { /* gone */ }
         if (multiple) { resolve(inp.files ? Array.prototype.slice.call(inp.files) : []); }
         else { resolve(inp.files && inp.files[0]); }
       };
+      try {
+        if (document.body && inp.parentNode !== document.body) {
+          inp.style.display = 'none';
+          document.body.appendChild(inp);
+        }
+      } catch (e) { /* no real body: click detached, as before */ }
       inp.click();
     });
   }

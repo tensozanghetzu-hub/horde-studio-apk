@@ -1,3 +1,15 @@
+## v1.48.53 — published
+
+**Fix: "Import multiple card files" now actually lets you select more than one.** The batch import
+in v1.48.52 was correct in its logic, but the Android WebView file picker ignored the `multiple`
+attribute when the input element was created and clicked without being part of the page — every
+selection came back as a single file, so the queue only ever had one card. The picker input is now
+attached to the document before it is clicked and carries `multiple` as a content attribute in
+addition to the property, which is what the system picker honors; the input is removed again once a
+selection lands. A new test drives the real `pickFile` against a stub DOM and pins both the
+attachment and the content attribute, alongside the existing 41-check batch suite. **Settings →
+App updates → Check for update.**
+
 ## v1.48.52 — published
 
 **Import several character cards at once — one picker, the usual prompt, accepted one by one.** A new

@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.52
+# Horde Studio — Mobile (Android) · v1.48.53
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,7 +6,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.52](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.53](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
@@ -121,6 +121,8 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > **v1.48.51 closes the one gap the v1.48.48 rule could not hold.** A refusal is only enforced for as long as it stays on the declined list, and that list was capped at five — so in a chat that refuses more than five distinct deeds, the oldest refusal aged off the list, the refusal filter could no longer see it, and the model was no longer told not to offer the deed. A round-56 live export measured exactly that: six dismissals in one chat and the ice-bridge refusal was evicted at the old bound. The bound is now 50, named as `RPG_DECLINED_CAP` and exported so the tests assert against the real number — still bounded, so the ledger cannot accrete prose forever, but no chat refuses fifty distinct deeds, so a refusal now holds for the chat it happened in. **v1.48.51 needs no reinstall: ⋮ → App updates → Check for update.**
 
 > **v1.48.52 imports several card files in one picker.** The Cast menu gains **Import multiple card files**: pick as many `.json`/`.png` cards as you like in a single file selection, and the app queues them — each one gets the exact per-card **Import** prompt you already know (persona preview, lorebook/intro notes, Cancel/Import), one after another, so you accept them one by one instead of running import per file. The batch labels each prompt with its place in the run (card 2 of 4), navigates once at the end, and reports the count. Cancel on a card stops the batch and says how many files were left, writing nothing; a file that can't be read fails the run without touching the files after it; and a picked file that itself holds several cards keeps the existing bulk import, with the queue continuing. **v1.48.52 needs no reinstall: ⋮ → App updates → Check for update.**
+
+> **v1.48.53 fixes the multi-select in "Import multiple card files."** The batch import shipped in v1.48.52 worked in the logic but the Android WebView file picker ignored `multiple` when the input was created and clicked without being part of the page — the picker came back a single file no matter what. The picker input is now attached to the document before it is clicked and carries `multiple` as a content attribute as well as the property, which is what the system picker honors; the input is removed again once a selection lands. Verified by a test that drives the real picker against a stub DOM and pins both properties. **v1.48.53 needs no reinstall: ⋮ → App updates → Check for update.**
 
 **v1.48.47 is a small correctness round found by tooling, not by a report:** a linter sweep of the shipped code found a duplicated `rpgStatusProposal` key in the chat-import path — the first assignment was silently shadowed by the second, so it was dead weight and a trap (an edit to it would never reach the restored rows). The shadowed line is gone; the surviving definition already carried the same clamp plus the applied/dismissed state fallback, so behavior is unchanged and the battery is green.
 

@@ -1,5 +1,14 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.53 — published
+
+**Fix: the multi-select in "Import multiple card files".** v1.48.52's batch logic was correct, but
+the Android WebView picker ignored `multiple` on an input that was created and clicked detached —
+selections came back one file at a time. The input is now attached to the document before the click
+and sets `multiple` as a content attribute as well as the property; it is removed once the selection
+lands. New test pins both against a stub DOM; batch suite 41/0, full sweep green. **Settings → App
+updates → Check for update.**
+
 ## v1.48.52 — published
 
 **Import several character cards at once.** The Cast menu gains **"Import multiple card files"**:

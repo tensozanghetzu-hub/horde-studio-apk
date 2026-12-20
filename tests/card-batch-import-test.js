@@ -218,6 +218,75 @@ same('only the bad file was attempted', reads, ['bad.json']);
 same('nothing was written', puts, []);
 ok('the usual failure toast is shown', /Import failed: That file is not a character card/.test(lastToast || ''), lastToast);
 
+console.log('\n8 — the real pickFile honors multiple (the WebView fix)');
+
+/* views.js is loaded here against a stub DOM, because the WebView picker bug
+   was in pickFile itself: the input must be attached to the document and carry
+   `multiple` as a content attribute for the system picker to allow a multi
+   selection. These are the two properties that fix it, pinned directly. */
+var sbV = {
+  console: console, JSON: JSON, Math: Math, Date: Date, Promise: Promise, Object: Object,
+  Array: Array, String: String, Number: Number, Boolean: Boolean, RegExp: RegExp, Error: Error,
+  setTimeout: setTimeout, clearTimeout: clearTimeout, isNaN: isNaN, parseFloat: parseFloat, parseInt: parseInt,
+  Uint8Array: Uint8Array, DataView: DataView, TextEncoder: TextEncoder, TextDecoder: TextDecoder,
+  atob: atob, btoa: btoa,
+  localStorage: { getItem: function () { return null; }, setItem: function () {}, removeItem: function () {} },
+  location: { hostname: 'localhost', origin: 'http://localhost', href: 'http://localhost/' },
+  navigator: { userAgent: 'node' },
+  fetch: function () { return Promise.reject(new Error('offline')); },
+  UI: { esc: function (v) { return String(v == null ? '' : v); }, md: function (v) { return String(v || ''); }, icon: function () { return ''; } },
+  document: {
+    querySelector: function () { return null; }, querySelectorAll: function () { return []; },
+    addEventListener: function () {}
+  }
+};
+var vBody = {
+  children: [],
+  appendChild: function (el) { el.parentNode = vBody; vBody.children.push(el); },
+  removeChild: function (el) {
+    var i = vBody.children.indexOf(el);
+    if (i >= 0) vBody.children.splice(i, 1);
+    el.parentNode = null;
+  }
+};
+sbV.document.body = vBody;
+function fakeInput() {
+  return {
+    type: '', accept: '', multiple: false, files: [], onchange: null, parentNode: null, style: {},
+    setAttribute: function (k, v) { this['attr_' + k] = v; },
+    click: function () { fakeInput.clicks = (fakeInput.clicks || 0) + 1; }
+  };
+}
+sbV.document.createElement = function () { return fakeInput(); };
+sbV.window = sbV; sbV.global = sbV;
+vm.runInNewContext(fs.readFileSync(path.join(JS, 'views.js'), 'utf8'), sbV, { filename: 'views.js' });
+var V = sbV.Views;
+
+fakeInput.clicks = 0;
+var batchP = V.pickFile('.json,.png', true);
+same('the picker clicked once', fakeInput.clicks, 1);
+ok('the input was attached to the document', vBody.children.length === 1 && vBody.children[0].parentNode === vBody,
+  'the input is detached — the WebView picker ignores multiple on a detached input');
+ok('multiple is set as the IDL property', vBody.children[0].multiple === true, String(vBody.children[0].multiple));
+ok('and as a content attribute', vBody.children[0].attr_multiple === '', 'the content attribute is missing');
+var picked = vBody.children[0];
+picked.files = [{ name: 'a.json' }, { name: 'b.json' }];
+picked.onchange();
+var batchFiles = await batchP;
+same('every picked file resolves, in order', batchFiles.map(function (f) { return f.name; }), ['a.json', 'b.json']);
+ok('and the input is cleaned up after the selection', picked.parentNode === null, 'the input is left in the document');
+
+fakeInput.clicks = 0;
+vBody.children.length = 0;
+var singleP = V.pickFile('.json');
+same('the single picker still clicks once', fakeInput.clicks, 1);
+ok('the single picker sets no multiple attribute',
+  !vBody.children[0].multiple && vBody.children[0].attr_multiple === undefined, 'single mode changed');
+var picked1 = vBody.children[0];
+picked1.files = [{ name: 'a.json' }, { name: 'b.json' }];
+picked1.onchange();
+same('the single picker still resolves the first file', (await singleP) && (await singleP).name, 'a.json');
+
 console.log('\n' + (fail ? 'FAILED — ' + pass + ' passed, ' + fail + ' failed' : 'ok — ' + pass + ' passed, 0 failed'));
 process.exit(fail ? 1 : 0);
 }
