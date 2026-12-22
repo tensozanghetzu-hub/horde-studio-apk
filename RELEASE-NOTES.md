@@ -1,3 +1,19 @@
+## v1.48.55 — published
+
+**"Import multiple card files" now has its own picker window — the system file dialog cannot be relied on for a
+multi-select.** v1.48.52 shipped the batch queue and v1.48.53 fixed the picker input, but some Android WebView
+builds ignore `multiple` outright, so the platform picker hands back exactly one file no matter what. Per the
+player's request, the action now opens **a window of the app's own**: a checkable list over the phone's internal
+storage (folders first, a breadcrumb to move through the folders, a check ✅ on every file you want, **Select
+all** for the visible files), and an **Import** button that hands every checked file to the familiar per-card
+accept prompt, one by one, in the order checked. The window runs on two new native bridge jobs — `listFiles` and
+`readFileBytes` — confined to the shared-storage root, with `READ_EXTERNAL_STORAGE` requested at runtime; files
+come back as real `File` objects, so the existing card reader and the bulk path are untouched. Cancel still stops
+the batch with a report, a file that itself holds several cards keeps the bulk import, and the summary counts
+cards and files. An APK whose native bridge predates the window falls back to the system picker inside one action
+with the add-more pause, so nothing breaks. New suite `tests/card-picker-test.js` (36 checks) drives the real
+window against a stub DOM and bridge. **Settings → App updates → Check for update.**
+
 ## v1.48.54 — published
 
 **"Import multiple card files" now works regardless of the phone's file picker.** v1.48.52's batch logic

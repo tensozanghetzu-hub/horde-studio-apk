@@ -1,5 +1,16 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.55 — published
+
+**"Import multiple card files" gets its own picker window.** The system file dialog ignores `multiple` on some
+Android WebView builds, so the action now opens an in-app window: a checkable list over internal storage (folders
+first, breadcrumb navigation, ✅ per file, Select all) and an Import button that hands every checked file to the
+usual per-card accept prompt in check order. Built on two new native bridge jobs, `listFiles` / `readFileBytes`,
+confined to the storage root, with runtime READ_EXTERNAL_STORAGE; files arrive as real File objects, so the card
+reader and bulk path are unchanged. Older APKs (no bridge) fall back to the system picker inside one action with
+the add-more pause. New suite `tests/card-picker-test.js` 36/0; batch suite 45/0; full sweep green. **Settings →
+App updates → Check for update.**
+
 ## v1.48.54 — published
 
 **"Import multiple card files" no longer depends on the platform's multi-select.** Some Android WebView

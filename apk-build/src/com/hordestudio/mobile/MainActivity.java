@@ -41,7 +41,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -167,10 +171,20 @@ public class MainActivity extends Activity {
         bridge = new NativeBridge();
         web.addJavascriptInterface(bridge, "HSAndroid");
 
+        /* v1.48.55: the in-app card picker lists the phone's storage through the
+           bridge, which needs read access to shared storage. Pre-29 a grant of
+           WRITE_EXTERNAL_STORAGE implies READ; from 29 on READ is its own
+           permission, so ask for both in one dialog where each is still real. */
+        List<String> perms = new ArrayList<String>();
         if (Build.VERSION.SDK_INT < 29 &&
                 checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_PERM);
+            perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
         }
+        if (Build.VERSION.SDK_INT >= 23 &&
+                checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+        if (!perms.isEmpty()) requestPermissions(perms.toArray(new String[0]), REQ_PERM);
 
         if (savedInstanceState == null) {
             web.loadUrl("http://" + APP_HOST + "/index.html");
@@ -885,6 +899,135 @@ public class MainActivity extends Activity {
                     } finally {
                         if (in != null) try { in.close(); } catch (IOException ignored) { }
                         if (c != null) c.disconnect();
+                    }
+                }
+            }).start();
+            return job.id;
+        }
+
+        /* ---- in-app card picker (v1.48.55) ----
+         * The system file dialog on some WebView builds will not offer a
+         * multi-select even when the page asks for it, so "Import multiple card
+         * files" ships its own window instead of the system picker. These two
+         * jobs are what that window runs on: list a folder of shared storage,
+         * and read the bytes of a file the user checked. Both are confined to
+         * the external storage root — a path from outside it is refused, so the
+         * page can never be steered anywhere else by a crafted path. */
+
+        /** The shared-storage root the picker is confined to. */
+        private String rootPath() {
+            try {
+                return Environment.getExternalStorageDirectory().getAbsolutePath();
+            } catch (Exception e) {
+                return "/";
+            }
+        }
+
+        /** A path for the picker, normalized under the storage root, or null when
+         *  it points outside. A bare or empty path means the root itself. */
+        private String underRoot(String p, String root) {
+            String s = (p == null || p.trim().isEmpty() || "/".equals(p.trim())) ? root : p.trim();
+            String clean = s.endsWith("/") && s.length() > 1 ? s.substring(0, s.length() - 1) : s;
+            if (!clean.equals(root) && !clean.startsWith(root + "/")) return null;
+            return clean;
+        }
+
+        /** List one folder of shared storage: a JSON map of root/path/entries,
+         *  directories first, each entry {name, path, dir, size}. Returns a job id. */
+        @JavascriptInterface
+        public int listFiles(final String dirPath) {
+            final Job job = newJob();
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        final String root = rootPath();
+                        String p = underRoot(dirPath, root);
+                        if (p == null) { jobFail(job, "That path is outside the phone's storage"); return; }
+                        File dir = new File(p);
+                        if (!dir.isDirectory()) { jobFail(job, "That folder no longer exists"); return; }
+                        File[] kids = dir.listFiles();
+                        if (kids == null) {
+                            jobFail(job, "This phone will not let the app read that folder — grant storage access in Android settings, then try again");
+                            return;
+                        }
+                        final int CAP = 800;
+                        boolean truncated = kids.length > CAP;
+                        if (truncated) kids = Arrays.copyOf(kids, CAP);
+                        Arrays.sort(kids, new Comparator<File>() {
+                            @Override public int compare(File a, File b) {
+                                boolean ad = a.isDirectory(), bd = b.isDirectory();
+                                if (ad != bd) return ad ? -1 : 1;
+                                return a.getName().toLowerCase(Locale.US)
+                                        .compareTo(b.getName().toLowerCase(Locale.US));
+                            }
+                        });
+                        StringBuilder sb = new StringBuilder();
+                        sb.append('{').append(Q).append("root").append(Q).append(':').append(Q)
+                                .append(jsonString(root)).append(Q)
+                                .append(',').append(Q).append("path").append(Q).append(':').append(Q)
+                                .append(jsonString(p)).append(Q)
+                                .append(',').append(Q).append("truncated").append(Q).append(':')
+                                .append(truncated)
+                                .append(',').append(Q).append("entries").append(Q).append(':').append('[');
+                        for (int i = 0; i < kids.length; i++) {
+                            File k = kids[i];
+                            if (i > 0) sb.append(',');
+                            sb.append('{').append(Q).append("name").append(Q).append(':').append(Q)
+                                    .append(jsonString(k.getName())).append(Q)
+                                    .append(',').append(Q).append("path").append(Q).append(':').append(Q)
+                                    .append(jsonString(k.getAbsolutePath())).append(Q)
+                                    .append(',').append(Q).append("dir").append(Q).append(':')
+                                    .append(k.isDirectory())
+                                    .append(',').append(Q).append("size").append(Q).append(':')
+                                    .append(k.isDirectory() ? 0L : k.length())
+                                    .append('}');
+                        }
+                        sb.append(']').append('}');
+                        jobDone(job, sb.toString());
+                    } catch (Exception e) {
+                        String msg = e.getMessage();
+                        jobFail(job, (msg == null || msg.isEmpty()) ? e.toString() : msg);
+                    }
+                }
+            }).start();
+            return job.id;
+        }
+
+        /** Read one file the picker selected, as base64 in the job result so the
+         *  web UI can build a File for the importer. Returns a job id. */
+        @JavascriptInterface
+        public int readFileBytes(final String filePath) {
+            final Job job = newJob();
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        String root = rootPath();
+                        String p = underRoot(filePath, root);
+                        if (p == null) { jobFail(job, "That path is outside the phone's storage"); return; }
+                        File f = new File(p);
+                        if (!f.isFile()) { jobFail(job, "That file is gone or was moved"); return; }
+                        long len = f.length();
+                        if (len > 30L * 1024 * 1024) {
+                            jobFail(job, "That card file is too large to import (over 30 MB)");
+                            return;
+                        }
+                        ByteArrayOutputStream bos = new ByteArrayOutputStream((int) Math.min(len, 1 << 20));
+                        FileInputStream in = null;
+                        try {
+                            in = new FileInputStream(f);
+                            byte[] buf = new byte[16384];
+                            int n;
+                            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                        } finally {
+                            if (in != null) try { in.close(); } catch (IOException ignored) { }
+                        }
+                        String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+                        jobDone(job, "{" + Q + "name" + Q + ":" + Q + jsonString(f.getName()) + Q
+                                + "," + Q + "size" + Q + ":" + len
+                                + "," + Q + "base64" + Q + ":" + Q + b64 + Q + "}");
+                    } catch (Exception e) {
+                        String msg = e.getMessage();
+                        jobFail(job, (msg == null || msg.isEmpty()) ? e.toString() : msg);
                     }
                 }
             }).start();

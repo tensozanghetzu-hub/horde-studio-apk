@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hordestudio.mobile"
-    android:versionCode="258"
-    android:versionName="1.48.54">
+    android:versionCode="259"
+    android:versionName="1.48.55">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+    <!-- v1.48.55: the in-app card picker lists shared storage through the bridge.
+         Asked for at runtime on API 23+; pre-29 a grant of WRITE implies READ. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <!-- lets the update screen install a newer APK of itself. This is the permission
          Play Protect warns about; it is kept on purpose, at the user's request. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

@@ -67,6 +67,323 @@
     });
   }
 
+  /* ---- in-app card picker (v1.48.55) -------------------------------------
+   * The system file dialog on some Android WebView builds ignores `multiple`
+   * even on an attached input, so "Import multiple card files" cannot rely on
+   * it for a multi-select. This is the app's own window instead: the native
+   * bridge lists shared storage, the page renders a checkable folder list, and
+   * Import hands the checked files to the usual per-card prompt. Every DOM
+   * node is built with createElement (not innerHTML) so the list stays
+   * testable, and names go in via textContent. */
+
+  function nativeBridge() {
+    try { return global.HSAndroid || null; } catch (e) { return null; }
+  }
+
+  /** Poll a native background job to completion. Mirrors the update screen's
+   *  own poller, which is private to update.js. */
+  function nativeJob(start) {
+    return new Promise(function (resolve, reject) {
+      var id;
+      try { id = start(); } catch (e) { reject(e); return; }
+      if (!id) { reject(new Error('This build cannot read the phone storage')); return; }
+      var tries = 0;
+      var timer = setInterval(function () {
+        var st;
+        try { st = JSON.parse(nativeBridge().jobStatus(id)); }
+        catch (e) { clearInterval(timer); reject(new Error('Lost track of the storage read')); return; }
+        if (st.state === 'done') { clearInterval(timer); resolve(st.result); }
+        else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.message || 'Could not read storage')); }
+        else if (++tries > 400) { clearInterval(timer); reject(new Error('Reading storage took too long')); }
+      }, 250);
+    });
+  }
+
+  function b64ToU8(b64) {
+    var bin = atob(b64 || '');
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /** A storage listing: {root, path, truncated, entries:[{name,path,dir,size}]}. */
+  function listDir(path) {
+    return nativeJob(function () { return nativeBridge().listFiles(path || ''); })
+      .then(function (body) { return JSON.parse(body); });
+  }
+
+  /** One checked file as a real File, built from the base64 the bridge read. */
+  function readPickedFile(entry) {
+    return nativeJob(function () { return nativeBridge().readFileBytes(entry.path); })
+      .then(function (body) {
+        var o = JSON.parse(body);
+        var bytes = b64ToU8(o.base64);
+        var f;
+        try { f = new File([bytes], o.name || entry.name); }
+        catch (e) { f = new Blob([bytes]); }
+        if (!f) throw new Error('Could not build the file for import');
+        return f;
+      });
+  }
+
+  function humanSize(n) {
+    if (n == null || isNaN(n)) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function isCardFileName(name) {
+    return /\.(json|png)$/i.test(name || '');
+  }
+
+  /** The fallback for an APK whose native bridge predates the picker: the
+   *  system picker one file at a time inside one action, with the add-more
+   *  pause so it is still a single run. Returns the chosen files, or null. */
+  function cardPickerFallback() {
+    var total = 0, chosen = [];
+    function step() {
+      return Views.pickFile('.json,.png,application/json,image/png', true).then(function (files) {
+        if (!files || !files.length) return null;
+        chosen = chosen.concat(files);
+        total += files.length;
+        return UI.sheet({
+          title: 'Import more card files?',
+          body: '<div class="hint">' + chosen.length + ' file(s) chosen so far in this run. ' +
+            '<b>Add another file</b> keeps the same import going — you stay in this one action.</div>',
+          actions: [
+            { label: 'Done', cls: 'primary', value: 'done' },
+            { label: 'Add another file', cls: 'ghost', value: 'more' }
+          ]
+        }).then(function (v) {
+          if (v === 'more') return step();
+          return chosen;
+        });
+      });
+    }
+    return step().then(function (f) { return f || null; });
+  }
+
+  /** The in-app window: a checkable list over the phone's storage.
+   *  Resolves with the checked files in the order they were checked, or null
+   *  when the user cancels or a read fails. */
+  function cardPicker() {
+    var nb = nativeBridge();
+    if (!nb || typeof nb.listFiles !== 'function' || typeof nb.readFileBytes !== 'function') {
+      return cardPickerFallback();
+    }
+    var state = { root: '', path: '', entries: [], selected: {}, order: [], busy: false };
+    var ctx = { bodyEl: null, closeSheet: null };
+
+    function entries() { return state.entries; }
+
+    function render() {
+      var bodyEl = ctx.bodyEl;
+      if (!bodyEl) return;
+      bodyEl.innerHTML = '';
+
+      /* toolbar: breadcrumb, up, select-all, count */
+      var bar = document.createElement('div');
+      bar.className = 'picker-bar';
+      var crumb = document.createElement('div');
+      crumb.className = 'picker-crumb';
+      /* the root itself may be a multi-segment path (/storage/emulated/0):
+         collapse all of it under a single "Storage" label and show only the
+         segments below it */
+      var rel = state.root && state.path && state.path.indexOf(state.root) === 0
+        ? state.path.slice(state.root.length).replace(/^\/+/, '') : '';
+      var parts = rel ? rel.split('/').filter(Boolean) : [];
+      var shown = ['Storage'].concat(parts);
+      shown.forEach(function (seg, i) {
+        if (i > 0) {
+          var sep = document.createElement('span');
+          sep.className = 'picker-sep';
+          sep.textContent = '›';
+          crumb.appendChild(sep);
+        }
+        var segBtn = document.createElement('button');
+        segBtn.className = 'picker-crumb-seg' + (i === shown.length - 1 ? ' on' : '');
+        segBtn.textContent = seg;
+        (function (target) {
+          segBtn.onclick = function () { navigate(target); };
+        })(i === 0 ? '' : state.root + '/' + parts.slice(0, i).join('/'));
+        crumb.appendChild(segBtn);
+      });
+      bar.appendChild(crumb);
+
+      var up = document.createElement('button');
+      up.className = 'picker-up';
+      up.textContent = '↑';
+      up.onclick = function () {
+        var parent = state.path && state.path !== state.root
+          ? state.path.substring(0, Math.max(0, state.path.lastIndexOf('/'))) : '';
+        navigate(parent);
+      };
+      bar.appendChild(up);
+
+      var selectAll = document.createElement('button');
+      selectAll.className = 'picker-all';
+      var files = entries().filter(function (e) { return !e.dir; });
+      var allOn = files.length > 0 && files.every(function (e) { return state.selected[e.path]; });
+      selectAll.textContent = allOn ? 'Clear' : 'Select all';
+      selectAll.onclick = function () {
+        if (allOn) {
+          state.order = [];
+          state.selected = {};
+        } else {
+          files.forEach(function (e) {
+            if (!state.selected[e.path]) { state.selected[e.path] = true; state.order.push(e.path); }
+          });
+        }
+        render();
+      };
+      bar.appendChild(selectAll);
+
+      var count = document.createElement('span');
+      count.className = 'picker-count';
+      count.textContent = state.order.length + (state.order.length === 1 ? ' checked' : ' checked');
+      bar.appendChild(count);
+      bodyEl.appendChild(bar);
+
+      /* the list */
+      var list = document.createElement('div');
+      list.className = 'picker-list';
+      if (state.busy) {
+        var busyRow = document.createElement('div');
+        busyRow.className = 'picker-note';
+        busyRow.textContent = 'Reading the folder…';
+        list.appendChild(busyRow);
+      }
+      entries().forEach(function (e) {
+        var row = document.createElement('div');
+        row.className = 'picker-row' + (e.dir ? ' is-dir' : '');
+        var check = document.createElement('span');
+        check.className = 'picker-check' + (e.dir ? '' : (state.selected[e.path] ? ' on' : ''));
+        check.textContent = e.dir ? '' : (state.selected[e.path] ? '✓' : '');
+        row.appendChild(check);
+        var name = document.createElement('span');
+        name.className = 'picker-name';
+        name.textContent = e.name;
+        row.appendChild(name);
+        if (!e.dir) {
+          var size = document.createElement('span');
+          size.className = 'picker-size';
+          size.textContent = humanSize(e.size);
+          row.appendChild(size);
+        }
+        (function (entry) {
+          row.onclick = function () {
+            if (state.busy) return;
+            if (entry.dir) navigate(entry.path);
+            else toggle(entry);
+          };
+        })(e);
+        list.appendChild(row);
+      });
+      if (state.truncated) {
+        var note = document.createElement('div');
+        note.className = 'picker-note';
+        note.textContent = 'This folder has more entries than the window can show — the shown ones are what you can pick.';
+        list.appendChild(note);
+      }
+      bodyEl.appendChild(list);
+    }
+
+    function toggle(entry) {
+      if (state.selected[entry.path]) {
+        delete state.selected[entry.path];
+        state.order = state.order.filter(function (p) { return p !== entry.path; });
+      } else {
+        state.selected[entry.path] = true;
+        state.order.push(entry.path);
+      }
+      render();
+    }
+
+    function navigate(path) {
+      state.busy = true;
+      state.path = path || '';
+      render();
+      return listDir(state.path).then(function (res) {
+        state.root = res.root;
+        state.path = res.path;
+        state.entries = res.entries || [];
+        state.truncated = !!res.truncated;
+        /* a path that no longer resolves the same way keeps the run honest:
+           the breadcrumb follows whatever the bridge reports */
+        state.busy = false;
+        render();
+      }).catch(function (e) {
+        state.busy = false;
+        UI.toast(e.message || 'Could not read that folder', 4000);
+        render();
+      });
+    }
+
+    /* the Import action: validate, read the checked files, hand them back.
+       close:false keeps the window open on a rejection so the toast can land. */
+    function doImport() {
+      if (state.busy) return false;
+      if (!state.order.length) {
+        UI.toast('Select at least one card file first', 2600);
+        return false;
+      }
+      var bad = state.order.map(function (p) { return p; }).filter(function (p) {
+        var e = entries().filter(function (x) { return x.path === p; })[0];
+        return e && !isCardFileName(e.name);
+      });
+      if (bad.length) {
+        UI.toast('Only .json and .png character cards can be checked — ' +
+          bad.length + ' selected file(s) are not card files', 4000);
+        return false;
+      }
+      state.busy = true;
+      render();
+      var out = [];
+      var chain = Promise.resolve();
+      state.order.forEach(function (p) {
+        chain = chain.then(function () {
+          var e = entries().filter(function (x) { return x.path === p; })[0];
+          if (!e) return null;
+          return readPickedFile(e).then(function (f) { out.push(f); });
+        });
+      });
+      return chain.then(function () {
+        state.busy = false;
+        ctx.closeSheet(out);
+      }).catch(function (e) {
+        state.busy = false;
+        UI.toast('Import failed: ' + (e.message || 'could not read a selected file'), 4000);
+        ctx.closeSheet(null);
+      });
+    }
+
+    return UI.sheet({
+      title: 'Select card files',
+      body: '',
+      actions: [
+        { label: 'Import', cls: 'primary', close: false, onClick: doImport },
+        { label: 'Cancel', cls: 'ghost', value: null }
+      ],
+      onMount: function (bodyEl, closeSheet) {
+        ctx.bodyEl = bodyEl;
+        ctx.closeSheet = closeSheet;
+        /* keep the Import label in step with the count */
+        var actEl = document.getElementById('sheet-actions');
+        function syncLabel() {
+          if (!actEl || !actEl.children || !actEl.children.length) return;
+          var btn = actEl.children[0];
+          btn.textContent = state.busy ? 'Reading…'
+            : 'Import ' + state.order.length + (state.order.length === 1 ? ' file' : ' files');
+        }
+        var origRender = render;
+        render = function () { origRender(); syncLabel(); };
+        render();
+        navigate('');
+      }
+    }).then(function (v) { return (v && v.length) ? v : null; });
+  }
+
   /* 18.2.0: newly imported images arrive normalized — downscaled to at most
      maxDim px and re-encoded (PNG only when the picture actually has
      transparency, JPEG 0.85 otherwise). A 12 MP phone photo must not become
@@ -3700,6 +4017,9 @@
   };
 
   Views.pickFile = pickFile;
+  Views.cardPicker = cardPicker;
+  Views.listDir = listDir;
+  Views.readPickedFile = readPickedFile;
   Views.fileToDataUrl = fileToDataUrl;
   /* Cards can carry several starting scenarios (scenario_list). The editor
      shows a picker chip only when there is more than one to choose from. */

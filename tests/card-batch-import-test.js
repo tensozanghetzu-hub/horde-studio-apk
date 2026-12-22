@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-/* v1.48.52 — import several card files in one picker.
+/* v1.48.55 — import several card files in one action, driven by the app's own
+   checkable picker window (the system picker cannot be relied on for multi).
 
-   The queue shows the usual one-card prompt for each picked file, in the order
-   picked, so the player accepts them one by one without running "Import
-   character card" per file. Pinned here:
+   The window hands back every checked file, and the queue shows the usual
+   one-card prompt for each, in the order picked, so the player accepts them
+   one by one without running "Import character card" per file. Pinned here:
 
-   1. the picker is asked for a MULTIPLE selection
+   1. the batch action opens the app's card-picker window
    2. two files produce the same per-card prompt the single import shows, in
       order, each labeled with its place in the batch
    3. accepting each imports it; the batch navigates once at the end and
@@ -17,6 +18,7 @@
    6. one file behaves like the ordinary import
    7. a file that cannot be read fails the batch with the usual error, without
       touching the files after it
+   9. cancelling the picker window itself stops everything cleanly
 
    Synthetic cards only — no real card content, per the repo rule.
 
@@ -78,6 +80,11 @@ var sb = {
     md: function (v) { return String(v || ''); }
   },
   Views: {
+    /* the batch action's picker window; the test sets what it hands back */
+    cardPicker: function () {
+      pickArgs.push({ picker: 'cardPicker' });
+      return Promise.resolve(sb.Views.__cardFiles);
+    },
     pickFile: function (accept, multiple) {
       pickArgs.push({ accept: accept, multiple: multiple });
       /* __fileBatches models successive picker dialogs: each call shifts the
@@ -127,27 +134,28 @@ function reset() {
   sb.UI.__sheetValues = null;
   sb.Views.__files = [];
   sb.Views.__fileBatches = null;
+  sb.Views.__cardFiles = null;
 }
 
 async function main() {
 
-console.log('\n1 — the picker is asked for a multiple selection');
+console.log('\n1 — the batch action opens the app\'s own card-picker window');
 
 reset();
-sb.Views.__files = [{ name: 'a.json' }];
+sb.Views.__cardFiles = [{ name: 'a.json' }];
 await App.importCards();
-same('pickFile was called once', pickArgs.length, 1);
-ok('and with the card accept filter', /json/.test(pickArgs[0].accept), pickArgs[0].accept);
-ok('and the multiple flag set', pickArgs[0].multiple === true, String(pickArgs[0].multiple));
+same('the picker window was opened once', pickArgs.length, 1);
+ok('and it is the app\'s checkable window, not the system file dialog',
+  pickArgs[0].picker === 'cardPicker', JSON.stringify(pickArgs[0]));
 
 console.log('\n2 — two files show the usual per-card prompt, in order, one batch label each');
 
 reset();
-sb.Views.__files = [{ name: 'one.json' }, { name: 'two.json' }];
+sb.Views.__cardFiles = [{ name: 'one.json' }, { name: 'two.json' }];
 var reads = [];
 Store.readCardsFile = function (f) { reads.push(f.name); return Promise.resolve([v2({ name: 'Card ' + f.name })]); };
 await App.importCards();
-same('both files were read, in the order picked', reads, ['one.json', 'two.json']);
+same('both files were read, in the order the window checked them', reads, ['one.json', 'two.json']);
 var importSheets = sheets.filter(function (s) { return /^Import "/.test(s.title); });
 same('one import prompt per file', importSheets.length, 2);
 ok('the first prompt is the usual Import sheet',
@@ -163,9 +171,9 @@ ok('the prompt still says whether a lorebook came along',
   /No lorebook embedded in this card/.test(sheets[0].body), 'the lorebook line is missing');
 var actions0 = sheets[0].actions.map(function (a) { return a.label; });
 same('the actions are the usual Cancel and Import', actions0, ['Cancel', 'Import']);
-ok('the run ends at the add-more pause, not a hard stop',
-  sheets.some(function (s) { return /^Import more card files\?$/.test(s.title); }),
-  'no pause sheet after the queue drained');
+ok('the run ends after the queue — no add-more pause sheet',
+  !sheets.some(function (s) { return /^Import more card files\?$/.test(s.title); }),
+  'the run paused for another picker');
 
 console.log('\n3 — accepting each imports it; the batch navigates once and reports the count');
 
@@ -173,25 +181,24 @@ same('both cards were written', puts.map(function (c) { return c.name; }), ['Car
 same('the characters screen is opened once, at the end', goCalls, ['characters']);
 ok('the summary toast counts the batch', /Imported 2 cards from 2 files/.test(lastToast || ''), lastToast);
 
-console.log('\n4 — cancelling a card pauses the batch, reported, with nothing written');
+console.log('\n4 — cancelling a card stops the batch, reported, with nothing written');
 
 reset();
-sb.Views.__files = [{ name: 'one.json' }, { name: 'two.json' }];
+sb.Views.__cardFiles = [{ name: 'one.json' }, { name: 'two.json' }];
 reads = [];
 Store.readCardsFile = function (f) { reads.push(f.name); return Promise.resolve([v2({ name: 'Card ' + f.name })]); };
 sb.UI.__sheetValue = null; /* the player cancels the first prompt */
 await App.importCards();
 same('only the first file was read', reads, ['one.json']);
 same('nothing was written', puts, []);
-ok('the pause is reported', /Skipped this card/.test(lastToast || ''), lastToast);
-ok('and the run pauses at the add-more sheet instead of dying',
-  sheets.some(function (s) { return /^Import more card files\?$/.test(s.title); }), 'the run ended hard');
-same('and nothing was imported away', goCalls, []);
+ok('the stop is reported', /Stopped the batch/.test(lastToast || ''), lastToast);
+ok('and it says how many files were left', /1 file\(s\) not imported/.test(lastToast || ''), lastToast);
+same('and the batch did not navigate away', goCalls, []);
 
 console.log('\n5 — a file holding several cards keeps the bulk path and the queue continues');
 
 reset();
-sb.Views.__files = [{ name: 'bulk.json' }, { name: 'single.json' }];
+sb.Views.__cardFiles = [{ name: 'bulk.json' }, { name: 'single.json' }];
 reads = [];
 var bulkCalls = [];
 Store.readCardsFile = function (f) {
@@ -210,7 +217,7 @@ ok('the bulk names count into the summary', /Imported 3 cards from 2 files/.test
 console.log('\n6 — one file via the batch path behaves like the ordinary import');
 
 reset();
-sb.Views.__files = [{ name: 'solo.json' }];
+sb.Views.__cardFiles = [{ name: 'solo.json' }];
 Store.readCardsFile = function () { return Promise.resolve([v2({ name: 'Solo' })]); };
 await App.importCards();
 same('one import prompt', sheets.filter(function (s) { return /^Import "/.test(s.title); }).length, 1);
@@ -221,7 +228,7 @@ ok('and the run navigates once, as usual', goCalls.length === 1 && goCalls[0] ==
 console.log('\n7 — a file that cannot be read fails the batch without touching the rest');
 
 reset();
-sb.Views.__files = [{ name: 'bad.json' }, { name: 'good.json' }];
+sb.Views.__cardFiles = [{ name: 'bad.json' }, { name: 'good.json' }];
 reads = [];
 Store.readCardsFile = function (f) {
   reads.push(f.name);
@@ -302,25 +309,16 @@ picked1.files = [{ name: 'a.json' }, { name: 'b.json' }];
 picked1.onchange();
 same('the single picker still resolves the first file', (await singleP) && (await singleP).name, 'a.json');
 
-console.log('\n9 — a cancelled card pauses the run; Add another file keeps the same action going');
+console.log('\n9 — cancelling the picker window itself stops everything cleanly');
 
-/* the platform-proof path: the picker hands back one file, the player cancels a
-   card, and the SAME import action keeps going with another file instead of
-   the player having to start "Import character card" over. */
 reset();
-sb.Views.__fileBatches = [[{ name: 'one.json' }], [{ name: 'two.json' }]];
 reads = [];
-Store.readCardsFile = function (f) { reads.push(f.name); return Promise.resolve([v2({ name: 'Card ' + f.name })]); };
-sb.UI.__sheetValues = [null, 'more']; /* cancel the card, then choose Add another file */
+sb.Views.__cardFiles = null; /* the player closes the window without checking anything */
 await App.importCards();
-same('the cancelled file was read once', reads[0], 'one.json');
-same('the cancelled card was never written — only the continued one', puts.map(function (c) { return c.name; }), ['Card two.json']);
-/* the action continued on its own: the next picker dialog picked up two.json,
-   its card was accepted (falling back to the default 'go'), and the run finished */
-same('the run continued and read the next file', reads, ['one.json', 'two.json']);
-same('the continued card was written', puts.map(function (c) { return c.name; }), ['Card two.json']);
-ok('the summary counts the whole run', /Imported 1 card from 2 files/.test(lastToast || ''), lastToast);
-same('and the characters screen opened once, at the end', goCalls, ['characters']);
+same('no file was read', reads, []);
+same('no import prompt was shown', sheets, []);
+same('nothing was written', puts, []);
+same('and the batch did not navigate away', goCalls, []);
 
 console.log('\n' + (fail ? 'FAILED — ' + pass + ' passed, ' + fail + ' failed' : 'ok — ' + pass + ' passed, 0 failed'));
 process.exit(fail ? 1 : 0);

@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.54
+# Horde Studio — Mobile (Android) · v1.48.55
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,7 +6,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.54](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.55](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
@@ -124,7 +124,9 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 > **v1.48.53 fixes the multi-select in "Import multiple card files."** The batch import shipped in v1.48.52 worked in the logic but the Android WebView file picker ignored `multiple` when the input was created and clicked without being part of the page — the picker came back a single file no matter what. The picker input is now attached to the document before it is clicked and carries `multiple` as a content attribute as well as the property, which is what the system picker honors; the input is removed again once a selection lands. Verified by a test that drives the real picker against a stub DOM and pins both properties. **v1.48.53 needs no reinstall: ⋮ → App updates → Check for update.**
 
-> **v1.48.54 makes the batch import work no matter what the phone's picker does.** Some Android WebView builds ignore the `multiple` attribute even on a properly attached input, so the picker hands back one file no matter what — and the import action could not get past that. **"Import multiple card files" now never depends on the platform's multi-select:** it still tries the multi picker first, and when the run's queue drains it pauses at an **"Import more card files?"** sheet — **Add another file** keeps the *same* action going with another picker (which works everywhere, one file at a time), **Done** finishes. On phones whose picker does allow multi-select, you pick everything at once and the sheet is just the way to close the run. Cancelling a card pauses the run rather than ending it, and the summary counts every file across the whole action. **v1.48.54 needs no reinstall: ⋮ → App updates → Check for update.**
+> **v1.48.55 gives "Import multiple card files" its own picker window, exactly as asked.** The system file dialog on some Android WebView builds ignores `multiple` outright, so no version of the platform picker could hand back several files at once. **"Import multiple card files" now opens a window of the app's own:** a checkable list over the phone's internal storage — folders first, a breadcrumb to move through the folders, a check ✅ on every file you want, **Select all** to check the visible files in one tap — and an **Import** button that hands every checked file to the familiar per-card accept prompt, one by one, in the order checked. Nothing else changed: cancel stops the batch with a report, a file that itself holds several cards keeps the bulk import, and the summary counts cards and files. (An APK whose native bridge predates the window falls back to the system picker inside one action, with the add-more pause.) **v1.48.55 needs no reinstall: ⋮ → App updates → Check for update.**
+
+> **v1.48.54 made the batch import work no matter what the phone's picker does** with an add-more pause inside one action — superseded by the v1.48.55 picker window, which makes the multi-select explicit instead. **v1.48.54 needs no reinstall: ⋮ → App updates → Check for update.**
 
 **v1.48.47 is a small correctness round found by tooling, not by a report:** a linter sweep of the shipped code found a duplicated `rpgStatusProposal` key in the chat-import path — the first assignment was silently shadowed by the second, so it was dead weight and a trap (an edit to it would never reach the restored rows). The shadowed line is gone; the surviving definition already carried the same clamp plus the applied/dismissed state fallback, so behavior is unchanged and the battery is green.
 
