@@ -1,3 +1,18 @@
+## v1.48.56 — published
+
+**The picker window now sees every card — on every drive, with the access it needs.** v1.48.55 shipped the
+in-app window but it could go two ways wrong in the field: the storage read access the window needs not
+being granted (the window then lists nothing, which looks exactly like "no cards"), and cards kept on a
+memory card, which the window could not reach because it was confined to the one internal root. The window
+now **opens on the drives** — Internal storage *and* every mounted SD card, listed by the bridge and shown
+as top-level rows — and **asks for storage access when it opens**, before listing anything. On denial the
+window explains it in its own body and offers **Grant storage access** (the system dialog comes back, and
+the drives re-list the moment access lands) and **Open system settings** for the long way around; nothing
+silently shows an empty list. The listing itself still shows every file in every folder — `.json` and
+`.png` cards were never filtered out — and Import, the per-card prompt, the bulk path and the fallback for
+older APKs are unchanged. New drive/permission coverage in `tests/card-picker-test.js` (45 checks). **Settings
+→ App updates → Check for update.**
+
 ## v1.48.55 — published
 
 **"Import multiple card files" now has its own picker window — the system file dialog cannot be relied on for a

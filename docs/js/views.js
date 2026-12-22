@@ -126,6 +126,18 @@
       });
   }
 
+  /** The drives the picker can browse: [{name, path}] from the bridge. */
+  function storageRoots() {
+    try { return JSON.parse(nativeBridge().storageRoots() || '[]'); }
+    catch (e) { return []; }
+  }
+
+  /** Ask the phone for storage access; resolves {granted:bool}. */
+  function requestStorage() {
+    return nativeJob(function () { return nativeBridge().requestStorageAccess(); })
+      .then(function (body) { return JSON.parse(body); });
+  }
+
   function humanSize(n) {
     if (n == null || isNaN(n)) return '';
     if (n < 1024) return n + ' B';
@@ -172,29 +184,84 @@
     if (!nb || typeof nb.listFiles !== 'function' || typeof nb.readFileBytes !== 'function') {
       return cardPickerFallback();
     }
-    var state = { root: '', path: '', entries: [], selected: {}, order: [], busy: false };
+    /* v1.48.56: the window opens on a list of DRIVES (internal storage, SD
+       card) and asks the phone for storage access before it lists anything.
+       If access is denied it says so in the window itself and offers the two
+       ways out — grant now, or open the system settings — instead of showing
+       an empty list that looks like there are no cards. */
+    var state = {
+      roots: [], root: '', path: '', entries: [], selected: {}, order: [],
+      busy: false, denied: false
+    };
     var ctx = { bodyEl: null, closeSheet: null };
 
     function entries() { return state.entries; }
+
+    function driveLabel(path) {
+      var r = state.roots.filter(function (x) { return x.path === path; })[0];
+      return r ? r.name : 'Storage';
+    }
+
+    /* what the list shows right now: the drives when no folder is open, the
+       folder's contents once one is. The denied state renders its own notice. */
+    function currentRows() {
+      if (state.path === '') {
+        return state.roots.map(function (r) {
+          return { name: r.name, dir: true, path: r.path, drive: true };
+        });
+      }
+      return state.entries;
+    }
+
+    /* breadcrumb segments: label to show, path to navigate to. Always starts
+       at the drives level ("Storage"), then the drive and the folders below */
+    function navSegs() {
+      var segs = [{ label: 'Storage', target: '' }];
+      if (state.path === '') return segs;
+      var rel = state.root && state.path && state.path.indexOf(state.root) === 0
+        ? state.path.slice(state.root.length).replace(/^\/+/, '') : '';
+      segs.push({ label: driveLabel(state.root), target: state.root });
+      if (rel) {
+        var acc = state.root;
+        rel.split('/').filter(Boolean).forEach(function (p) {
+          acc = acc + '/' + p;
+          segs.push({ label: p, target: acc });
+        });
+      }
+      return segs;
+    }
 
     function render() {
       var bodyEl = ctx.bodyEl;
       if (!bodyEl) return;
       bodyEl.innerHTML = '';
 
+      /* the access notice: the window explains itself and offers the fix */
+      if (state.denied) {
+        var notice = document.createElement('div');
+        notice.className = 'picker-note picker-notice';
+        notice.textContent = 'This phone has not given the app access to its storage, so no files can be shown. Grant access to see your cards.';
+        bodyEl.appendChild(notice);
+        var grant = document.createElement('button');
+        grant.className = 'picker-grant';
+        grant.textContent = 'Grant storage access';
+        grant.onclick = function () { askAccess(); };
+        bodyEl.appendChild(grant);
+        var settings = document.createElement('button');
+        settings.className = 'picker-grant picker-grant-alt';
+        settings.textContent = 'Open system settings';
+        settings.onclick = function () { try { nb.openAppSettings(); } catch (e) { } };
+        bodyEl.appendChild(settings);
+        return;
+      }
+
       /* toolbar: breadcrumb, up, select-all, count */
       var bar = document.createElement('div');
       bar.className = 'picker-bar';
       var crumb = document.createElement('div');
       crumb.className = 'picker-crumb';
-      /* the root itself may be a multi-segment path (/storage/emulated/0):
-         collapse all of it under a single "Storage" label and show only the
-         segments below it */
-      var rel = state.root && state.path && state.path.indexOf(state.root) === 0
-        ? state.path.slice(state.root.length).replace(/^\/+/, '') : '';
-      var parts = rel ? rel.split('/').filter(Boolean) : [];
-      var shown = ['Storage'].concat(parts);
-      shown.forEach(function (seg, i) {
+      var segs = navSegs();
+      segs.forEach(function (s, i) {
         if (i > 0) {
           var sep = document.createElement('span');
           sep.className = 'picker-sep';
@@ -202,47 +269,48 @@
           crumb.appendChild(sep);
         }
         var segBtn = document.createElement('button');
-        segBtn.className = 'picker-crumb-seg' + (i === shown.length - 1 ? ' on' : '');
-        segBtn.textContent = seg;
+        segBtn.className = 'picker-crumb-seg' + (i === segs.length - 1 ? ' on' : '');
+        segBtn.textContent = s.label;
         (function (target) {
           segBtn.onclick = function () { navigate(target); };
-        })(i === 0 ? '' : state.root + '/' + parts.slice(0, i).join('/'));
+        })(s.target);
         crumb.appendChild(segBtn);
       });
       bar.appendChild(crumb);
 
-      var up = document.createElement('button');
-      up.className = 'picker-up';
-      up.textContent = '↑';
-      up.onclick = function () {
-        var parent = state.path && state.path !== state.root
-          ? state.path.substring(0, Math.max(0, state.path.lastIndexOf('/'))) : '';
-        navigate(parent);
-      };
-      bar.appendChild(up);
+      if (state.path !== '') {
+        var up = document.createElement('button');
+        up.className = 'picker-up';
+        up.textContent = '↑';
+        up.onclick = function () {
+          if (!state.path || state.path === state.root) { navigate(''); return; }
+          navigate(state.path.substring(0, Math.max(0, state.path.lastIndexOf('/'))));
+        };
+        bar.appendChild(up);
 
-      var selectAll = document.createElement('button');
-      selectAll.className = 'picker-all';
-      var files = entries().filter(function (e) { return !e.dir; });
-      var allOn = files.length > 0 && files.every(function (e) { return state.selected[e.path]; });
-      selectAll.textContent = allOn ? 'Clear' : 'Select all';
-      selectAll.onclick = function () {
-        if (allOn) {
-          state.order = [];
-          state.selected = {};
-        } else {
-          files.forEach(function (e) {
-            if (!state.selected[e.path]) { state.selected[e.path] = true; state.order.push(e.path); }
-          });
-        }
-        render();
-      };
-      bar.appendChild(selectAll);
+        var selectAll = document.createElement('button');
+        selectAll.className = 'picker-all';
+        var files = entries().filter(function (e) { return !e.dir; });
+        var allOn = files.length > 0 && files.every(function (e) { return state.selected[e.path]; });
+        selectAll.textContent = allOn ? 'Clear' : 'Select all';
+        selectAll.onclick = function () {
+          if (allOn) {
+            state.order = [];
+            state.selected = {};
+          } else {
+            files.forEach(function (e) {
+              if (!state.selected[e.path]) { state.selected[e.path] = true; state.order.push(e.path); }
+            });
+          }
+          render();
+        };
+        bar.appendChild(selectAll);
 
-      var count = document.createElement('span');
-      count.className = 'picker-count';
-      count.textContent = state.order.length + (state.order.length === 1 ? ' checked' : ' checked');
-      bar.appendChild(count);
+        var count = document.createElement('span');
+        count.className = 'picker-count';
+        count.textContent = state.order.length + (state.order.length === 1 ? ' checked' : ' checked');
+        bar.appendChild(count);
+      }
       bodyEl.appendChild(bar);
 
       /* the list */
@@ -254,7 +322,7 @@
         busyRow.textContent = 'Reading the folder…';
         list.appendChild(busyRow);
       }
-      entries().forEach(function (e) {
+      currentRows().forEach(function (e) {
         var row = document.createElement('div');
         row.className = 'picker-row' + (e.dir ? ' is-dir' : '');
         var check = document.createElement('span');
@@ -301,16 +369,26 @@
     }
 
     function navigate(path) {
+      if (state.denied) return;
+      if (path === '') {
+        state.busy = false;
+        state.path = '';
+        render();
+        return Promise.resolve();
+      }
       state.busy = true;
-      state.path = path || '';
+      state.path = path;
       render();
       return listDir(state.path).then(function (res) {
-        state.root = res.root;
+        /* the drive this listing belongs to: the longest matching drive path,
+           so an SD card's breadcrumb says "SD card" and not "Internal storage" */
+        var match = state.roots.filter(function (r) {
+          return res.path === r.path || res.path.indexOf(r.path + '/') === 0;
+        }).sort(function (a, b) { return b.path.length - a.path.length; })[0];
+        state.root = match ? match.path : res.root;
         state.path = res.path;
         state.entries = res.entries || [];
         state.truncated = !!res.truncated;
-        /* a path that no longer resolves the same way keeps the run honest:
-           the breadcrumb follows whatever the bridge reports */
         state.busy = false;
         render();
       }).catch(function (e) {
@@ -320,15 +398,39 @@
       });
     }
 
+    /* ask the phone for storage access; on grant, (re)list, on denial show the
+       in-window notice with the two ways out */
+    function askAccess() {
+      state.busy = true;
+      render();
+      return requestStorage().then(function (res) {
+        state.busy = false;
+        if (res && res.granted) {
+          state.denied = false;
+          if (state.path) return navigate(state.path);
+          render();
+          return null;
+        }
+        state.denied = true;
+        render();
+        return null;
+      }).catch(function () {
+        state.busy = false;
+        state.denied = true;
+        render();
+      });
+    }
+
     /* the Import action: validate, read the checked files, hand them back.
        close:false keeps the window open on a rejection so the toast can land. */
     function doImport() {
       if (state.busy) return false;
+      if (state.denied) return false;
       if (!state.order.length) {
         UI.toast('Select at least one card file first', 2600);
         return false;
       }
-      var bad = state.order.map(function (p) { return p; }).filter(function (p) {
+      var bad = state.order.filter(function (p) {
         var e = entries().filter(function (x) { return x.path === p; })[0];
         return e && !isCardFileName(e.name);
       });
@@ -379,9 +481,20 @@
         var origRender = render;
         render = function () { origRender(); syncLabel(); };
         render();
-        navigate('');
+        boot();
       }
     }).then(function (v) { return (v && v.length) ? v : null; });
+
+    /* open: read the drives, then ask for storage access before listing */
+    function boot() {
+      state.roots = storageRoots();
+      if (!state.roots.length) {
+        state.denied = true;
+        render();
+        return;
+      }
+      askAccess();
+    }
   }
 
   /* 18.2.0: newly imported images arrive normalized — downscaled to at most
@@ -4020,6 +4133,8 @@
   Views.cardPicker = cardPicker;
   Views.listDir = listDir;
   Views.readPickedFile = readPickedFile;
+  Views.storageRoots = storageRoots;
+  Views.requestStorage = requestStorage;
   Views.fileToDataUrl = fileToDataUrl;
   /* Cards can carry several starting scenarios (scenario_list). The editor
      shows a picker chip only when there is more than one to choose from. */

@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.55
+# Horde Studio — Mobile (Android) · v1.48.56
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks and AI-generated images —
@@ -6,7 +6,7 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 
 ## Download
 
-**Releases → [Horde Studio v1.48.55](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.56](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up. This is the one to use: it shows in the
 **Releases** box on the repo's front page, so nobody has to go looking.
 
@@ -123,6 +123,8 @@ rewritten from the ground up for a 6-inch screen and packaged as an installable 
 > **v1.48.52 imports several card files in one picker.** The Cast menu gains **Import multiple card files**: pick as many `.json`/`.png` cards as you like in a single file selection, and the app queues them — each one gets the exact per-card **Import** prompt you already know (persona preview, lorebook/intro notes, Cancel/Import), one after another, so you accept them one by one instead of running import per file. The batch labels each prompt with its place in the run (card 2 of 4), navigates once at the end, and reports the count. Cancel on a card stops the batch and says how many files were left, writing nothing; a file that can't be read fails the run without touching the files after it; and a picked file that itself holds several cards keeps the existing bulk import, with the queue continuing. **v1.48.52 needs no reinstall: ⋮ → App updates → Check for update.**
 
 > **v1.48.53 fixes the multi-select in "Import multiple card files."** The batch import shipped in v1.48.52 worked in the logic but the Android WebView file picker ignored `multiple` when the input was created and clicked without being part of the page — the picker came back a single file no matter what. The picker input is now attached to the document before it is clicked and carries `multiple` as a content attribute as well as the property, which is what the system picker honors; the input is removed again once a selection lands. Verified by a test that drives the real picker against a stub DOM and pins both properties. **v1.48.53 needs no reinstall: ⋮ → App updates → Check for update.**
+
+> **v1.48.56 makes the picker window see every card.** The window never filtered by format — it lists every file in a folder — but two things could still hide your cards: the storage access it needs not being granted (an empty window), and cards kept on a memory card, which the first version could not reach. The window now **opens on the drives** — Internal storage *and* the SD card — and **asks for storage access when it opens**. If the phone says no, the window says so itself and offers **Grant storage access** (which re-lists the moment it lands) and **Open system settings**, instead of an empty list that looks like there are no cards. **v1.48.56 needs no reinstall: ⋮ → App updates → Check for update.**
 
 > **v1.48.55 gives "Import multiple card files" its own picker window, exactly as asked.** The system file dialog on some Android WebView builds ignores `multiple` outright, so no version of the platform picker could hand back several files at once. **"Import multiple card files" now opens a window of the app's own:** a checkable list over the phone's internal storage — folders first, a breadcrumb to move through the folders, a check ✅ on every file you want, **Select all** to check the visible files in one tap — and an **Import** button that hands every checked file to the familiar per-card accept prompt, one by one, in the order checked. Nothing else changed: cancel stops the batch with a report, a file that itself holds several cards keeps the bulk import, and the summary counts cards and files. (An APK whose native bridge predates the window falls back to the system picker inside one action, with the add-more pause.) **v1.48.55 needs no reinstall: ⋮ → App updates → Check for update.**
 

@@ -67,6 +67,10 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 1001;
     private static final int REQ_PERM = 1002;
     private static final int REQ_UPDATE = 1003;
+    /* v1.48.56: the card picker asks for storage access when its window opens,
+       so a denial (or a first run where the start-up dialog was dismissed) gets
+       a second chance from inside the window rather than a silent empty list. */
+    private static final int REQ_PICK_PERM = 1004;
 
     /* ---- self-update ----
      * The UI is HTML/CSS/JS in assets, which are read-only. An update is a small
@@ -82,6 +86,8 @@ public class MainActivity extends Activity {
 
     /* the job waiting on the file picker, for Apply from a file */
     private int updateJob = 0;
+    /* the job waiting on the picker window's storage-permission request (v1.48.56) */
+    private int permJob = 0;
     private NativeBridge bridge = null;
 
     /* Held while a reply is being generated (chat or world turn). The moment
@@ -201,6 +207,22 @@ public class MainActivity extends Activity {
     protected void onRestoreInstanceState(Bundle in) {
         super.onRestoreInstanceState(in);
         if (web != null) web.restoreState(in);
+    }
+
+    /** v1.48.56: the card picker's storage-access request answers here. The job
+        stays pending until the user answers the system dialog, so the window can
+        wait on it and re-list the moment access is granted. */
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_PICK_PERM) return;
+        Job job;
+        synchronized (jobs) { job = jobs.get(permJob); }
+        permJob = 0;
+        if (job == null) return;
+        boolean granted = grantResults != null && grantResults.length > 0 &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        jobDone(job, "{" + Q + "granted" + Q + ":" + granted + "}");
     }
 
     @Override
@@ -923,13 +945,18 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** A path for the picker, normalized under the storage root, or null when
-         *  it points outside. A bare or empty path means the root itself. */
-        private String underRoot(String p, String root) {
+        /** A path the picker may read: anywhere under the shared-storage mounts, or
+         *  null when it points outside. A bare or empty path means the primary
+         *  root. v1.48.56: besides the primary root, every mounted storage under
+         *  /storage (SD cards) is readable too, so the window can see cards kept
+         *  on removable storage. The picker's own listings only ever produce
+         *  paths inside this set. */
+        private String underStorage(String p, String root) {
             String s = (p == null || p.trim().isEmpty() || "/".equals(p.trim())) ? root : p.trim();
             String clean = s.endsWith("/") && s.length() > 1 ? s.substring(0, s.length() - 1) : s;
-            if (!clean.equals(root) && !clean.startsWith(root + "/")) return null;
-            return clean;
+            if (clean.equals(root) || clean.startsWith(root + "/")) return clean;
+            if (clean.startsWith("/storage/")) return clean;
+            return null;
         }
 
         /** List one folder of shared storage: a JSON map of root/path/entries,
@@ -941,7 +968,7 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     try {
                         final String root = rootPath();
-                        String p = underRoot(dirPath, root);
+                        String p = underStorage(dirPath, root);
                         if (p == null) { jobFail(job, "That path is outside the phone's storage"); return; }
                         File dir = new File(p);
                         if (!dir.isDirectory()) { jobFail(job, "That folder no longer exists"); return; }
@@ -1002,7 +1029,7 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     try {
                         String root = rootPath();
-                        String p = underRoot(filePath, root);
+                        String p = underStorage(filePath, root);
                         if (p == null) { jobFail(job, "That path is outside the phone's storage"); return; }
                         File f = new File(p);
                         if (!f.isFile()) { jobFail(job, "That file is gone or was moved"); return; }
@@ -1032,6 +1059,84 @@ public class MainActivity extends Activity {
                 }
             }).start();
             return job.id;
+        }
+
+        /** The storages the picker can browse, as [{name,path}]: the primary
+         *  shared storage ("Internal storage") plus every mounted removable
+         *  storage under /storage ("SD card"). v1.48.56 — the window shows these
+         *  as drives, so cards on a memory card are reachable. */
+        @JavascriptInterface
+        public String storageRoots() {
+            String primary = rootPath();
+            StringBuilder sb = new StringBuilder();
+            sb.append('[');
+            boolean first = true;
+            File storage = new File("/storage");
+            File[] mounts = storage.listFiles();
+            if (mounts != null) {
+                Arrays.sort(mounts, new Comparator<File>() {
+                    @Override public int compare(File a, File b) {
+                        return a.getName().compareTo(b.getName());
+                    }
+                });
+                for (File m : mounts) {
+                    if (!m.isDirectory()) continue;
+                    String state;
+                    try { state = Environment.getStorageState(m); }
+                    catch (Throwable t) { continue; }
+                    if (!"mounted".equals(state)) continue;
+                    String path = m.getAbsolutePath();
+                    if (!first) sb.append(',');
+                    first = false;
+                    sb.append('{').append(Q).append("name").append(Q).append(':').append(Q)
+                            .append(jsonString(path.equals(primary) ? "Internal storage" : "SD card")).append(Q)
+                            .append(',').append(Q).append("path").append(Q).append(':').append(Q)
+                            .append(jsonString(path)).append(Q).append('}');
+                }
+            }
+            sb.append(']');
+            return sb.toString();
+        }
+
+        /** Ask for storage read access on the UI thread and report the answer
+         *  through a job ({granted:true|false}). v1.48.56 — the picker window
+         *  calls this when it opens, so a denial shows an in-window way to grant
+         *  it instead of an empty list. Already granted: answers immediately. */
+        @JavascriptInterface
+        public int requestStorageAccess() {
+            final Job job = newJob();
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 23 &&
+                                checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) !=
+                                PackageManager.PERMISSION_GRANTED) {
+                            permJob = job.id;
+                            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                                    REQ_PICK_PERM);
+                        } else {
+                            jobDone(job, "{" + Q + "granted" + Q + ":true}");
+                        }
+                    } catch (Exception e) {
+                        jobFail(job, "Could not ask for storage access: " + e.getMessage());
+                    }
+                }
+            });
+            return job.id;
+        }
+
+        /** Open the app's page in the system settings, where storage access can
+         *  be granted after a denial. */
+        @JavascriptInterface
+        public void openAppSettings() {
+            try {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                toast("Could not open the settings: " + e.getMessage());
+            }
         }
 
         /** Download the web bundle and switch to it. Returns a job id. */

@@ -1,5 +1,14 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.56 — published
+
+**The picker window sees every card.** It never filtered by format, but cards could still be hidden by
+missing storage access (empty window) or by living on an SD card (the first version saw only the internal
+root). The window now opens on the **drives** — Internal storage and every mounted SD card — and asks for
+storage access on open; on denial it shows its own notice with **Grant storage access** (re-lists on grant)
+and **Open system settings**. Listing, checks, Import and the per-card prompt are unchanged. Picker suite
+45/0; full sweep green. **Settings → App updates → Check for update.**
+
 ## v1.48.55 — published
 
 **"Import multiple card files" gets its own picker window.** The system file dialog ignores `multiple` on some
