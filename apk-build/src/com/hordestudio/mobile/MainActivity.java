@@ -1123,11 +1123,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String storageRoots() {
             String primary = rootPath();
-            StringBuilder sb = new StringBuilder();
-            sb.append('[');
-            boolean first = true;
-            File storage = new File("/storage");
-            File[] mounts = storage.listFiles();
+            /* v1.48.58 — do not depend on a listing of /storage. From Android 11
+               on the parent folder of the volumes cannot be listed, even with All
+               files access: listFiles() came back null, the drive list was empty
+               and the picker opened on a window with nothing to press. The volume
+               roots now come from this app's own external files dirs (one entry
+               per mounted volume, no permission needed); a /storage listing is
+               only an extra, for the phones that still allow one. */
+            java.util.LinkedHashMap<String, String> found = new java.util.LinkedHashMap<String, String>();
+            addRoot(found, primary, primary);
+            File[] own = null;
+            try { own = getExternalFilesDirs(null); } catch (Throwable t) { own = null; }
+            if (own != null) {
+                for (File d : own) {
+                    if (d == null) continue;
+                    String p = d.getAbsolutePath();
+                    int cut = p.indexOf("/Android/");
+                    addRoot(found, cut > 0 ? p.substring(0, cut) : p, primary);
+                }
+            }
+            File[] mounts = null;
+            try { mounts = new File("/storage").listFiles(); } catch (Throwable t) { mounts = null; }
             if (mounts != null) {
                 Arrays.sort(mounts, new Comparator<File>() {
                     @Override public int compare(File a, File b) {
@@ -1135,22 +1151,42 @@ public class MainActivity extends Activity {
                     }
                 });
                 for (File m : mounts) {
-                    if (!m.isDirectory()) continue;
-                    String state;
-                    try { state = Environment.getStorageState(m); }
-                    catch (Throwable t) { continue; }
-                    if (!"mounted".equals(state)) continue;
-                    String path = m.getAbsolutePath();
-                    if (!first) sb.append(',');
-                    first = false;
-                    sb.append('{').append(Q).append("name").append(Q).append(':').append(Q)
-                            .append(jsonString(path.equals(primary) ? "Internal storage" : "SD card")).append(Q)
-                            .append(',').append(Q).append("path").append(Q).append(':').append(Q)
-                            .append(jsonString(path)).append(Q).append('}');
+                    if (m == null || !m.isDirectory()) continue;
+                    addRoot(found, m.getAbsolutePath(), primary);
                 }
+            }
+            if (found.isEmpty()) {
+                /* last resort: the primary root, so the window always has one
+                   drive to open even when nothing reports as mounted */
+                found.put(primary == null ? "/storage/emulated/0" : primary, "Internal storage");
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append('[');
+            boolean first = true;
+            for (java.util.Map.Entry<String, String> e : found.entrySet()) {
+                if (!first) sb.append(',');
+                first = false;
+                sb.append('{').append(Q).append("name").append(Q).append(':').append(Q)
+                        .append(jsonString(e.getValue())).append(Q)
+                        .append(',').append(Q).append("path").append(Q).append(':').append(Q)
+                        .append(jsonString(e.getKey())).append(Q).append('}');
             }
             sb.append(']');
             return sb.toString();
+        }
+
+        /** Add one mounted storage volume to the picker's drive list. */
+        private void addRoot(java.util.Map<String, String> found, String path, String primary) {
+            if (path == null) return;
+            String clean = path.trim();
+            if (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+            if (clean.length() <= 1 || found.containsKey(clean)) return;
+            try {
+                if (!"mounted".equals(Environment.getStorageState(new File(clean)))) return;
+            } catch (Throwable t) {
+                return;
+            }
+            found.put(clean, clean.equals(primary) ? "Internal storage" : "SD card");
         }
 
         /** Ask for storage read access on the UI thread and report the answer

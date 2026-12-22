@@ -1,3 +1,15 @@
+## v1.48.58 — published
+
+**The card picker now has its drives — the storage access v1.48.57 got you is usable.** v1.48.57 fixed the
+grant, but the window then opened on its title and the **Storage** breadcrumb with nothing under it and
+nothing to press: the drive list was built by listing `/storage`, and from Android 11 on that folder cannot
+be listed by an app — even with All files access the call comes back empty, so the list had no rows. The
+drives now come from the app's own external folders, which need no permission and report one entry per
+mounted volume: **Internal storage** and every SD card appear as rows you can open, and the folders and
+cards below them list as before. A phone that reports no storage at all now says so in the window instead
+of sitting empty, and a grant that lands after the window opened re-reads the drives. Card picker suite
+45/0. **Settings → App updates → Check for update.**
+
 ## v1.48.57 — published
 
 **The storage permission Android actually offers — so the card picker can list your files again.**

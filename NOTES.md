@@ -1,5 +1,14 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.58 — published
+
+**The picker window has its drives again.** v1.48.57 could grant access, but then the window showed only the
+title and **Storage** with nothing to open: the drive list was made by listing `/storage`, and from Android 11
+that folder cannot be listed, even with All files access. The drives now come from the app's own external
+folders (one per mounted volume, no permission needed), so **Internal storage** and any SD card appear. The
+window also says so if a phone reports no storage at all, instead of sitting empty. Card picker suite 45/0.
+**Settings → App updates → Check for update.**
+
 ## v1.48.57 — published
 
 **The storage grant Android now has.** v1.48.56 asked for `READ_EXTERNAL_STORAGE`, which Android 13+

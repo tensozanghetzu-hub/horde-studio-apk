@@ -322,6 +322,14 @@
         busyRow.textContent = 'Reading the folder…';
         list.appendChild(busyRow);
       }
+      if (!state.busy && !currentRows().length) {
+        var emptyRow = document.createElement('div');
+        emptyRow.className = 'picker-note';
+        emptyRow.textContent = state.path === ''
+          ? 'This phone did not report any storage. Open system settings and check the storage access switch for Horde Studio.'
+          : 'This folder is empty.';
+        list.appendChild(emptyRow);
+      }
       currentRows().forEach(function (e) {
         var row = document.createElement('div');
         row.className = 'picker-row' + (e.dir ? ' is-dir' : '');
@@ -407,6 +415,10 @@
         state.busy = false;
         if (res && res.granted) {
           state.denied = false;
+          /* v1.48.58: the grant may land after the window opened, so read the
+             drives again — an empty list here is what left the window dead */
+          var fresh = storageRoots();
+          if (fresh.length) state.roots = fresh;
           if (state.path) return navigate(state.path);
           render();
           return null;
