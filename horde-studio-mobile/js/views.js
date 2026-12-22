@@ -240,7 +240,7 @@
       if (state.denied) {
         var notice = document.createElement('div');
         notice.className = 'picker-note picker-notice';
-        notice.textContent = 'This phone has not given the app access to its storage, so no files can be shown. Grant access to see your cards.';
+        notice.textContent = 'This phone has not given the app access to its storage, so no files can be shown. Turn on the storage access switch for Horde Studio to see your cards.';
         bodyEl.appendChild(notice);
         var grant = document.createElement('button');
         grant.className = 'picker-grant';
@@ -485,10 +485,22 @@
       }
     }).then(function (v) { return (v && v.length) ? v : null; });
 
-    /* open: read the drives, then ask for storage access before listing */
+    /* open: read the drives, then ask for storage access before listing.
+       v1.48.57: from Android 11 on the grant is a switch in the system settings,
+       so an ungranted phone shows the notice and its buttons here instead of
+       being sent out of the app the moment the window opens. */
     function boot() {
       state.roots = storageRoots();
       if (!state.roots.length) {
+        state.denied = true;
+        render();
+        return;
+      }
+      var granted = true;
+      try {
+        if (typeof nb.storageGranted === 'function') granted = !!nb.storageGranted();
+      } catch (e) { granted = true; }
+      if (!granted) {
         state.denied = true;
         render();
         return;

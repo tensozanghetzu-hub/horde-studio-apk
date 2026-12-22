@@ -179,14 +179,18 @@ public class MainActivity extends Activity {
 
         /* v1.48.55: the in-app card picker lists the phone's storage through the
            bridge, which needs read access to shared storage. Pre-29 a grant of
-           WRITE_EXTERNAL_STORAGE implies READ; from 29 on READ is its own
-           permission, so ask for both in one dialog where each is still real. */
+           WRITE_EXTERNAL_STORAGE implies READ.
+           v1.48.57: from API 30 on, an app that targets 30+ cannot list shared
+           storage with READ_EXTERNAL_STORAGE, and Android shows no dialog for it
+           at all - that was the empty picker on a new phone. The switch there is
+           "All files access", which lives in the system settings, so the dialog
+           is only asked for below API 30. */
         List<String> perms = new ArrayList<String>();
         if (Build.VERSION.SDK_INT < 29 &&
                 checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
         }
-        if (Build.VERSION.SDK_INT >= 23 &&
+        if (Build.VERSION.SDK_INT < 30 &&
                 checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
         }
@@ -195,6 +199,57 @@ public class MainActivity extends Activity {
         if (savedInstanceState == null) {
             web.loadUrl("http://" + APP_HOST + "/index.html");
         }
+    }
+
+    /** v1.48.57: true when the card picker may list shared storage on this
+        phone. From API 30 on that is the "All files access" switch; before it,
+        the READ permission the dialog grants. */
+    private boolean hasStorageAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try { return Environment.isExternalStorageManager(); }
+            catch (Throwable t) { return false; }
+        }
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Open the system screen that carries the storage switch: the app's own
+        "All files access" page from API 30 on, its app page before that. */
+    private void openStorageAccessSettings() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(i); return; }
+            catch (Exception ignored) { }
+        }
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                Toast.makeText(this, "Could not open the settings: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    /** v1.48.57: the storage switch is set outside the app, so the picker's
+        pending request is answered here, when the user comes back from the
+        settings screen. Only the settings route is settled here - below API 30
+        the permission dialog answers itself. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (Build.VERSION.SDK_INT < 30) return;
+        int id = permJob;
+        if (id == 0) return;
+        permJob = 0;
+        Job job;
+        synchronized (jobs) { job = jobs.get(id); }
+        if (job == null) return;
+        jobDone(job, "{" + Q + "granted" + Q + ":" + hasStorageAccess() + "}");
     }
 
     @Override
@@ -1100,22 +1155,26 @@ public class MainActivity extends Activity {
 
         /** Ask for storage read access on the UI thread and report the answer
          *  through a job ({granted:true|false}). v1.48.56 — the picker window
-         *  calls this when it opens, so a denial shows an in-window way to grant
-         *  it instead of an empty list. Already granted: answers immediately. */
+         *  calls this when its grant button is pressed, so a denial shows an
+         *  in-window way to grant it instead of an empty list. Already granted:
+         *  answers immediately. v1.48.57 — from API 30 on there is no dialog, so
+         *  this opens the "All files access" screen and answers when the user
+         *  comes back (see onResume). */
         @JavascriptInterface
         public int requestStorageAccess() {
             final Job job = newJob();
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try {
-                        if (Build.VERSION.SDK_INT >= 23 &&
-                                checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) !=
-                                PackageManager.PERMISSION_GRANTED) {
+                        if (hasStorageAccess()) {
+                            jobDone(job, "{" + Q + "granted" + Q + ":true}");
+                        } else if (Build.VERSION.SDK_INT >= 30) {
+                            permJob = job.id;
+                            openStorageAccessSettings();
+                        } else {
                             permJob = job.id;
                             requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
                                     REQ_PICK_PERM);
-                        } else {
-                            jobDone(job, "{" + Q + "granted" + Q + ":true}");
                         }
                     } catch (Exception e) {
                         jobFail(job, "Could not ask for storage access: " + e.getMessage());
@@ -1125,19 +1184,21 @@ public class MainActivity extends Activity {
             return job.id;
         }
 
+        /** Whether the picker may list shared storage right now. The window asks
+         *  this when it opens, so an ungranted phone gets the notice and the
+         *  button instead of being thrown into the system settings unasked. */
+        @JavascriptInterface
+        public boolean storageGranted() {
+            return hasStorageAccess();
+        }
+
         /** Open the app's page in the system settings, where storage access can
          *  be granted after a denial. */
         @JavascriptInterface
         public void openAppSettings() {
-            try {
-                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + getPackageName()));
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i);
-            } catch (Exception e) {
-                toast("Could not open the settings: " + e.getMessage());
-            }
+            openStorageAccessSettings();
         }
+
 
         /** Download the web bundle and switch to it. Returns a job id. */
         @JavascriptInterface

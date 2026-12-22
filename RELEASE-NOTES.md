@@ -1,3 +1,18 @@
+## v1.48.57 — published
+
+**The storage permission Android actually offers — so the card picker can list your files again.**
+v1.48.56 shipped the picker window, but on a current phone it opened on "this phone has not given the
+app access to its storage" with a **Grant storage access** button that could do nothing: the app asked
+for `READ_EXTERNAL_STORAGE`, and from Android 13 that permission no longer exists for files. No dialog
+appeared, and Settings showed no entry to turn on. The real switch is **All files access**
+(`MANAGE_EXTERNAL_STORAGE`), which the app now declares; `READ_EXTERNAL_STORAGE` stays for Android 12
+and lower. **Grant storage access** now opens Horde Studio's own All-files-access screen, and the
+picker re-lists the drives the moment you come back from it with the switch on. The window also no
+longer throws you out to Settings the instant it opens: an ungranted phone sees the notice with both
+buttons (**Grant storage access**, **Open system settings**) and stays in the app until you press one.
+Start-up stops asking for the dead permission on Android 11+, so no more prompt that can never be
+answered. Card picker suite 45/0. **Settings → App updates → Check for update.**
+
 ## v1.48.56 — published
 
 **The picker window now sees every card — on every drive, with the access it needs.** v1.48.55 shipped the

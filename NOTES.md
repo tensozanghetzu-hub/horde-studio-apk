@@ -1,5 +1,14 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.57 — published
+
+**The storage grant Android now has.** v1.48.56 asked for `READ_EXTERNAL_STORAGE`, which Android 13+
+no longer offers for files: the dialog never appeared and Settings showed no switch, so the picker sat
+on its "no access" notice with nothing to press. The app now declares `**MANAGE_EXTERNAL_STORAGE**`
+("All files access", capped READ at API 32) and **Grant storage access** opens the app's own
+All-files-access screen, shows the switch, and re-lists the drives when you come back. Start-up asks
+no dead permission on API 30+. Card picker suite 45/0. **Settings → App updates → Check for update.**
+
 ## v1.48.56 — published
 
 **The picker window sees every card.** It never filtered by format, but cards could still be hidden by
