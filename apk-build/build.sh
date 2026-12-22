@@ -25,6 +25,10 @@ if [ -z "${JAVA_HOME:-}" ]; then
   else JAVA_HOME=/usr/lib/jvm/jdk-11; fi
 fi
 export JAVA_HOME
+# d8, apksigner and keytool are wrappers that call `java` by name. Put the JDK
+# chosen above on the path so they cannot pick up a different one, or fail with
+# "java: not found" when no JDK happens to be on PATH.
+export PATH="$JAVA_HOME/bin:$PATH"
 
 # python3 is the name on Linux; a Windows install usually answers to `python`.
 PY="$(command -v python3 || command -v python || true)"
@@ -163,7 +167,9 @@ if [ ! -f "$KEY" ]; then
     echo "       Restore it, do not regenerate it:" >&2
     echo "         base64 -d \"$ROOT/../keystore-backup/horde-studio.keystore.base64.txt\" > \"$KEY\"" >&2
     echo "       then check: sha256sum \"$KEY\"" >&2
-    echo "       expected 735a6fdbffceb01e47d951faf57bf07cf03b37e454ffb2cf3598bdb14729dfc2" >&2
+    echo "       expected 9e173033ff57cb527b1bec04cd174fa1507a289aa2fe0da55a5aef1003bbf121 (LIVE key)" >&2
+    echo "       NOT 735a6fdbffceb01e47d951faf57bf07cf03b37e454ffb2cf3598bdb14729dfc2 —" >&2
+    echo "       that is the burned 2026-11-22 key; it signs with the old identity." >&2
     echo "       Set HS_ROTATE_KEY=1 only to deliberately start a NEW signing" >&2
     echo "       identity, which breaks in-place upgrades on every old install." >&2
     exit 1

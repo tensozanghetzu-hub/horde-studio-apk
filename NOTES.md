@@ -3448,7 +3448,11 @@ deliberately refuses to export.
   a burned key restored out of habit, or a fresh key invented on a new machine,
   both otherwise ship an APK that no existing install will take, and on the
   phone it looks like a bad download. `HS_ALLOW_OTHER_KEY=1` overrides; a
-  deliberate rotation is the only honest use of it.
+  deliberate rotation is the only honest use of it. (Correction: the restore hint
+  in `build.sh` kept naming the *burned* key's file hash, `735a6fdb…`, until it
+  was fixed to the LIVE key's `9e173033…`; the cert fingerprint in
+  `signing-identity.txt` was right all along, so the guard itself never passed
+  the wrong key.)
 - **Two mistakes worth remembering, one of them mine.**
   (1) `grep … | head -1` inside a `$(…)` assignment, under `set -euo pipefail`,
   aborts the script with **no output at all** when grep matches nothing — the
