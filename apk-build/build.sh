@@ -17,14 +17,43 @@ elif [ -d /home/user/android-sdk ]; then SDK=/home/user/android-sdk
 else SDK="$HOME/.local/android-sdk"; fi
 BT="$SDK/build-tools/34.0.0"
 PLAT="$SDK/platforms/android-34"
-JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/jdk-11}"
+# Java: an explicit JAVA_HOME always wins. Without one, take the JDK that
+# setup-sdk.sh installs on a Windows host ($HOME/.local/jdk), and otherwise the
+# Linux package path every earlier build used.
+if [ -z "${JAVA_HOME:-}" ]; then
+  if [ -d "$HOME/.local/jdk" ]; then JAVA_HOME="$HOME/.local/jdk"
+  else JAVA_HOME=/usr/lib/jvm/jdk-11; fi
+fi
+export JAVA_HOME
 
-AAPT2="$BT/aapt2"
-D8="$BT/d8"
-ZIPALIGN="$BT/zipalign"
-APKSIGNER="$BT/apksigner"
-KEYTOOL="$JAVA_HOME/bin/keytool"
-JAVAC="$JAVA_HOME/bin/javac"
+# python3 is the name on Linux; a Windows install usually answers to `python`.
+PY="$(command -v python3 || command -v python || true)"
+if [ -z "$PY" ]; then
+  echo "error    python is not on the path (python3, or python on Windows)" >&2
+  exit 1
+fi
+
+# A native python.exe cannot open the /c/... paths this shell uses, so hand it a
+# native path where one can be made. On Linux cygpath is absent and the path is
+# passed through unchanged.
+winpath() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"
+  else printf '%s\n' "$1"; fi
+}
+
+# The SDK tools carry .exe / .bat on Windows and no extension on Linux, so each
+# path is resolved against what is really in build-tools instead of assumed.
+sdk_tool() {
+  if [ -f "$1.exe" ]; then echo "$1.exe"
+  elif [ -f "$1.bat" ]; then echo "$1.bat"
+  else echo "$1"; fi
+}
+AAPT2="$(sdk_tool "$BT/aapt2")"
+D8="$(sdk_tool "$BT/d8")"
+ZIPALIGN="$(sdk_tool "$BT/zipalign")"
+APKSIGNER="$(sdk_tool "$BT/apksigner")"
+KEYTOOL="$(sdk_tool "$JAVA_HOME/bin/keytool")"
+JAVAC="$(sdk_tool "$JAVA_HOME/bin/javac")"
 
 OUT="$ROOT/build"
 
@@ -33,7 +62,7 @@ OUT="$ROOT/build"
 # "compiling resources", hundreds of files into the build, and the channel is left holding
 # the PREVIOUS release's APK while the manifest already says otherwise — the one shape where
 # a publish can go out with a new number over old bytes. Say it before anything is copied.
-if [ ! -x "$AAPT2" ] || [ ! -x "$D8" ] || [ ! -f "$PLAT/android.jar" ]; then
+if [ ! -e "$AAPT2" ] || [ ! -e "$D8" ] || [ ! -f "$PLAT/android.jar" ]; then
   echo "error    the Android build tools are not where the manifest expects them ($BT)."
   echo "         This is normal after a sandbox restore: $HOME/.local is not snapshotted."
   echo "         Restore them and build again:"
@@ -44,13 +73,15 @@ KEY="$ROOT/horde-studio.keystore"
 # Derived from the manifest, so bumping the version can never ship an APK
 # under a stale filename (it used to overwrite the previous release).
 APK_VERSION="$(grep -o 'android:versionName="[^"]*"' "$ROOT/AndroidManifest.xml" | head -1 | sed 's/.*="//;s/"//')"
-FINAL="/home/user/HordeStudio-v${APK_VERSION}.apk"
+# Beside this script, not /home/user: that path does not exist on a Windows
+# host, and the output belongs with the thing that produced it either way.
+FINAL="$ROOT/HordeStudio-v${APK_VERSION}.apk"
 
 # store.js and sw.js ship to the browser, where the manifest is not readable,
 # so their version copies are stamped from it here. They used to be bumped by
 # hand and store.js fell six releases behind — the About screen showed a number
 # that matched no release. The script is idempotent; a stale copy cannot ship.
-python3 "$ROOT/../tools/stamp-version.py"
+"$PY" "$(winpath "$ROOT/../tools/stamp-version.py")"
 
 echo "==> cleaning"
 rm -rf "$OUT"
@@ -102,7 +133,7 @@ echo "==> dexing"
   "$OUT/obj/com/hordestudio/mobile/"*.class
 
 echo "==> adding classes.dex"
-python3 - "$OUT" <<'PY'
+"$PY" - "$(winpath "$OUT")" <<'PY'
 import sys, zipfile, os
 out = sys.argv[1]
 apk = os.path.join(out, 'app-nodex.apk')
@@ -204,9 +235,34 @@ echo "==> building the web-only update bundle"
 VERSION="$(grep -o 'android:versionName="[^"]*"' "$ROOT/AndroidManifest.xml" | head -1 | sed 's/.*="//;s/"//')"
 VERCODE="$(grep -o 'android:versionCode="[^"]*"' "$ROOT/AndroidManifest.xml" | head -1 | sed 's/.*="//;s/"//')"
 # any change to a source file bumps the revision, so the phone can tell "newer"
-WEBREV="$(cd "$APP" && find index.html css js icons manifest.webmanifest sw.js -type f -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1)"
+# -printf is a GNU find extension: the Git bash on Windows has no such option,
+# and an empty revision would be written into version.json. Read the mtimes with
+# python there instead, over the same file set.
+if ( cd "$APP" && find . -maxdepth 0 -printf '' >/dev/null 2>&1 ); then
+  WEBREV="$(cd "$APP" && find index.html css js icons manifest.webmanifest sw.js -type f -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1)"
+else
+  WEBREV="$("$PY" - "$(winpath "$APP")" <<'PYREV'
+import os, sys
+app = sys.argv[1]
+newest = 0
+for name in ('index.html', 'manifest.webmanifest', 'sw.js'):
+    p = os.path.join(app, name)
+    if os.path.isfile(p):
+        newest = max(newest, os.path.getmtime(p))
+for folder in ('css', 'js', 'icons'):
+    for dirpath, _, files in os.walk(os.path.join(app, folder)):
+        for f in files:
+            newest = max(newest, os.path.getmtime(os.path.join(dirpath, f)))
+print(int(newest))
+PYREV
+)"
+fi
+if [ -z "$WEBREV" ]; then
+  echo "error    cannot work out the web revision from $APP" >&2
+  exit 1
+fi
 
-python3 - "$APP" "$ROOT/.." "$FINAL" "$VERSION" "$VERCODE" "$WEBREV" <<'PYEOF'
+"$PY" - "$(winpath "$APP")" "$(winpath "$ROOT/..")" "$(winpath "$FINAL")" "$VERSION" "$VERCODE" "$WEBREV" <<'PYEOF'
 import json, os, sys, time, zipfile
 app, home, apk, version, vercode, webrev = sys.argv[1:7]
 
@@ -255,7 +311,7 @@ PYEOF
 # Keep exactly one root APK. Every version is permanently available from its
 # GitHub release, so older local builds are scratch - they used to stack up
 # one per release until someone noticed a pile of fifteen.
-for old in /home/user/HordeStudio-v*.apk; do
+for old in "$ROOT"/HordeStudio-v*.apk; do
   [ -e "$old" ] || continue
   [ "$old" = "$FINAL" ] && continue
   rm -f "$old"

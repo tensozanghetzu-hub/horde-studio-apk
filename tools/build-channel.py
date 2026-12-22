@@ -97,8 +97,7 @@ def apk_version(path):
     """What the binary on disk says it is.
 
     The APK carries its own copy of the app, and tools/stamp-version.py writes
-    the release into `js/store.js` inside it, so the file can be asked rather
-    than trusted. `newest_apk()` picks by name at the workspace root, which
+    the release into `js/store.js` inside it, so the file can be asked     rather than trusted. `newest_apk()` picks by name (root and apk-build/), which
     means a build that died halfway leaves the PREVIOUS APK sitting there — and
     it gets copied into the channel and advertised under the new number, with a
     `versionCode` high enough that every phone offers it as an update. Seen on
@@ -118,7 +117,13 @@ def apk_version(path):
 
 def newest_apk():
     import glob
-    cands = [p for p in glob.glob(os.path.join(ROOT, "HordeStudio-*.apk"))]
+    # build.sh writes the APK beside itself in apk-build/ (on every host, so the
+    # output sits with the thing that made it). Older builds left it at the repo
+    # root, and a hand copy can still be there, so both places are searched and
+    # the version decides — not the folder it came from.
+    cands = []
+    for folder in (ROOT, os.path.join(ROOT, "apk-build")):
+        cands.extend(glob.glob(os.path.join(folder, "HordeStudio-*.apk")))
     if not cands:
         return None
     # compare as a version triple, not as text: "v1.4.10" sorts before
@@ -304,7 +309,7 @@ def main():
     print("web.zip  %d bytes" % len(zip_bytes))
     print("apk      %s" % (
         os.path.basename(apk) if apk
-        else (APK_NAME + " (retained; no fresh build at the workspace root)" if retained
+        else (APK_NAME + " (retained; no fresh build in the root or apk-build/)" if retained
               else "none found — no APK has been published to this channel yet")))
     if retained:
         # The manifest decides what version.json advertises, so a bumped manifest
