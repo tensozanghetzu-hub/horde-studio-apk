@@ -11,7 +11,7 @@
  *
  * Generic: invented cards. No card content.
  *
- *   node /home/user/tests/import-warnings-test.js
+ *   node tests/import-warnings-test.js
  */
 'use strict';
 

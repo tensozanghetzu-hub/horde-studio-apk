@@ -9,7 +9,7 @@
  * can fail must not collapse into one, and the file must carry the two strings
  * that identify which card a run was made under.
  *
- *   node /home/user/tests/diagnose-test.js
+ *   node tests/diagnose-test.js
  */
 'use strict';
 

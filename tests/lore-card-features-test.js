@@ -20,7 +20,7 @@
  *   G  the cost, bounded
  *
  * Generic: no card on disk, no network, no model.
- *   node /home/user/tests/lore-card-features-test.js
+ *   node tests/lore-card-features-test.js
  */
 'use strict';
 

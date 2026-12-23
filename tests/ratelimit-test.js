@@ -12,7 +12,7 @@
  *      are", 402 says "out of credits", 401/403 say "key rejected". Other
  *      statuses keep the historic "API <code>: <provider message>" shape.
  *
- *   node /home/user/tests/ratelimit-test.js
+ *   node tests/ratelimit-test.js
  */
 'use strict';
 

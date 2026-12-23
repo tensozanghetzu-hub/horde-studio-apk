@@ -3,7 +3,7 @@
  * Driven by the real upstream world (Policy Panic at Bramble & Pike) with the
  * art stripped, so this exercises the actual shipped data rather than a toy.
  *
- *   node /home/user/tests/hordeworld-test.js
+ *   node tests/hordeworld-test.js
  */
 'use strict';
 

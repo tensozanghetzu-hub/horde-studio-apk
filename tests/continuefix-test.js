@@ -14,7 +14,7 @@
  *      prompt (horde), the seam joins tight across a split word ("don'" +
  *      "t you…" → "don't you…"), and nothing is duplicated in context.
  *
- *   node /home/user/tests/continuefix-test.js
+ *   node tests/continuefix-test.js
  */
 'use strict';
 

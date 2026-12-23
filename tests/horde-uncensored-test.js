@@ -10,7 +10,7 @@
  * sentinel uncensored, a specific model) — plus the clear refusal when no
  * uncensored worker is online.
  *
- *   node /home/user/tests/horde-uncensored-test.js
+ *   node tests/horde-uncensored-test.js
  */
 'use strict';
 

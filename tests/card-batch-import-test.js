@@ -22,7 +22,7 @@
 
    Synthetic cards only — no real card content, per the repo rule.
 
-     node /home/user/tests/card-batch-import-test.js
+     node tests/card-batch-import-test.js
  */
 'use strict';
 

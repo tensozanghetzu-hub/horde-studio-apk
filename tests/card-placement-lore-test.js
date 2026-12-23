@@ -19,7 +19,7 @@
  *  item 6  `extensions.horde_studio.*`: the six authoring fields plus the per
  *          character choices, off by default, budgeted, and round-tripped.
  *
- *     node /home/user/tests/card-placement-lore-test.js
+ *     node tests/card-placement-lore-test.js
  */
 'use strict';
 

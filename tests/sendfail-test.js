@@ -13,7 +13,7 @@
  *   - deleting the generating character / the active chat while a reply is
  *     in flight is refused
  *
- *   node /home/user/tests/sendfail-test.js
+ *   node tests/sendfail-test.js
  */
 'use strict';
 

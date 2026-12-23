@@ -17,7 +17,7 @@
  * No card content: every fixture is written in this file. python3 is needed for
  * the other half; without it the test says so instead of pretending to pass.
  *
- *   node /home/user/tests/card-parse-differential-test.js
+ *   node tests/card-parse-differential-test.js
  */
 'use strict';
 var cp = require('child_process');

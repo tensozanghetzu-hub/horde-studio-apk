@@ -10,7 +10,7 @@
  *
  * Generic: invented chats, no character card, no network.
  *
- *   node /home/user/tests/export-md-test.js
+ *   node tests/export-md-test.js
  */
 'use strict';
 

@@ -24,7 +24,7 @@
  *   - the height seam follow (fromPx, v1.39.20) is retired: the threads of
  *     "continue = same bubble" no longer exist, followReply anchors simply
  *
- *   node /home/user/tests/rerollswap-test.js
+ *   node tests/rerollswap-test.js
  */
 'use strict';
 

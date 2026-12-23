@@ -15,7 +15,7 @@
  * "Any available" (value '') never saved, because the sheet resolved
  * through `if (v && onPick)` and '' is falsy.
  *
- *   node /home/user/tests/modelcatalog-test.js
+ *   node tests/modelcatalog-test.js
  */
 'use strict';
 

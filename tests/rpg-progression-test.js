@@ -11,7 +11,7 @@
  * against a fake IDB/UI with the REAL engine, and asserts both what the player
  * is shown and what lands in the store.
  *
- *   node /home/user/tests/rpg-progression-test.js
+ *   node tests/rpg-progression-test.js
  */
 'use strict';
 var fs = require('fs');

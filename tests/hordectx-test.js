@@ -7,7 +7,7 @@
  * the model seeing only the character sheet and the first few turns - so every
  * reply comes from the start of the conversation, whatever you type.
  *
- *   node /home/user/tests/hordectx-test.js
+ *   node tests/hordectx-test.js
  */
 'use strict';
 

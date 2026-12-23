@@ -6,7 +6,7 @@
  * automatically; and every case where it must NOT (no upgrade, no remembered
  * check, a stale remembered check, an already-current overlay).
  *
- *   node /home/user/tests/updateflow-test.js
+ *   node tests/updateflow-test.js
  */
 'use strict';
 

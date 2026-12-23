@@ -9,7 +9,7 @@
  *
  * Generic: invented patterns, no character card.
  *
- *   node /home/user/tests/regex-scripts-test.js
+ *   node tests/regex-scripts-test.js
  */
 'use strict';
 

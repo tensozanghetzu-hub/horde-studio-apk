@@ -8,7 +8,7 @@
  *
  * The deadline is shortened with API._setStreamTimeoutMs (tests only).
  *
- *   node /home/user/tests/stream-test.js
+ *   node tests/stream-test.js
  */
 'use strict';
 

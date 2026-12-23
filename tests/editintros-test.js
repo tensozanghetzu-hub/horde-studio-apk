@@ -16,7 +16,7 @@
  *     model never mutates the character's original array by aliasing
  *   - collect() writes back greeting + alternates with empty slots dropped
  *
- *   node /home/user/tests/editintros-test.js
+ *   node tests/editintros-test.js
  */
 'use strict';
 

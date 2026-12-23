@@ -3,7 +3,7 @@
  * Runs js/worlds.js in a bare Node sandbox with fetch pointed at the built
  * packs, so it tests the real converted data rather than a fixture.
  *
- *   node /home/user/tests/worldpack-test.js
+ *   node tests/worldpack-test.js
  */
 'use strict';
 

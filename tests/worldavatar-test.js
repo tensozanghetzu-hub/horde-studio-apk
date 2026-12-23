@@ -13,7 +13,7 @@
  *     in-progress cards (initials fallback when there is no banner)
  *   - the run's status sheet shows the world's face at the top
  *
- *   node /home/user/tests/worldavatar-test.js
+ *   node tests/worldavatar-test.js
  */
 'use strict';
 

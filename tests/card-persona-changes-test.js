@@ -24,7 +24,7 @@
  *  request 4  `description` and `personality` are separately editable, and the
  *           merged one-box path keeps its documented consequence.
  *
- *     node /home/user/tests/card-persona-changes-test.js
+ *     node tests/card-persona-changes-test.js
  */
 'use strict';
 

@@ -11,7 +11,7 @@
  * The ccv3 branch in the same reader gets this right (TextDecoder): the
  * chara branch must do the same byte-dance.
  *
- *   node /home/user/tests/pngutf8-test.js
+ *   node tests/pngutf8-test.js
  */
 'use strict';
 

@@ -2,8 +2,8 @@
  * The native bridge is simulated; the HTTP is not — version.json and web.zip are
  * fetched for real.
  *
- *   python3 -m http.server 8000 --directory /home/user/horde-studio-mobile
- *   python3 /home/user/apk-download/server.py          # :8010
+ *   python3 -m http.server 8000 --directory horde-studio-mobile
+ *   python3 -m http.server 8010 --directory docs       # :8010 (the update channel)
  *   node update-test.js
  */
 /* Browser-driven test: skip cleanly when the driver is not installed, so the
@@ -26,7 +26,7 @@ const LOCAL = 'http://127.0.0.1:8010';                        // the same server
 
 function findBrowser() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ||
-    path.join(process.env.HOME || '/home/user', '.cache', 'ms-playwright');
+    path.join(process.env.HOME || require('os').homedir(), '.cache', 'ms-playwright');
   if (!fs.existsSync(root)) return null;
   for (const dir of fs.readdirSync(root)) {
     const exe = path.join(root, dir, 'chrome-headless-shell-linux64', 'chrome-headless-shell');

@@ -14,7 +14,7 @@
  *     wire prompt, so already-imported cards stop echoing markup without
  *     a re-import
  *
- *   node /home/user/tests/cardhtml-test.js
+ *   node tests/cardhtml-test.js
  */
 'use strict';
 

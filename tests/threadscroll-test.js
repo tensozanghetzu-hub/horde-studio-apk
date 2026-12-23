@@ -10,7 +10,7 @@
  * actual scroller (min-height let long threads scroll the window, which is
  * why the old code landed at the top) — is CSS and verified on device.
  *
- *   node /home/user/tests/threadscroll-test.js
+ *   node tests/threadscroll-test.js
  */
 'use strict';
 

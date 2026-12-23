@@ -11,7 +11,7 @@
  * party (the companion ledger). While the sheet is open, a finishing turn
  * re-renders it, so it never shows stale numbers.
  *
- *   node /home/user/tests/worldstatus-test.js
+ *   node tests/worldstatus-test.js
  */
 'use strict';
 

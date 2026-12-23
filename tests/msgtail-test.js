@@ -16,7 +16,7 @@
  *       Views.followReply; suites' old Views stubs (no followReply) fall
  *       back to stickToBottom — additive, nothing breaks.
  *
- *   node /home/user/tests/msgtail-test.js
+ *   node tests/msgtail-test.js
  */
 'use strict';
 

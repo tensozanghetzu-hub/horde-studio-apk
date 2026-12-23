@@ -13,7 +13,7 @@
  *     "Card images" group wired to the lightbox)
  *   - export re-embeds them so a round trip keeps them
  *
- *   node /home/user/tests/cardimages-test.js
+ *   node tests/cardimages-test.js
  */
 'use strict';
 

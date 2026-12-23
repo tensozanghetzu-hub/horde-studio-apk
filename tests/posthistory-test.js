@@ -11,7 +11,7 @@
  *   - a card without the field imports with an empty note (no undefined)
  *   - export writes a non-empty note back out as post_history_instructions
  *
- *   node /home/user/tests/posthistory-test.js
+ *   node tests/posthistory-test.js
  */
 'use strict';
 

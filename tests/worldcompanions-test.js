@@ -8,7 +8,7 @@
  * who went to the elder with you cannot both come home and ask what the
  * elder said.
  *
- *   node /home/user/tests/worldcompanions-test.js
+ *   node tests/worldcompanions-test.js
  */
 'use strict';
 

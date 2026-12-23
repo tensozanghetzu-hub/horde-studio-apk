@@ -12,7 +12,7 @@
  *   - no contact while asleep or when autonomy is off
  *   - the roll fails quietly most of the time (low autonomy, short tick)
  *
- *   node /home/user/tests/vhuman-test.js
+ *   node tests/vhuman-test.js
  */
 'use strict';
 

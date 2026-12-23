@@ -17,7 +17,7 @@
    legitimate when the alternative is a claim nobody can test; it is a lie when it is
    offered as behaviour).
 
-     node /home/user/tests/export-name-test.js
+     node tests/export-name-test.js
 */
 'use strict';
 

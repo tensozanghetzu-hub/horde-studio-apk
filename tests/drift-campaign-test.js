@@ -25,7 +25,7 @@
  * the ledger, the prompt built from it, and the counters, which is the half a
  * phone can regress and the half no benchmark on a paper covers.
  *
- *   node /home/user/tests/drift-campaign-test.js
+ *   node tests/drift-campaign-test.js
  */
 'use strict';
 var fs = require('fs');

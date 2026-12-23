@@ -13,7 +13,7 @@
  *
  * Generic: a toy world built here, no character card, no authored world.
  *
- *   node /home/user/tests/preroll-test.js
+ *   node tests/preroll-test.js
  */
 'use strict';
 

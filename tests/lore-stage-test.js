@@ -15,7 +15,7 @@
  *
  * Generic: invented entries, no card content.
  *
- *   node /home/user/tests/lore-stage-test.js
+ *   node tests/lore-stage-test.js
  */
 'use strict';
 

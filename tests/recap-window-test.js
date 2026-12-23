@@ -10,7 +10,7 @@
  *
  * Generic: synthetic transcripts, no cards, no network (fetch is stubbed and captured).
  *
- *   node /home/user/tests/recap-window-test.js
+ *   node tests/recap-window-test.js
  */
 'use strict';
 

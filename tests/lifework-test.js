@@ -14,7 +14,7 @@
  *  3. 18.2.0 storage: read-only storage report (pure, unit-tested) and the
  *     image-normalizer math (downscale target, transparency-aware format).
  *
- *   node /home/user/tests/lifework-test.js
+ *   node tests/lifework-test.js
  */
 'use strict';
 

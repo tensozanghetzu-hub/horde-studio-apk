@@ -15,7 +15,7 @@
  * change is that the user is told. Fixtures are built byte by byte, as in
  * card-container-test.js, and every card here is invented.
  *
- *   node /home/user/tests/card-provenance-test.js
+ *   node tests/card-provenance-test.js
  */
 'use strict';
 var fs = require('fs');

@@ -9,7 +9,7 @@
  *
  * Generic: invented people and places, nothing from a character card.
  *
- *   node /home/user/tests/summary-cut-test.js
+ *   node tests/summary-cut-test.js
  */
 'use strict';
 

@@ -22,7 +22,7 @@
  *       end the story)
  *   D — floating short echo (< 40) → NOT stripped (old behavior pinned)
  *
- *   node /home/user/tests/stitchreplay-test.js
+ *   node tests/stitchreplay-test.js
  */
 'use strict';
 

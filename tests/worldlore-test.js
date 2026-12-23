@@ -3,7 +3,7 @@
  * Dead keywords (never said anywhere in the world's own text) are hinted,
  * not hidden - a hint is honest, a verdict would not be.
  *
- *   node /home/user/tests/worldlore-test.js
+ *   node tests/worldlore-test.js
  */
 'use strict';
 

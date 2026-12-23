@@ -11,7 +11,7 @@
  * stored-message context of buildPrompt / buildChat / summarize, so
  * existing chats stop feeding the model its own imitated mojibake.
  *
- *   node /home/user/tests/mojibake-test.js
+ *   node tests/mojibake-test.js
  */
 'use strict';
 

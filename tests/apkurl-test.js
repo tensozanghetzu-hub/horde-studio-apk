@@ -4,7 +4,7 @@
  * the version file. This runs js/update.js in a bare Node sandbox with a
  * fake Android bridge - no browser, no network, nothing to reinstall.
  *
- *   node /home/user/tests/apkurl-test.js
+ *   node tests/apkurl-test.js
  */
 'use strict';
 

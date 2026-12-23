@@ -11,7 +11,7 @@
  *   OFF (default):  *x* → <em>, **x** → <strong>, strays stay literal
  *   ON:             markers stripped, strays dropped, speech spans intact
  *
- *   node /home/user/tests/uiplain-test.js
+ *   node tests/uiplain-test.js
  */
 'use strict';
 

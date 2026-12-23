@@ -12,7 +12,7 @@
  *     {{user}}-macro-expanded like the greeting itself
  *   - the import details sheet says how many intros came aboard
  *
- *   node /home/user/tests/altintros-test.js
+ *   node tests/altintros-test.js
  */
 'use strict';
 

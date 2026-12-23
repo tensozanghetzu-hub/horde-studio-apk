@@ -6,7 +6,7 @@
  * button are refused while App.state.worldBusy is set, and the idle path is
  * unchanged (a real correction still applies and logs).
  *
- *   node /home/user/tests/worldbusy-test.js
+ *   node tests/worldbusy-test.js
  */
 'use strict';
 

@@ -2,7 +2,7 @@
  * whatever it actually returns — clean, fenced, prose-wrapped, or trailing-
  * commaed — has to survive the trip into the editor or the world importer.
  *
- *   node /home/user/tests/aicreate-test.js
+ *   node tests/aicreate-test.js
  */
 'use strict';
 

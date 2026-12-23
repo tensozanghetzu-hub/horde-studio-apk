@@ -29,7 +29,7 @@
   12. with no native bridge the window falls back to the system picker inside
       one action, with the add-more pause
 
-     node /home/user/tests/card-picker-test.js
+     node tests/card-picker-test.js
  */
 'use strict';
 

@@ -5,7 +5,7 @@
  * Store.settings.theme persists the pick, Settings → Appearance lists all
  * of them, and App.chooseTheme is the one action the rows call.
  *
- *   node /home/user/tests/theming-test.js
+ *   node tests/theming-test.js
  */
 'use strict';
 

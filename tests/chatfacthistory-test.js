@@ -12,7 +12,7 @@
  *
  * Generic: invented people and places, no character card.
  *
- *   node /home/user/tests/chatfacthistory-test.js
+ *   node tests/chatfacthistory-test.js
  */
 'use strict';
 

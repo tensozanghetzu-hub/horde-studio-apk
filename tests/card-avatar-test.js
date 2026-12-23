@@ -11,7 +11,7 @@
  *     decode failures pass through unchanged — the card's bytes are never
  *     lost
  *
- *   node /home/user/tests/card-avatar-test.js
+ *   node tests/card-avatar-test.js
  */
 'use strict';
 

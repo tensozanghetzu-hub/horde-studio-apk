@@ -4,7 +4,7 @@
  * A plain in-place edit would strand the old replies; unchanged edits must
  * spend nothing. Virtual humans keep answering on their own schedule.
  *
- *   node /home/user/tests/editresend-test.js
+ *   node tests/editresend-test.js
  */
 'use strict';
 

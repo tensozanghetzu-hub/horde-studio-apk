@@ -3,7 +3,7 @@
  * is exercised against the real Views + App with an honest DOM and an
  * in-memory library; the decisions are captured at the App namespace.
  *
- *   node /home/user/tests/worldclass-test.js
+ *   node tests/worldclass-test.js
  */
 'use strict';
 

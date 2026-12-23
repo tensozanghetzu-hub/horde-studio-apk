@@ -13,7 +13,7 @@
  * out yet) and hands it to Views.thread as `preAnchor`; the re-render
  * restores THAT position instead of trusting the current one.
  *
- *   node /home/user/tests/editanchor-test.js
+ *   node tests/editanchor-test.js
  */
 'use strict';
 

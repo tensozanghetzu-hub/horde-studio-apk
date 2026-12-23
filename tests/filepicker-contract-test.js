@@ -13,7 +13,7 @@
  *    page asks for exactly one well-known family (image/*,
  *    application/json).
  *
- *   node /home/user/tests/filepicker-contract-test.js
+ *   node tests/filepicker-contract-test.js
  */
 'use strict';
 

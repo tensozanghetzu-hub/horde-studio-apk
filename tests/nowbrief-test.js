@@ -10,7 +10,7 @@
  *
  * Generic: a toy world built here, no character card, no authored world.
  *
- *   node /home/user/tests/nowbrief-test.js
+ *   node tests/nowbrief-test.js
  */
 'use strict';
 

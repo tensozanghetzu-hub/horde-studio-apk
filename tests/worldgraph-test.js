@@ -7,7 +7,7 @@
  *   what can they do here - every capability, not one
  *   is it open right now  - opening hours, when the pack records them
  *
- *   node /home/user/tests/worldgraph-test.js
+ *   node tests/worldgraph-test.js
  */
 'use strict';
 

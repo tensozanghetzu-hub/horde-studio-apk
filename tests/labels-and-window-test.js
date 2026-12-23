@@ -9,7 +9,7 @@
  *
  * Generic: invented cards. No card content.
  *
- *   node /home/user/tests/labels-and-window-test.js
+ *   node tests/labels-and-window-test.js
  */
 'use strict';
 

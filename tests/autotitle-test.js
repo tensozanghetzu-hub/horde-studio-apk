@@ -15,7 +15,7 @@
  * after 3 misses it gives up quietly (marks titleAuto, keeps old title)
  * instead of burning one API call per reply forever.
  *
- *   node /home/user/tests/autotitle-test.js
+ *   node tests/autotitle-test.js
  */
 'use strict';
 

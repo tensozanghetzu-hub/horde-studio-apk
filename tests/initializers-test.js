@@ -6,7 +6,7 @@
  * every single launch: "the app keeps stopping". It compiles clean and no
  * Node test can see it, so the guard is a static scan of the wrapper source.
  *
- *   node /home/user/tests/initializers-test.js
+ *   node tests/initializers-test.js
  */
 'use strict';
 

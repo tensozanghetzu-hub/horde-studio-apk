@@ -5,7 +5,7 @@
  * renderer half — the chip appears exactly when, and only when, a user
  * message carries the flag.
  *
- *   node /home/user/tests/retry-test.js
+ *   node tests/retry-test.js
  */
 'use strict';
 

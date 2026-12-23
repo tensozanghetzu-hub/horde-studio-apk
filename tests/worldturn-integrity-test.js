@@ -25,7 +25,7 @@
  *     shifted, so an already-damaged run can be repaired
  *   - the Horde reports which model/worker actually answered
  *
- *   node /home/user/tests/worldturn-integrity-test.js
+ *   node tests/worldturn-integrity-test.js
  */
 'use strict';
 

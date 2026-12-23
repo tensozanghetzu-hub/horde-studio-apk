@@ -5,7 +5,7 @@
  * `[hidden]{display:none}` rule — so the dots bounced forever, always.
  *
  * Needs chromium (real CSS cascade) and the static server on :8000.
- *   python3 -m http.server 8000 --directory /home/user/horde-studio-mobile
+ *   python3 -m http.server 8000 --directory horde-studio-mobile
  */
 /* Browser-driven test: skip cleanly when the driver is not installed, so the
    suite is honest on a machine without it (CI runs the same file). */
@@ -22,7 +22,7 @@ const path = require('path');
 
 function findBrowser() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ||
-    path.join(process.env.HOME || '/home/user', '.cache', 'ms-playwright');
+    path.join(process.env.HOME || require('os').homedir(), '.cache', 'ms-playwright');
   if (!fs.existsSync(root)) return null;
   for (const dir of fs.readdirSync(root)) {
     const exe = path.join(root, dir, 'chrome-headless-shell-linux64', 'chrome-headless-shell');

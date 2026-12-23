@@ -14,7 +14,7 @@
  * correction notes that follow the reply in the log don't move the anchor.
  * Opening a run and sending a message still land at the bottom, as before.
  *
- *   node /home/user/tests/worldthreadscroll-test.js
+ *   node tests/worldthreadscroll-test.js
  */
 'use strict';
 

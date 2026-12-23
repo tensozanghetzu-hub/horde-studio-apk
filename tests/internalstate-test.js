@@ -7,7 +7,7 @@
  *     usable block → null → the previous state is kept)
  *   - stripState removes every block from the visible text
  *
- *   node /home/user/tests/internalstate-test.js
+ *   node tests/internalstate-test.js
  */
 'use strict';
 

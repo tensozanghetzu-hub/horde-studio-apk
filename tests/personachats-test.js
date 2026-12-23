@@ -11,7 +11,7 @@
  *     fire exactly when another identity holds the conversations
  *   - deleting a persona removes its chats from both counts
  *
- *   node /home/user/tests/personachats-test.js
+ *   node tests/personachats-test.js
  */
 'use strict';
 

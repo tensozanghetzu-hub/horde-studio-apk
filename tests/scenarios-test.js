@@ -8,7 +8,7 @@
  *   - export carries the list back out for a round trip
  *   - the editor shows a picker chip only when there is more than one
  *
- *   node /home/user/tests/scenarios-test.js
+ *   node tests/scenarios-test.js
  */
 'use strict';
 

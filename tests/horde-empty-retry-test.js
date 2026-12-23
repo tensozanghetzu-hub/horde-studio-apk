@@ -3,7 +3,7 @@
  * budget (bumped from 5 / 45s on request: the public cluster's blank rate
  * made 5 runs out on busy days).
  *
- *   node /home/user/tests/horde-empty-retry-test.js
+ *   node tests/horde-empty-retry-test.js
  */
 'use strict';
 

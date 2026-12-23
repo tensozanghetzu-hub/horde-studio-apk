@@ -1,6 +1,6 @@
 /* Default system prompt — the v1.16.0 formatting line.
  *
- *   node /home/user/tests/sysprompt-test.js
+ *   node tests/sysprompt-test.js
  *
  * Covers the one-time migration: the default prompt gained a
  * dialogue/thought formatting line. The rules that matter:

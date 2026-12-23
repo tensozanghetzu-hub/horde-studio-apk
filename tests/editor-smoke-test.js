@@ -11,7 +11,7 @@
    It asserts on the rendered HTML rather than on the source text, so a control
    that throws on the way in cannot pass. A rendering failure exits 1.
 
-     node /home/user/tests/editor-smoke-test.js
+     node tests/editor-smoke-test.js
 */
 'use strict';
 var fs = require('fs'), vm = require('vm'), path = require('path');

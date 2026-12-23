@@ -7,7 +7,7 @@
  *   - Logs.push never throws, normalises whitespace, and truncates; the
  *     window error / unhandledrejection hooks route crashes into the log
  *
- *   node /home/user/tests/errorlog-test.js
+ *   node tests/errorlog-test.js
  */
 'use strict';
 

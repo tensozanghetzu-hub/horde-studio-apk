@@ -10,7 +10,7 @@
  *
  * Generic: an invented world built here, no character card, no authored world.
  *
- *   node /home/user/tests/facthistory-test.js
+ *   node tests/facthistory-test.js
  */
 'use strict';
 

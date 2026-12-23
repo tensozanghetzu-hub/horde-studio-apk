@@ -11,7 +11,7 @@
  * finishes after the player has navigated away cannot write a turn count
  * onto another screen's bar.
  *
- *   node /home/user/tests/worldturnbar-test.js
+ *   node tests/worldturnbar-test.js
  */
 'use strict';
 

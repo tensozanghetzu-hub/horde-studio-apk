@@ -9,7 +9,7 @@
  *
  * Generic: invented chats, no character card, no network.
  *
- *   node /home/user/tests/chat-body-search-test.js
+ *   node tests/chat-body-search-test.js
  */
 'use strict';
 

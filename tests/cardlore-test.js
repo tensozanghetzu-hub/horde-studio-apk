@@ -13,7 +13,7 @@
  *   - export writes data.character_book, and import(export(c)) keeps it
  *   - the import details sheet says explicitly whether a book is aboard
  *
- *   node /home/user/tests/cardlore-test.js
+ *   node tests/cardlore-test.js
  */
 'use strict';
 

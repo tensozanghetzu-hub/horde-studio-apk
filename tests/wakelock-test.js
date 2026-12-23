@@ -12,7 +12,7 @@
  *   - every Horde queue wait (text and image) holds it for its whole poll
  *   - overlapping generations refcount: the lock drops only at the last
  *
- *   node /home/user/tests/wakelock-test.js
+ *   node tests/wakelock-test.js
  */
 'use strict';
 

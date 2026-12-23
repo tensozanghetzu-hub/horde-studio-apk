@@ -12,7 +12,7 @@
  *
  * Generic: a synthetic 60-turn campaign, no cards, no network, no model.
  *
- *   node /home/user/tests/recall-bm25-test.js
+ *   node tests/recall-bm25-test.js
  */
 'use strict';
 

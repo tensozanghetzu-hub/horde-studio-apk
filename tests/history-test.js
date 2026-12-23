@@ -7,7 +7,7 @@
  * This drives API.generate with a six-message history and inspects what would
  * go on the wire, for both the chat-completions path and the Horde path.
  *
- *   node /home/user/tests/history-test.js
+ *   node tests/history-test.js
  */
 'use strict';
 

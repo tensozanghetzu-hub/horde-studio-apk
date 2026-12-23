@@ -22,7 +22,7 @@
 
    Synthetic cards only - no real card content, per the repo rule.
 
-     node /home/user/tests/card-roundtrip-test.js
+     node tests/card-roundtrip-test.js
  */
 'use strict';
 

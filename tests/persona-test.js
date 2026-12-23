@@ -1,6 +1,6 @@
 /* Personas — switchable player identities.
  *
- *   node /home/user/tests/persona-test.js
+ *   node tests/persona-test.js
  *
  * Covers the parts that are easy to get quietly wrong:
  *   - an existing install must behave exactly as it did before 1.5.0

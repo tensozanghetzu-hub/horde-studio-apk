@@ -16,7 +16,7 @@
  *
  * Generic: no card content, no character names.
  *
- *   node /home/user/tests/style-lock-test.js
+ *   node tests/style-lock-test.js
  */
 'use strict';
 

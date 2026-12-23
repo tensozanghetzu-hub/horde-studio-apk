@@ -15,7 +15,7 @@
  *   - a mid-stream data-frame carrying an {error} object rejects with its
  *     real message instead of dissolving into a blank "…" bubble
  *
- *   node /home/user/tests/ssecomment-test.js
+ *   node tests/ssecomment-test.js
  */
 'use strict';
 

@@ -13,7 +13,7 @@
  *     regression risk, and some providers reject unknown-value nuance)
  *   - the rest of the body (temperature / top_p / max_tokens) carries over
  *
- *   node /home/user/tests/repeatguard-test.js
+ *   node tests/repeatguard-test.js
  */
 'use strict';
 

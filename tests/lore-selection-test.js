@@ -17,7 +17,7 @@
  *
  * Generic: invented entries, no card content.
  *
- *   node /home/user/tests/lore-selection-test.js
+ *   node tests/lore-selection-test.js
  */
 'use strict';
 

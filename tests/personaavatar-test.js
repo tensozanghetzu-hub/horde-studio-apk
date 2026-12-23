@@ -8,7 +8,7 @@
  *   - the player's own chat bubbles show the active persona's photo
  *     instead of initials; the default identity keeps initials
  *
- *   node /home/user/tests/personaavatar-test.js
+ *   node tests/personaavatar-test.js
  */
 'use strict';
 

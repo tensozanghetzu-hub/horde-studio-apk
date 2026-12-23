@@ -19,7 +19,7 @@
  *
  * Synthetic cards only, per the repo rule.
  *
- *   node /home/user/tests/card-file-notes-test.js
+ *   node tests/card-file-notes-test.js
  */
 'use strict';
 var fs = require('fs');
