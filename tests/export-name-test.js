@@ -57,26 +57,9 @@ var blockStart = src.lastIndexOf('/* ---- export filenames', i);
 ok('…and the block is delimited at both ends', blockStart > 0 && blockStart < i);
 var block = src.slice(i, j);
 
-/* Find javac / java the way build.sh does: JAVA_HOME, then the JDK that
-   setup-sdk.sh installs in $HOME/.local/jdk, then the Linux package path,
-   then PATH. Checking only PATH skipped the whole compiled section on a
-   workspace where the JDK is in ~/.local — and a skipped section cannot
-   fail, so two breaks survived here without a word. */
-function findJavaTool(name) {
-  var bin = process.platform === 'win32' ? name + '.exe' : name;
-  var cands = [];
-  if (process.env.JAVA_HOME) cands.push(path.join(process.env.JAVA_HOME, 'bin', bin));
-  cands.push(path.join(os.homedir(), '.local', 'jdk', 'bin', bin));
-  cands.push(path.join('/usr/lib/jvm/jdk-11/bin', bin));
-  cands.push(bin);
-  for (var k = 0; k < cands.length; k++) {
-    try {
-      cp.execSync('"' + cands[k] + '" -version', { stdio: ['ignore', 'ignore', 'pipe'] });
-      return cands[k];
-    } catch (e) { }
-  }
-  return null;
-}
+/* javac / java are found through the shared helper (tests/helpers/java-tool.js),
+   so the JDK lookup has one home. */
+var findJavaTool = require('./helpers/java-tool').findJavaTool;
 var JAVAC = findJavaTool('javac');
 var JAVA = findJavaTool('java');
 
