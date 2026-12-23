@@ -57,12 +57,28 @@ var blockStart = src.lastIndexOf('/* ---- export filenames', i);
 ok('…and the block is delimited at both ends', blockStart > 0 && blockStart < i);
 var block = src.slice(i, j);
 
-function hasJavac() {
-  try {
-    cp.execSync('javac -version', { stdio: ['ignore', 'ignore', 'pipe'] });
-    return true;
-  } catch (e) { return false; }
+/* Find javac / java the way build.sh does: JAVA_HOME, then the JDK that
+   setup-sdk.sh installs in $HOME/.local/jdk, then the Linux package path,
+   then PATH. Checking only PATH skipped the whole compiled section on a
+   workspace where the JDK is in ~/.local — and a skipped section cannot
+   fail, so two breaks survived here without a word. */
+function findJavaTool(name) {
+  var bin = process.platform === 'win32' ? name + '.exe' : name;
+  var cands = [];
+  if (process.env.JAVA_HOME) cands.push(path.join(process.env.JAVA_HOME, 'bin', bin));
+  cands.push(path.join(os.homedir(), '.local', 'jdk', 'bin', bin));
+  cands.push(path.join('/usr/lib/jvm/jdk-11/bin', bin));
+  cands.push(bin);
+  for (var k = 0; k < cands.length; k++) {
+    try {
+      cp.execSync('"' + cands[k] + '" -version', { stdio: ['ignore', 'ignore', 'pipe'] });
+      return cands[k];
+    } catch (e) { }
+  }
+  return null;
 }
+var JAVAC = findJavaTool('javac');
+var JAVA = findJavaTool('java');
 
 var CASES = [
   /* the shipped bug: a `.md` export must not be described as plain text */
@@ -93,7 +109,7 @@ var CASES = [
   ['renamed("chat.md", null)', 'chat.md|', 'false']
 ];
 
-if (!hasJavac()) {
+if (!JAVAC || !JAVA) {
   skipped('the compiled section', 'no javac on this machine — the release cannot be checked without it');
 } else {
   var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-name-'));
@@ -117,8 +133,8 @@ if (!hasJavac()) {
     '  private static String empty(String s) { return s.equals("-") || s.length() == 0 ? null : s; }\n' +
     '}\n';
   fs.writeFileSync(path.join(dir, 'ExportNameHarness.java'), main);
-  var compiled = cp.spawnSync('javac', ['-nowarn', '-encoding', 'UTF-8', path.join(dir, 'ExportNameHarness.java')],
-    { encoding: 'utf8' });
+  var compiled = cp.spawnSync(JAVAC, ['--release', '8', '-nowarn', '-encoding', 'UTF-8',
+    path.join(dir, 'ExportNameHarness.java')], { encoding: 'utf8' });
   ok('the shipped block compiles on its own (javac --release 8 will take it)',
     compiled.status === 0, String(compiled.stderr).slice(0, 400));
   if (compiled.status === 0) {
@@ -127,7 +143,7 @@ if (!hasJavac()) {
       var v = c[1] === null ? '-' : String(c[1]).replace(/\|/g, '|');
       return (c[0].indexOf('mime(') === 0 ? 'mime' : 'renamed') + '|' + v;
     });
-    var ran = cp.spawnSync('java', ['-cp', dir, 'ExportNameHarness'].concat(args), { encoding: 'utf8' });
+    var ran = cp.spawnSync(JAVA, ['-cp', dir, 'ExportNameHarness'].concat(args), { encoding: 'utf8' });
     ok('…and runs', ran.status === 0, String(ran.stderr).slice(0, 300));
     var lines = String(ran.stdout || '').trim().split('\n');
     CASES.forEach(function (c, n) {
