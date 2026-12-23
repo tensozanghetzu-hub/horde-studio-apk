@@ -156,8 +156,11 @@ The app's own updater does **not** use releases. It reads the channel in `docs/`
 which is what GitHub Pages serves, because that is how it can check for updates
 quietly. Releases are for people; `docs/` is for the app.
 
-Then tap the download and install. Same signing key as before, so installing over
-an earlier version keeps your characters and chats.
+Then tap the download and install. If you have v1.42.0 or newer, this build uses
+the same signing key, so installing over it keeps your characters and chats. The
+key was rotated at v1.42.0 (2026-11-22). An install older than v1.42.0 cannot be
+updated in place: save a backup, uninstall it, install this build, then restore
+the backup (see `MIGRATION-signing-key.md`).
 
 **What you got**
 
@@ -179,8 +182,11 @@ an earlier version keeps your characters and chats.
 3. Tap **Install**. Play Protect may warn that the app is unverified — that’s expected
    for any self-signed APK that isn’t on the Play Store. Choose **Install anyway**.
 4. Open **Horde Studio** from your home screen.
-5. If you already installed an earlier version, just install this over the top — same
-   signing key, higher version, your characters and chats survive.
+5. If you already have v1.42.0 or newer, install this over the top — same signing
+   key, higher version, your characters and chats survive. If your install is older
+   than v1.42.0, the signing key changed at that release, so Android will refuse the
+   update. Save a backup, uninstall the old app, install this build, then restore
+   the backup (see `MIGRATION-signing-key.md`).
 
 No account, no signup, no data leaves your phone except the model calls you configure.
 
