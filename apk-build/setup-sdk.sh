@@ -11,7 +11,10 @@ set -euo pipefail
 if [ -n "${ANDROID_SDK:-}" ]; then SDK="$ANDROID_SDK"
 elif [ -d /home/user/android-sdk ]; then SDK=/home/user/android-sdk
 else SDK="$HOME/.local/android-sdk"; fi
-JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/jdk-11}"
+if [ -z "${JAVA_HOME:-}" ]; then
+  if [ -d "$HOME/.local/jdk" ]; then JAVA_HOME="$HOME/.local/jdk"
+  else JAVA_HOME=/usr/lib/jvm/jdk-11; fi
+fi
 CMDLINE_ZIP="commandlinetools-linux-9477386_latest.zip"   # v9.0 — works with JDK 11
 
 mkdir -p "$SDK" "$(dirname "$SDK")/dl"

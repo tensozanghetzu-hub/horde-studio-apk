@@ -210,6 +210,10 @@ def main():
 
     version, code = app_version()
 
+    # docs/ might not exist yet on a fresh clone; create it before the APK is
+    # copied into it, or the first publish fails with FileNotFoundError.
+    os.makedirs(OUT, exist_ok=True)
+
     apk = newest_apk()
     apk_size = 0
     retained = False
@@ -259,7 +263,6 @@ def main():
                 continue
             p = os.path.join(OUT, f)
             shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-    os.makedirs(OUT, exist_ok=True)
 
     for rel in names:
         dst = os.path.join(OUT, rel)

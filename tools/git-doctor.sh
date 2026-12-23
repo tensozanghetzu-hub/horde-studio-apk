@@ -25,8 +25,10 @@ FIX=0
 REMOTE_URL="git@github.com:tensozanghetzu-hub/horde-studio-apk.git"
 
 [ -f ~/.ssh/id_ed25519 ] && chmod 600 ~/.ssh/id_ed25519
-git config user.name "Horde Studio" >/dev/null
-git config user.email "hordestudio@users.noreply.github.com" >/dev/null
+# Only fill the identity in when it is missing: a host that already set its
+# own user.name / user.email must keep them, not have them rewritten each run.
+git config user.name >/dev/null 2>&1 || git config user.name "Horde Studio" >/dev/null
+git config user.email >/dev/null 2>&1 || git config user.email "hordestudio@users.noreply.github.com" >/dev/null
 git remote get-url origin >/dev/null 2>&1 || git remote add origin "$REMOTE_URL"
 
 if git fetch origin --tags --quiet 2>/dev/null; then
@@ -37,13 +39,34 @@ else
 fi
 
 local_head=$(git rev-parse HEAD 2>/dev/null)
-remote_head=$(git rev-parse origin/main 2>/dev/null)
+remote_head=$(git rev-parse --verify -q refs/remotes/origin/main 2>/dev/null || true)
+if [ -z "$remote_head" ]; then
+  # A worktree without a remote.origin.fetch refspec never gets origin/main
+  # from `git fetch`, so ask the remote for main directly.
+  remote_head=$(git ls-remote origin refs/heads/main 2>/dev/null | awk 'NR==1{print $1}')
+fi
+if [ -z "$local_head" ] || [ -z "$remote_head" ]; then
+  echo "doctor: cannot read HEAD or origin/main - inspect manually (git remote -v, git ls-remote origin)."
+  exit 1
+fi
 if [ "$local_head" = "$remote_head" ]; then
   echo "doctor: HEAD matches origin/main ($(echo "$local_head" | cut -c1-7))"
 elif git merge-base --is-ancestor "$local_head" "$remote_head" 2>/dev/null; then
   echo "doctor: local is BEHIND origin/main - the snapshot rolled it back."
   echo "doctor: resetting to origin/main (worktree files are kept; uncommitted work survives)."
-  git reset --mixed origin/main
+  # Reset to the commit hash, not the origin/main ref: a worktree without a
+  # fetch refspec never gets that ref, and `git reset origin/main` would fail.
+  if ! git cat-file -e "$remote_head^{commit}" 2>/dev/null; then
+    git fetch origin main --quiet 2>/dev/null || true
+  fi
+  if git cat-file -e "$remote_head^{commit}" 2>/dev/null; then
+    git reset --mixed "$remote_head"
+  else
+    echo "doctor: cannot fetch the origin/main commit $remote_head - inspect manually."
+    exit 1
+  fi
+elif git merge-base --is-ancestor "$remote_head" "$local_head" 2>/dev/null; then
+  echo "doctor: local is AHEAD of origin/main by $(git rev-list --count "$remote_head..$local_head") commit(s) - not pushed yet."
 else
   echo "doctor: local and origin have DIVERGED - inspect manually:"
   echo "        git log --oneline --all --graph | head"

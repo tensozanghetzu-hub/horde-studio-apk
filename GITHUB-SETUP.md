@@ -120,7 +120,7 @@ The address is already baked into the APK, so once you install
 Every future change is one command, which I run at the end of the work:
 
 ```bash
-bash /home/user/sync-github.sh "what changed"
+bash sync-github.sh "what changed"
 ```
 
 That rebuilds `docs/`, commits, and pushes. Pages follows within a minute; you
@@ -143,7 +143,7 @@ All three are restored and verified in the compiled dex, not just the source:
 `pickUpdateZip`, `openDownload`, `installApk`, `applyWebUpdate`, `finishSwap`,
 `revFromBundle`, `checkUpdate`, `clearWebUpdate`, `confirmUpdate`, `version`.
 
-Tests: `node /home/user/tests/apkurl-test.js` — 9/9, covering the `/app` fallback,
+Tests: `node tests/apkurl-test.js` — 9/9, covering the `/app` fallback,
 an absolute `apkUrl`, a relative `apkUrl`, and that *Reset* really forgets the
 address (it was leaving the cached copy behind, so a reset phone kept fetching
 the old APK).

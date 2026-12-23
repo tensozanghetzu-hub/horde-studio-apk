@@ -4,12 +4,12 @@ Browser tests need chromium; the JS-only ones need none.
 
 ```bash
 # dependencies live in vendor/ so they survive a sandbox restart
-cd /home/user/tests
+cd tests
 [ -d vendor ] || { npm i playwright-core && cp -r node_modules vendor; }
-export NODE_PATH=/home/user/tests/vendor
+export NODE_PATH="$PWD/vendor"
 
 pip install playwright && python3 -m playwright install --with-deps chromium
-python3 -m http.server 8000 --bind 0.0.0.0 --directory /home/user/horde-studio-mobile
+python3 -m http.server 8000 --bind 0.0.0.0 --directory ../horde-studio-mobile
 
 node update-test.js && node typing-test.js
 ```

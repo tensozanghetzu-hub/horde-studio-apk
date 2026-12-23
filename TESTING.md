@@ -1,13 +1,13 @@
 # How a check earns its place in this repo
 
-135 files in `tests/`, run one at a time:
+150 files in `tests/`, run one at a time:
 
 ```
 timeout 150 node tests/lore-card-features-test.js     # one suite
 for f in tests/*.js; do timeout 150 node "$f" >/dev/null 2>&1 || echo "FAIL $f"; done
 ```
 
-The loop above — **0 problems / 135** — is the release gate. It is not run by CI:
+The loop above — **0 problems / 150** — is the release gate. It is not run by CI:
 `.github/workflows/release.yml` builds the APK, publishes the release, trims old
 assets, and runs no tests at all. Nothing between "the suite is red" and "the phone
 has it" except the person doing the release, so the checks have to be worth the

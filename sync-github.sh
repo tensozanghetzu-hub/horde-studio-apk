@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publish this workspace to GitHub.
 #
-#   bash /home/user/sync-github.sh "what changed"
+#   bash sync-github.sh "what changed"       (run from the repo root)
 #
 # It rebuilds docs/ (the update channel) from horde-studio-mobile/, commits
 # the project, and pushes. GitHub Pages then republishes docs/ within a
@@ -11,7 +11,7 @@
 # the git remote, so once the remote is set the channel cannot drift from it.
 set -euo pipefail
 
-ROOT=/home/user
+ROOT="$(cd "$(dirname "$0")" && pwd)"
 KEY="$HOME/.ssh/id_ed25519"
 cd "$ROOT"
 
@@ -21,16 +21,17 @@ MSG="${1:-Update $(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 python3 tools/build-channel.py
 echo
 
-# 2. make the repo if needed. The identity and the remote are re-asserted on
-#    EVERY run, not just the first: .git/config is excluded from workspace
-#    snapshots, so both silently vanish whenever the sandbox is restored and
-#    the push would otherwise fail with "Author identity unknown" or "no remote".
+# 2. make the repo if needed. The remote and identity are filled in when they
+#    are missing: .git/config is excluded from workspace snapshots, so both
+#    silently vanish whenever the sandbox is restored and the push would
+#    otherwise fail with "Author identity unknown" or "no remote". An identity
+#    that is already set (the user's own) is left alone.
 if [ ! -d .git ]; then
   git init -q
   git branch -M main
 fi
-git config user.name  "Horde Studio"
-git config user.email "hordestudio@users.noreply.github.com"
+git config user.name  >/dev/null 2>&1 || git config user.name  "Horde Studio"
+git config user.email >/dev/null 2>&1 || git config user.email "hordestudio@users.noreply.github.com"
 if ! git remote get-url origin >/dev/null 2>&1; then
   git remote add origin "${ORIGIN:-git@github.com:tensozanghetzu-hub/horde-studio-apk.git}"
 fi
@@ -45,7 +46,7 @@ fi
 # note that is edited but not staged publishes the PREVIOUS release's warning.
 # That is how "this version needs an uninstall" would survive into a release
 # that installs in place — the sentence that makes someone wipe their chats.
-git add .gitignore README.md NOTES.md CARDS.md POLICY.md GITHUB-SETUP.md RELEASE-NOTES.md TESTING.md sync-github.sh 2>/dev/null || true
+git add .gitattributes .gitignore README.md NOTES.md CARDS.md POLICY.md GITHUB-SETUP.md MIGRATION-signing-key.md RELEASE-NOTES.md TESTING.md sync-github.sh 2>/dev/null || true
 git add tools apk-build horde-studio-mobile tests .github 2>/dev/null || true
 git add docs 2>/dev/null || true
 

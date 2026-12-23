@@ -2,9 +2,11 @@
 /* Validation: JSON validity, HW.parse round-trip on the REAL engine loader,
    and the hard reference-integrity rules from world-author-prompt.md. */
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 
-const file = process.argv[2] || '/home/user/Azarinth-Healer-inspired.horde_world.json';
+const ROOT = path.join(__dirname, '..');
+const file = process.argv[2] || path.join(ROOT, 'Azarinth-Healer-inspired.horde_world.json');
 let failed = 0, count = 0;
 const ok = (n, c, d) => { count++; if (c) console.log('  ok ' + n); else { failed++; console.log('  FAIL ' + n + (d ? '  → ' + d : '')); } };
 
@@ -14,7 +16,7 @@ catch (e) { console.log('  FAIL valid JSON  → ' + e.message); process.exit(1);
 
 const sandbox = { console, JSON, Math, Date, Promise, Object, Array, String, Number, RegExp };
 sandbox.window = sandbox;
-vm.runInNewContext(fs.readFileSync('/home/user/horde-studio-mobile/js/hordeworld.js', 'utf8'), sandbox, { filename: 'hordeworld.js' });
+vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'horde-studio-mobile/js/hordeworld.js'), 'utf8'), sandbox, { filename: 'hordeworld.js' });
 
 let w = null;
 try {
