@@ -2448,6 +2448,183 @@
     return '';
   }
 
+  /* Label without the number, for the review row that carries an editable box:
+     the value lives in the box, and `rpgChangeLabel` still prints the whole
+     sentence for the log and the toast. */
+  function rpgChangeName(change) {
+    if (!change) return '';
+    if (change.field === 'xp') return change.op === 'add' ? 'Add XP' : 'Set XP total';
+    if (change.field === 'level') return 'Level';
+    if (change.field === 'xpToNext') return 'Next-level XP target';
+    if (change.field === 'attributes') {
+      if (change.op === 'remove') return 'Remove attribute: ' + (change.key || '');
+      if (change.op === 'add') {
+        var dv = String(change.value || '').trim();
+        return (dv.charAt(0) === '-' ? 'Lower ' : 'Raise ') + (change.key || '') + ' by';
+      }
+      return (change.key || '') + ' →';
+    }
+    var label = change.field === 'inventory' ? 'item' : (change.field === 'skills' ? 'skill' : 'note');
+    return change.op === 'add' ? 'Add ' + label : 'Remove ' + label;
+  }
+
+  function rpgChangeEditable(change) {
+    return !!(change && !(change.field === 'attributes' && change.op === 'remove'));
+  }
+
+  function rpgChangeNumeric(change) {
+    return !!(change && (change.field === 'xp' || (change.field === 'attributes' && change.op === 'add')));
+  }
+
+  /* One hint per review row, and the ledger line under the list. Both are built
+     from the same write path the Apply tap uses, so ticking a line off or typing
+     a new number moves the preview before anything is stored. */
+  function rpgReviewDiff(before, after, change) {
+    if (!change || !before || !after) return '';
+    if (change.field === 'inventory') {
+      var name = API.rpgStack(change.value).name;
+      var low = String(name || '').toLowerCase();
+      var left = 0;
+      API.rpgStacks(after.inventory).forEach(function (e) {
+        if (String(e.name).toLowerCase() === low) left = e.count;
+      });
+      var say = left === 0 ? '→ gone from the bag' : '→ ' + left + ' left in the bag';
+      if (change.op === 'remove' && left > 0) say += ' (a plain name spends one; ×N spends N)';
+      return say;
+    }
+    return rpgBeforeAfter(before, after, change).trim();
+  }
+
+  function rpgReviewAfterText(after) {
+    var st = after.status;
+    return 'Your ledger after Apply: level ' + String(st.level) + ' · ' + st.xp + ' XP' +
+      (st.xpToNext == null ? '' : ' · ' + Math.max(0, st.xpToNext - st.xp) + ' to the next one') +
+      (st.xpBank ? ' · ' + st.xpBank + ' XP held back for later turns' : '');
+  }
+
+  /* Read the review sheet's ticks and boxes. A ticked line keeps its offered
+     change unless a box holds a different value; an unticked line is dropped; a
+     value that is not a whole number where the ledger needs one stops the whole
+     Apply rather than being rounded behind the player's back. */
+  function rpgReviewPicked(body, changes) {
+    var picked = [], problem = '';
+    (changes || []).forEach(function (change, i) {
+      var box = body.querySelector('#rpg-pick-' + i);
+      if (box && box.checked === false) return;
+      var copy = {};
+      Object.keys(change).forEach(function (k) { copy[k] = change[k]; });
+      if (rpgChangeEditable(change)) {
+        var input = body.querySelector('#rpg-val-' + i);
+        var raw = input && typeof input.value === 'string' ? input.value.trim() : '';
+        if (raw !== '') {
+          if (rpgChangeNumeric(change)) {
+            var n = Number(raw);
+            if (!isFinite(n) || Math.floor(n) !== n || Math.abs(n) > 1000000 || (change.op === 'set' && n < 0)) {
+              problem = '“' + raw + '” is not a whole number the ledger can use' + (change.op === 'set' ? ' (0 or more)' : '');
+              return;
+            }
+            copy.value = n;
+          } else if (change.field === 'level' || change.field === 'attributes' || change.field === 'xpToNext') {
+            copy.value = raw.slice(0, change.field === 'level' ? 40 : 160);
+          } else {
+            copy.value = raw.slice(0, 240);
+          }
+        }
+      }
+      picked.push(copy);
+    });
+    return { changes: picked, problem: problem };
+  }
+
+  /* Quick controls in the sheet: one tap moves a stat or one item by one. The
+     textareas stay the one source of truth, so the buttons edit the lines the
+     Save button already reads and the server path is unchanged. */
+  function rpgQuickAttrsHtml(attrs) {
+    var rows = [];
+    Object.keys(attrs || {}).forEach(function (key) {
+      var val = String(attrs[key] === undefined || attrs[key] === null ? '' : attrs[key]).trim();
+      if (!/^[+-]?\d+$/.test(val)) return;
+      rows.push('<div class="rpg-quick-row"><span class="rpg-quick-name">' + esc(key) + '</span><b>' + esc(val) + '</b>' +
+        '<button type="button" class="rpg-step" data-rpg-qa="' + esc(key) + '" data-d="-1" aria-label="Lower ' + esc(key) + ' by 1">\u2212</button>' +
+        '<button type="button" class="rpg-step" data-rpg-qa="' + esc(key) + '" data-d="1" aria-label="Raise ' + esc(key) + ' by 1">+</button></div>');
+    });
+    return rows.join('');
+  }
+
+  function rpgQuickInvHtml(items) {
+    var rows = [];
+    API.rpgStacks(items).forEach(function (e, i) {
+      rows.push('<div class="rpg-quick-row"><span class="rpg-quick-name">' + esc(e.name) + '</span><b>\u00d7' + e.count + '</b>' +
+        '<button type="button" class="rpg-step" data-rpg-qi="' + i + '" data-d="-1" aria-label="Remove one ' + esc(e.name) + '">\u2212</button>' +
+        '<button type="button" class="rpg-step" data-rpg-qi="' + i + '" data-d="1" aria-label="Add one ' + esc(e.name) + '">+</button></div>');
+    });
+    return rows.join('');
+  }
+
+  function bindRpgQuick(body, commit) {
+    var attrsWrap = body.querySelector('#rpg-quick-attrs');
+    var invWrap = body.querySelector('#rpg-quick-inv');
+    var taAttrs = body.querySelector('#rpg-attributes');
+    var taInv = body.querySelector('#rpg-inventory');
+    if (!attrsWrap && !invWrap) return;
+    function redraw() {
+      if (attrsWrap) attrsWrap.innerHTML = rpgQuickAttrsHtml(parseRpgAttributes(taAttrs ? taAttrs.value : ''));
+      if (invWrap) invWrap.innerHTML = rpgQuickInvHtml(rpgLines(taInv ? taInv.value : ''));
+      bind();
+    }
+    function done() {
+      redraw();
+      if (typeof commit === 'function') commit();
+    }
+    function bind() {
+      if (attrsWrap) attrsWrap.querySelectorAll('[data-rpg-qa]').forEach(function (btn) {
+        btn.onclick = function () {
+          if (!taAttrs) return;
+          var bad = rpgUnreadableAttrs(taAttrs.value);
+          if (bad.length) {
+            UI.toast('Nothing changed — an attribute line needs a colon (Strength: 8). First one: “' + bad[0] + '”', 3800);
+            return;
+          }
+          var key = btn.getAttribute('data-rpg-qa'), d = Number(btn.getAttribute('data-d')) || 0;
+          var attrs = parseRpgAttributes(taAttrs.value);
+          var held = null;
+          Object.keys(attrs).forEach(function (k) { if (!held && k.toLowerCase() === key.toLowerCase()) held = k; });
+          if (!held) return;
+          if (!/^[+-]?\d+$/.test(String(attrs[held]).trim())) {
+            UI.toast(held + ' is not a whole number, so the steps stay off', 3000);
+            return;
+          }
+          attrs[held] = String(Math.round(Number(String(attrs[held]).trim()) + d));
+          taAttrs.value = Object.keys(attrs).map(function (k) { return k + ': ' + attrs[k]; }).join('\n');
+          done();
+        };
+      });
+      if (invWrap) invWrap.querySelectorAll('[data-rpg-qi]').forEach(function (btn) {
+        btn.onclick = function () {
+          if (!taInv) return;
+          var at = Number(btn.getAttribute('data-rpg-qi'));
+          var d = Number(btn.getAttribute('data-d')) || 0;
+          var st = API.rpgStacks(rpgLines(taInv.value));
+          if (!st[at]) return;
+          var count = st[at].count + d;
+          if (count <= 0) st.splice(at, 1);
+          else st[at] = { name: st[at].name, count: count };
+          taInv.value = st.map(function (e) { return e.name + (e.count > 1 ? ' \u00d7' + e.count : ''); }).join('\n');
+          done();
+        };
+      });
+    }
+    bind();
+  }
+
+  var RPG_CHECK_NOTE = 'SHEET CHECK — the player tapped "Check my sheet" in the RPG status sheet. ' +
+    'This is not a story turn: do not continue the story, do not narrate, and do not write dialogue. ' +
+    'Read the recent replies above and compare them with the PLAYER RPG STATUS ledger. ' +
+    'Reply with one short sentence only — either that nothing new needs recording, or name the change(s) you propose. ' +
+    'If (and only if) the recent events clearly earned changes the rules above score, and those changes are not already in the ledger, ' +
+    'include ONE <rpg_update> block with reason and changes in the format the ask above gives. ' +
+    'Never re-offer a deed the player refused. The app shows the player a review sheet; nothing is applied until they approve it.';
+
   function continuityRows(items, fields, statusField) {
     return (items || []).map(function (item) {
       var values = fields.map(function (f) { return item[f] || ''; });
@@ -2597,17 +2774,20 @@
       var refusedLine = (v.status.declined && v.status.declined.length)
         ? '<div class="hint">Not offered again after you dismissed them: ' + esc(v.status.declined.map(function (d) { return d.label + (d.reason ? ' for ' + d.reason : ''); }).join('; ')) + '</div>' : '';
       var logged = ledger.entries.slice(-8).reverse().map(function (e) {
-        return '<div class="opt" style="white-space:normal">' + esc(API.rpgAwardText(e)) + '</div>';
+        return '<div class="opt rpg-log" style="white-space:normal"><span class="rpg-log-text">' + esc(API.rpgAwardText(e)) + '</span>' +
+          '<button type="button" class="chip" data-rpg-undo="' + esc(e.id) + '" title="Undo this change">Undo</button></div>';
       }).join('');
       var logHtml = logged
         ? '<div class="group"><div class="group-title">Progress log · ' + ledger.awards +
           ' approved change' + (ledger.awards === 1 ? '' : 's') + '</div>' + logged +
           (ledger.awards > 8 ? '<div class="hint">…and ' + (ledger.awards - 8) + ' older, folded into the total</div>' : '') +
           '<div class="hint">' + (ledger.floor === null ? '' : 'Your own ' + ledger.floor + ' XP, then ') +
-          (ledger.sum >= 0 ? '+' : '') + ledger.sum + ' from the log. An award belongs to the reply that earned it: reroll it, swipe past it or delete it and the total comes back down.' +
+          (ledger.sum >= 0 ? '+' : '') + ledger.sum + ' from the log. An award belongs to the reply that earned it: reroll it, swipe past it or delete it and the total comes back down. Undo on a line takes that change back off and keeps the reply.' +
           (ledger.changed ? ' The ledger said ' + ledger.xp + ', so it now says ' + ledger.expected + '.' : '') + '</div></div>'
         : (ledger.changed ? '<div class="hint">Nothing is logged yet.</div>' : '');
       var progHtml = rpgProgressHtml(v);
+      var quickAttrs = rpgQuickAttrsHtml(current.attributes);
+      var quickInv = rpgQuickInvHtml(current.inventory);
       var hudOn = (Store.settings || {}).rpgHud !== false;
       var statusActions = [{ label: 'Cancel', cls: 'ghost', value: null }];
       if (wasEnabled) statusActions.push(
@@ -2637,10 +2817,17 @@
             '<div class="field"><label>Level curve <span class="hint">manual, a step like 100, a growing one like 100 x1.5, or steps like 100,150,300 — add "max:20" to cap one turn</span></label><input id="rpg-rule" type="text" maxlength="80" value="' + esc(ruleText) + '">' + ruleSay + '</div>' +
             refusedLine +
           '</div>' + logHtml +
+          (wasEnabled ? '<div class="group"><div class="group-title">Check the sheet</div>' +
+            '<div class="field"><button type="button" class="btn ghost sm block" id="rpg-check">' + icon('sparkle') + ' Check my sheet</button>' +
+            '<div class="hint">Ask the AI to look at the last scene and suggest changes. It answers in a new message; you review before anything changes.</div></div></div>' : '') +
           '<div class="group"><div class="group-title">Character sheet</div>' +
-            '<div class="field"><label>Attributes <span class="hint">one per line, `Name: value` · up to 40 · a name matches whatever its case is</span></label><textarea id="rpg-attributes" class="tall" placeholder="Strength: 8\nAgility: 6">' + esc(rpgAttributesText(current.attributes)) + '</textarea></div>' +
+            '<div class="field"><label>Attributes <span class="hint">one per line, `Name: value` · up to 40 · a name matches whatever its case is</span></label>' +
+              (quickAttrs ? '<div id="rpg-quick-attrs" class="rpg-quick">' + quickAttrs + '</div><div class="hint">Tap − or + to move a stat by one.</div>' : '') +
+              '<textarea id="rpg-attributes" class="tall" placeholder="Strength: 8\nAgility: 6">' + esc(rpgAttributesText(current.attributes)) + '</textarea></div>' +
             '<div class="field"><label>Skills <span class="hint">one per line · up to 80 · the ledger holds each name once</span></label><textarea id="rpg-skills" class="tall" placeholder="Swordsmanship\nPersuasion">' + esc(current.skills.join('\n')) + '</textarea></div>' +
-            '<div class="field"><label>Inventory <span class="hint">one item per line; end a line with ×3 to hold three, and ×0 to drop it</span></label><textarea id="rpg-inventory" class="tall" placeholder="Iron sword\nHealing potion">' + esc(current.inventory.join('\n')) + '</textarea></div>' +
+            '<div class="field"><label>Inventory <span class="hint">one item per line; end a line with ×3 to hold three, and ×0 to drop it</span></label>' +
+              (quickInv ? '<div id="rpg-quick-inv" class="rpg-quick">' + quickInv + '</div><div class="hint">Tap − or + to add or remove one.</div>' : '') +
+              '<textarea id="rpg-inventory" class="tall" placeholder="Iron sword\nHealing potion">' + esc(current.inventory.join('\n')) + '</textarea></div>' +
             '<div class="field"><label>Notes <span class="hint">one per line</span></label><textarea id="rpg-notes" class="tall" placeholder="Quest clues, rules, status details">' + esc(current.notes.join('\n')) + '</textarea></div>' +
           '</div>' +
           '<div class="field compact"><label>Let the AI suggest status changes</label><div class="toggle' + (current.suggestionsEnabled ? ' on' : '') + '" id="rpg-suggestions"></div><div class="hint">You review and approve every proposed XP, level, attribute, skill, inventory, or note change.</div></div>' +
@@ -2657,6 +2844,14 @@
             hudToggle.classList.toggle('on', on);
             if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
           };
+          if (wasEnabled) {
+            var checkBtn = b.querySelector('#rpg-check');
+            if (checkBtn) checkBtn.onclick = function () { App.checkRpgSheet(sessionId); };
+            b.querySelectorAll('[data-rpg-undo]').forEach(function (btn) {
+              btn.onclick = function () { App.undoRpgAward(sessionId, btn.getAttribute('data-rpg-undo')); };
+            });
+          }
+          bindRpgQuick(b, function () { persistRpgStatus(collectRpgStatus(b), true); });
         }
       }).then(function (result) {
         if (!result) return;
@@ -2669,13 +2864,20 @@
           });
         }
         if (typeof result !== 'object') return;
+        return persistRpgStatus(result, false);
+      });
+
+      /* Shared by the Save button and the quick +/- taps, so a stat moved by one
+         tap is written by the same rules as a typed sheet. A quick tap is quiet:
+         the row it changed is its own feedback. */
+      function persistRpgStatus(result, quiet) {
         /* Writing this box rewrites every stat, so a line the parser cannot read is a stat
            deleted. That is not a save with a warning, it is a loss with a toast on it. */
         var unread = rpgUnreadableAttrs(result.attributes);
         if (unread.length) {
           UI.toast('Nothing saved — ' + unread.length + ' attribute line' + (unread.length === 1 ? ' needs' : 's need') +
             ' a colon (Strength: 8). First one: “' + unread[0] + '”', 4200);
-          return;
+          return Promise.resolve(false);
         }
         var cut = rpgClipped(result.attributes, 40) + rpgClipped(result.skills, 80) +
           rpgClipped(result.inventory, 80) + rpgClipped(result.notes, 80);
@@ -2705,10 +2907,11 @@
         return Store.putSession(session).then(function () {
           if (App.state.session && App.state.session.id === session.id) App.state.session = session;
           if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
-          UI.toast(saveUp + (wasEnabled ? 'RPG status saved' : 'RPG status tracking started') +
+          if (!quiet) UI.toast(saveUp + (wasEnabled ? 'RPG status saved' : 'RPG status tracking started') +
             (cut ? ' — ' + cut + ' line' + (cut === 1 ? '' : 's') + ' past the cap were not kept' : ''));
+          return true;
         });
-      });
+      }
     });
   };
 
@@ -2761,8 +2964,8 @@
     return true;
   }
 
-  function applyRpgProposal(status, proposal, notes, row) {
-    var res = API.rpgApplyUpdate(status, proposal.changes, {
+  function applyRpgProposal(status, proposal, notes, row, changes) {
+    var res = API.rpgApplyUpdate(status, changes || proposal.changes, {
       at: (App.state.session && App.state.session.messageCount) || 0,
       reason: proposal.reason, speaker: row && row.speakerName
     });
@@ -2793,19 +2996,18 @@
          tap and only appeared afterwards, in a bag that still held the item. */
       var beforeStatus = API.rpgNormalize(session.rpgStatus || {});
       var after = API.rpgApplyUpdate(session.rpgStatus, proposal.changes, {});
-      var changes = (proposal.changes || []).map(function (change) {
-        var line = rpgChangeLabel(change);
-        var diff = rpgBeforeAfter(beforeStatus, after.status, change);
-        if (!change || change.field !== 'inventory') return '<div class="kv"><span>' + esc(line) + (diff ? '<span class="hint">' + esc(diff) + '</span>' : '') + '</span></div>';
-        var name = API.rpgStack(change.value).name;
-        var low = String(name || '').toLowerCase();
-        var left = 0;
-        API.rpgStacks(after.status.inventory).forEach(function (e) {
-          if (String(e.name).toLowerCase() === low) left = e.count;
-        });
-        var say = left === 0 ? ' \u2192 gone from the bag' : ' \u2192 ' + left + ' left in the bag';
-        if (change.op === 'remove' && left > 0) say += ' (a plain name spends one; \u00d7N spends N)';
-        return '<div class="kv"><span>' + esc(line) + '<span class="hint">' + esc(say) + '</span></span></div>';
+      var changes = (proposal.changes || []).map(function (change, i) {
+        var line = rpgChangeName(change);
+        var diff = rpgReviewDiff(beforeStatus, after.status, change);
+        var box = rpgChangeEditable(change)
+          ? '<input class="rpg-val" id="rpg-val-' + i + '" type="' + (rpgChangeNumeric(change) ? 'number' : 'text') + '"' +
+            (rpgChangeNumeric(change) ? ' step="1"' : '') + ' value="' + esc(String(change.value)) + '" aria-label="' + esc(line) + '">'
+          : '';
+        return '<div class="rpg-row" data-rpg-row="' + i + '">' +
+          '<label class="rpg-keep"><input type="checkbox" id="rpg-pick-' + i + '" checked><span>' + esc(line) + '</span></label>' +
+          box +
+          '<div class="hint rpg-diff" id="rpg-diff-' + i + '">' + esc(diff) + '</div>' +
+        '</div>';
       }).join('');
       /* And the other half of the same honesty. An award that sells, spends or
          drops things can carry XP alone: the model narrated the whole transaction
@@ -2822,29 +3024,67 @@
           bag.map(function (e) { return esc(e.name) + (e.count > 1 ? ' \u00d7' + e.count : ''); }).join(', ') +
           '.</div>';
       }
+      var closeReview = null;
       UI.sheet({
         title: 'Review RPG status update',
         body: '<div class="field"><b>Why it was suggested</b><div class="hint">' + esc(proposal.reason || 'Story event') + '</div></div>' +
-          '<div class="group"><div class="group-title">Proposed changes</div>' + changes + '</div>' + bagLine +
+          '<div class="group"><div class="group-title">Proposed changes</div>' + changes + '</div>' +
+          '<div class="hint">Tick a line to keep it, or untick it to skip it. Edit a value before Apply if the story says something else. Only ticked lines are applied.</div>' + bagLine +
           '<div class="hint">Nothing changes unless you choose Apply. The fictional characters will not be told about this bookkeeping unless the story establishes they know.</div>' +
           (v.curve ? '<div class="hint">Level and target come from your curve (' + esc(v.text) + (v.limits.max ? ', at most ' + v.limits.max + ' XP per turn' : '') + '), not from the model.</div>' : '') +
-          '<div class="hint">Your ledger after Apply: level ' + esc(String(after.status.level)) + ' · ' + after.status.xp + ' XP' + (after.status.xpToNext == null ? '' : ' · ' + Math.max(0, after.status.xpToNext - after.status.xp) + ' to the next one') +
-            (after.status.xpBank ? ' · ' + after.status.xpBank + ' XP held back for later turns' : '') + '</div>' +
-          '<div class="hint">' + (after.award ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.' : 'Nothing in this moves your XP, so there is nothing to log.') + '</div>' +
-          (after.dropped && after.dropped.length ? '<div class="hint">What the ledger will not take from this update: ' + esc(after.dropped.join('; ')) + '</div>' : '') +
+          '<div class="hint" id="rpg-review-after">' + esc(rpgReviewAfterText(after)) + '</div>' +
+          '<div class="hint" id="rpg-review-log">' + (after.award ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.' : 'Nothing in this moves your XP, so there is nothing to log.') + '</div>' +
+          '<div class="hint" id="rpg-review-drop">' + (after.dropped && after.dropped.length ? 'What the ledger will not take from this update: ' + esc(after.dropped.join('; ')) : '') + '</div>' +
           (v.status.declined && v.status.declined.length ? '<div class="hint">Dismissed here are not offered again: ' + esc(v.status.declined.map(function (d) { return d.label + (d.reason ? ' for ' + d.reason : ''); }).join('; ')) + '</div>' : ''),
         actions: [
           { label: 'Later', cls: 'ghost', value: null },
           { label: 'Dismiss', cls: 'ghost', value: 'dismiss' },
-          { label: 'Apply changes', cls: 'primary', value: 'apply' }
-        ]
+          { label: 'Apply changes', cls: 'primary', close: false, onClick: function (b) {
+            var picked = rpgReviewPicked(b, proposal.changes);
+            if (picked.problem) { UI.toast('Nothing applied — ' + picked.problem, 3600); return; }
+            if (!picked.changes.length) { UI.toast('Tick at least one change to apply, or choose Dismiss', 3200); return; }
+            if (closeReview) closeReview({ apply: picked.changes });
+          } }
+        ],
+        onMount: function (b, close) {
+          closeReview = close;
+          function refresh() {
+            var picked = rpgReviewPicked(b, proposal.changes);
+            var next = API.rpgApplyUpdate(session.rpgStatus, picked.changes, {});
+            (proposal.changes || []).forEach(function (change, i) {
+              var el = b.querySelector('#rpg-diff-' + i);
+              if (!el) return;
+              var tick = b.querySelector('#rpg-pick-' + i);
+              el.textContent = (tick && tick.checked === false) ? 'skipped' : rpgReviewDiff(beforeStatus, next.status, change);
+            });
+            var line = b.querySelector('#rpg-review-after');
+            if (line) line.textContent = rpgReviewAfterText(next);
+            var logLine = b.querySelector('#rpg-review-log');
+            if (logLine) logLine.textContent = next.award
+              ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.'
+              : 'Nothing in this moves your XP, so there is nothing to log.';
+            var dropLine = b.querySelector('#rpg-review-drop');
+            if (dropLine) dropLine.textContent = next.dropped && next.dropped.length
+              ? 'What the ledger will not take from this update: ' + next.dropped.join('; ') : '';
+          }
+          if (b.querySelectorAll) b.querySelectorAll('input').forEach(function (el) {
+            el.onchange = refresh;
+            el.oninput = refresh;
+          });
+        }
       }).then(function (choice) {
         if (!choice) return;
         var notes = {};
+        var applying = choice === 'apply' || !!(choice && choice.apply);
+        var pickedApply = choice && choice.apply ? choice.apply : null;
         var beforeLevel = API.rpgNormalize(session.rpgStatus || {}).level;
-        if (choice === 'apply') {
-          session.rpgStatus = applyRpgProposal(session.rpgStatus, proposal, notes, message);
+        if (applying) {
+          var pickedChanges = pickedApply || proposal.changes;
+          var undoSnap = API.rpgUndoSnap ? API.rpgUndoSnap(beforeStatus, pickedChanges) : null;
+          session.rpgStatus = applyRpgProposal(session.rpgStatus, proposal, notes, message, pickedChanges);
           proposal.state = 'applied';
+          proposal.applied = pickedChanges;
+          if (undoSnap) proposal.undo = undoSnap;
           /* v1.48.35: the tap time. A diagnosis could read `applied` and nothing
              else, so "how long did the offer sit before the player answered it" —
              the one number that separates a proposal nobody noticed from one the
@@ -2878,16 +3118,71 @@
             Views.thread(App.state.char, session, App.state.messages);
           }
           var nowLevel = session.rpgStatus && session.rpgStatus.level;
-          var upText = choice === 'apply' && String(nowLevel) !== String(beforeLevel)
+          var upText = applying && String(nowLevel) !== String(beforeLevel)
             ? (Number(nowLevel) > Number(beforeLevel) ? 'Level up! ' : 'Level ') + beforeLevel + ' → ' + nowLevel + ' · '
             : '';
-          UI.toast(choice === 'apply'
+          UI.toast(applying
             ? upText + 'RPG status updated' + (notes.award ? ' · logged on that reply' : ' · nothing to log') +
               (notes.dropped && notes.dropped.length ? ' — the ledger refused: ' + notes.dropped.join('; ') : '')
             : 'Dismissed — the model was told not to ask for that again', 3800);
         });
       });
     });
+  };
+
+  /* v1.48.60: take one approved change back out. The reply stays; only its
+     award and the lines the update changed are reversed. The ledger reconciles
+     from the rows afterwards, so the log and the total stay one story. */
+  App.undoRpgAward = function (sessionId, messageId) {
+    Promise.all([IDB.get('sessions', sessionId), Store.getMessages(sessionId)]).then(function (got) {
+      var session = got[0], rows = got[1] || [];
+      if (!session) return UI.toast('Chat not found');
+      var message = null;
+      rows.forEach(function (m) { if (m && m.id === messageId) message = m; });
+      if (!message || !message.rpgAward) return UI.toast('That change cannot be undone');
+      var award = API.rpgAwardIn ? API.rpgAwardIn(message.rpgAward, message) : message.rpgAward;
+      var removed = award ? award.xp : 0;
+      var proposal = message.rpgStatusProposal || null;
+      var changes = (proposal && (proposal.applied || proposal.changes)) || [];
+      var snap = proposal && proposal.undo ? proposal.undo : null;
+      return UI.confirm('Undo this change?',
+        'This takes ' + (removed >= 0 ? '+' : '') + removed + ' XP back off the ledger' +
+        (changes.length ? ' and reverses the sheet lines that update changed' : '') +
+        '. The reply stays in the chat.', { okLabel: 'Undo' }).then(function (okc) {
+        if (!okc) return;
+        delete message.rpgAward;
+        if (proposal) { proposal.state = 'undone'; proposal.undoneAt = Date.now(); }
+        var next = API.rpgUndoUpdate ? API.rpgUndoUpdate(session.rpgStatus, changes, snap, removed) : session.rpgStatus;
+        session.rpgStatus = API.rpgLedger(next, rows).status;
+        return Promise.all([Store.putSession(session), Store.updateMessage(message)]).then(function () {
+          if (App.state.session && App.state.session.id === session.id) {
+            App.state.session = session;
+            Views.thread(App.state.char, session, App.state.messages);
+          }
+          if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
+          UI.toast('Undone — ' + (removed >= 0 ? '+' : '') + removed + ' XP taken back off', 3200);
+          if (UI.closeSheet) {
+            UI.closeSheet(undefined);
+            App.rpgStatusSheet(sessionId);
+          }
+        });
+      });
+    }).catch(function (e) { UI.toast('Could not undo: ' + (e && e.message), 4200); });
+  };
+
+  /* v1.48.60: one tap asks the model to read the last scene against the ledger
+     and answer with a proposal. It runs as a normal reply, so the ask, the
+     refusal filter and the review chip are the ones the app already trusts. */
+  App.checkRpgSheet = function () {
+    var st = App.state;
+    var session = st && st.session;
+    if (!session) return UI.toast('Open a chat first');
+    if (st.busy) return UI.toast('Wait for the current reply');
+    if (!session.rpgStatus || session.rpgStatus.enabled !== true) return UI.toast('Start RPG status tracking first');
+    if (session.rpgStatus.suggestionsEnabled === false) return UI.toast('Turn on AI status suggestions first', 3200);
+    if (!(st.messages || []).some(function (m) { return m && m.role === 'assistant'; })) return UI.toast('Nothing to check yet — send a message first', 3200);
+    if (UI.closeSheet) UI.closeSheet(undefined);
+    App.generateReply({ note: RPG_CHECK_NOTE });
   };
 
   App.sessionMenu = function (id) {

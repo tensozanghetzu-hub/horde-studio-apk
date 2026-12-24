@@ -1,3 +1,15 @@
+## v1.48.60 — built
+
+**The RPG review and status sheet now give you the controls.** In the review sheet, each suggested
+line has a tick box and an edit box, and the sheet shows your ledger as it will be after Apply. Untick
+a line to skip it; edit a value to change it. Apply changes only the ticked lines with the values you
+see. In the status sheet, Attributes numbers and Inventory stacks get − / + steps: each tap edits the
+text box and saves it at once. Each line in the progress log gets an **Undo** button: it asks first,
+takes the change back off the ledger, marks the proposal `undone` and keeps the reply. A new **Check
+my sheet** button closes the sheet and asks the model to review the sheet in a normal reply. Apart
+from that note, nothing new goes to the model. RPG suites green. **Settings → App updates → Check
+for update.**
+
 ## v1.48.59 — built
 
 **The RPG ledger now shows its progress.** A slim strip above a tracked chat shows the level, a

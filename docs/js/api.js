@@ -2425,6 +2425,99 @@
     return { status: next, dropped: dropped, label: rpgDeclinedLabel(changes), award: award };
   }
 
+  /* What the sheet needs to take one approved change back out. The log line
+     carries the award and the proposal carries the changes that were ticked —
+     but "put Strength back to 8" cannot be derived from "Strength +1" once a
+     later turn moved it again, so the values this update touches are copied
+     here before the write. Bounded to the keys the proposal names. */
+  function rpgUndoSnap(raw, changes) {
+    var before = rpgNormalize(raw || {});
+    var attrs = {};
+    (changes || []).forEach(function (c) {
+      if (!c || c.field !== 'attributes') return;
+      var want = rpgNameKey(c.key);
+      var heldKey = null;
+      Object.keys(before.attributes || {}).forEach(function (k) {
+        if (!heldKey && rpgNameKey(k) === want) heldKey = k;
+      });
+      var slot = heldKey || String(c.key || '').trim();
+      if (!slot || Object.prototype.hasOwnProperty.call(attrs, slot)) return;
+      attrs[slot] = heldKey ? before.attributes[heldKey] : null;
+    });
+    return {
+      attributes: attrs,
+      level: before.level,
+      xpToNext: before.xpToNext,
+      xpBase: before.xpBase,
+      xpBank: before.xpBank || 0
+    };
+  }
+
+  /* Undo one logged approval. Inventory, skills and notes take the opposite
+     change; the fields the update set by name go back to the values
+     `rpgUndoSnap` copied; XP is the amount the award moved, taken back off.
+     The caller removes the award and reconciles, so the row stays the source
+     and this is only the reversal. */
+  function rpgUndoUpdate(raw, changes, snap, removedXp) {
+    var next = rpgNormalize(raw || {});
+    var s = snap || {};
+    var bag = rpgStackList(next.inventory);
+    var skills = Array.isArray(next.skills) ? next.skills.slice() : [];
+    var notes = Array.isArray(next.notes) ? next.notes.slice() : [];
+    (changes || []).forEach(function (c) {
+      if (!c) return;
+      if (c.field === 'inventory') {
+        var want = rpgStack(c.value);
+        if (!want.name || !want.count) return;
+        var at = -1;
+        for (var i = 0; i < bag.length; i++) {
+          if (rpgStackKey(bag[i].name) === rpgStackKey(want.name)) { at = i; break; }
+        }
+        if (c.op === 'remove') {
+          if (at === -1) bag.push({ name: want.name, count: want.count });
+          else bag[at] = { name: bag[at].name, count: Math.min(1000000, bag[at].count + want.count) };
+        } else if (at !== -1) {
+          var left = bag[at].count - want.count;
+          if (left > 0) bag[at] = { name: bag[at].name, count: left };
+          else bag.splice(at, 1);
+        }
+      } else if (c.field === 'skills') {
+        var sk = rpgNameKey(c.value);
+        var pos = -1;
+        for (var j = 0; j < skills.length; j++) {
+          if (rpgNameKey(skills[j]) === sk) { pos = j; break; }
+        }
+        if (c.op === 'remove') { if (pos === -1) skills.push(c.value); }
+        else if (pos !== -1) skills.splice(pos, 1);
+      } else if (c.field === 'notes') {
+        var nx = notes.indexOf(c.value);
+        if (c.op === 'remove') { if (nx === -1) notes.push(c.value); }
+        else if (nx !== -1) notes.splice(nx, 1);
+      }
+    });
+    next.inventory = bag.map(function (e) { return rpgStackEntry(e.name, e.count); });
+    next.skills = skills;
+    next.notes = notes;
+    if (s.attributes && typeof s.attributes === 'object') {
+      var attrs = Object.assign({}, next.attributes || {});
+      Object.keys(s.attributes).forEach(function (key) {
+        var want = rpgNameKey(key);
+        var heldKey = null;
+        Object.keys(attrs).forEach(function (k) { if (!heldKey && rpgNameKey(k) === want) heldKey = k; });
+        if (s.attributes[key] === null || s.attributes[key] === undefined) delete attrs[heldKey || key];
+        else attrs[heldKey || key] = String(s.attributes[key]);
+      });
+      next.attributes = attrs;
+    }
+    if (s.level !== undefined) next.level = s.level;
+    if (s.xpToNext !== undefined) next.xpToNext = s.xpToNext;
+    if (s.xpBase !== undefined) next.xpBase = s.xpBase;
+    if (s.xpBank !== undefined) next.xpBank = s.xpBank;
+    var cut = Math.floor(Number(removedXp) || 0);
+    next.xp = Math.max(0, Math.floor(Number(next.xp) || 0) - cut);
+    return rpgNormalize(next);
+  }
+
   /** v1.48.16: the answer the model could never see. Its own tag is stripped from the
    * reply before the reply is stored, so an approval leaves no trace in the transcript
    * either — only the `rpgAward` the ledger reads. A card shown refusals and never
@@ -6199,6 +6292,7 @@
     rpgAwardOf: rpgAwardOf, rpgAwardText: rpgAwardText,
     rpgApprovedLine: rpgApprovedLine,
     rpgApplyUpdate: rpgApplyUpdate, rpgStatusDefaults: rpgStatusDefaults,
+    rpgUndoSnap: rpgUndoSnap, rpgUndoUpdate: rpgUndoUpdate,
     rpgStack: rpgStack, rpgStacks: rpgStackList,
     rpgChangeLabel: rpgChangeLabel, rpgDeclinedLabel: rpgDeclinedLabel,
     /* v1.48.48: does this proposal name a deed the player already refused? */

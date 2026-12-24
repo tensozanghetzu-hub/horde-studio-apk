@@ -1,5 +1,16 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.60 — built
+
+**RPG status tools for the player.** The review sheet now has a tick box and an edit box for
+each suggested line, shows the ledger before Apply, and applies only the ticked lines with the
+values shown. Unticked lines say `skipped`. The status sheet gains − / + steps for numbers in
+Attributes and for item stacks in Inventory; each tap edits the text box and saves it. Each
+progress log line has an Undo button: it asks first, takes the change back off the ledger, sets
+the proposal to `undone`, and keeps the reply. A new **Check my sheet** button closes the sheet
+and asks the model to look at the sheet in a normal reply. Apart from that note, nothing new
+goes to the model. RPG suites green; full sweep green once the channel is rebuilt.
+
 ## v1.48.59 — built
 
 **The RPG ledger now shows its progress.** A slim strip above a tracked chat shows `Lv N`, a
