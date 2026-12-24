@@ -4065,9 +4065,46 @@
     el.querySelector('[data-act="cs-edit"]').onclick = function () { App.editCharState(char); };
   }
 
+  /* Compact progress strip above the chat. Display only: it reads the same
+     ledger the sheet and the prompt read, and it never writes prompt text or a
+     chat row, so the model never sees it. Hidden when tracking is off, when the
+     player turned it off in Settings, or when the chat has no ledger. */
+  Views.rpgHud = function (session, messages) {
+    var el = $('#rpg-hud');
+    if (!el) return;
+    var raw = session && session.rpgStatus;
+    var s = Store.settings || {};
+    if (!raw || raw.enabled !== true || s.rpgHud === false || typeof API === 'undefined' || !API.rpgView) {
+      el.hidden = true; el.innerHTML = ''; return;
+    }
+    var st = API.rpgLedger(raw, messages || []).status;
+    var v = API.rpgView(st);
+    var p = API.rpgProgress ? API.rpgProgress(v) : null;
+    el.hidden = false;
+    el.innerHTML =
+      '<button type="button" class="rpg-hud-open" data-rpg-hud-open="1" aria-label="Open RPG status">' +
+        '<span class="rpg-hud-lv">Lv ' + esc(String(v.level)) + '</span>' +
+        (p ? '<span class="rpg-hud-bar"><i style="width:' + p.pct + '%"></i></span>' : '') +
+        '<span class="rpg-hud-xp">' + esc(p ? (p.xp + '/' + p.nextAt + ' XP') : (v.xp + ' XP')) + '</span>' +
+      '</button>' +
+      '<button type="button" class="rpg-hud-hide" data-rpg-hud-hide="1" aria-label="Hide progress bar" title="Hide progress bar">\u00d7</button>';
+    var openBtn = el.querySelector('[data-rpg-hud-open]');
+    if (openBtn) openBtn.onclick = function () {
+      if (typeof App !== 'undefined' && App.rpgStatusSheet) App.rpgStatusSheet(session.id);
+    };
+    var hideBtn = el.querySelector('[data-rpg-hud-hide]');
+    if (hideBtn) hideBtn.onclick = function () {
+      if (Store.saveSettings) Store.saveSettings({ rpgHud: false });
+      else if (Store.settings) Store.settings.rpgHud = false;
+      Views.rpgHud(session, messages);
+      UI.toast('Progress bar hidden — turn it back on in RPG status', 2600);
+    };
+  };
+
   Views.thread = function (char, session, messages, streamingId, forceBottom, preAnchor) {
     var s = Store.settings;
     var thread = $('#thread');
+    if (Views.rpgHud) Views.rpgHud(session, messages);
     /* v1.39.18: a caller that knows a viewport shift is coming (the edit
        sheet + keyboard dance) captures the anchor BEFOREhand and hands it
        in — the position read right now may already be corrupted. */

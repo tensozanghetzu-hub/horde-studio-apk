@@ -145,6 +145,7 @@
       $('#bar-title').textContent = isGroup ? 'Group chat' : ((ch && ch.name) || 'Chat');
       $('#bar-sub').textContent = App.chatSubtitle();
       if (isGroup) $('#char-state').hidden = true; else Views.stateStrip(ch);
+      if (Views.rpgHud) Views.rpgHud(App.state.session, App.state.messages);
     } else if (name === 'editor') {
       $('#bar-title').textContent = params.isNew ? 'New character' : 'Edit character';
       $('#bar-sub').textContent = '';
@@ -2413,6 +2414,40 @@
     return n > cap ? n - cap : 0;
   }
 
+  /* The progress bar drawn inside the RPG sheet. Display only: same numbers
+     the prompt carries, never stored, never sent to the model. */
+  function rpgProgressHtml(v) {
+    var p = API.rpgProgress ? API.rpgProgress(v) : null;
+    if (!p) return '';
+    return '<div class="rpg-prog"><div class="rpg-prog-bar"><i style="width:' + p.pct + '%"></i></div>' +
+      '<div class="hint">' + esc(String(v.level)) + ' · ' + p.xp + ' of ' + p.nextAt + ' XP · ' +
+      p.toNext + ' to go</div></div>';
+  }
+
+  /* A short "before → after" for the review sheet. Display only: it reads the
+     status before and after the same write path, so the player sees the result
+     before the tap and the model never sees the preview. */
+  function rpgBeforeAfter(before, after, change) {
+    if (!change || !before || !after) return '';
+    if (change.field === 'xp') {
+      return before.xp === after.xp ? '' : ' (' + before.xp + ' → ' + after.xp + ' XP)';
+    }
+    if (change.field === 'attributes') {
+      var want = String(change.key || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      var pick = function (attrs) {
+        var keys = Object.keys(attrs || {});
+        for (var i = 0; i < keys.length; i++) {
+          if (String(keys[i]).replace(/\s+/g, ' ').trim().toLowerCase() === want) return attrs[keys[i]];
+        }
+        return '';
+      };
+      var was = pick(before.attributes), now = pick(after.attributes);
+      if (String(was) === String(now)) return '';
+      return ' (' + (was === '' ? 'not set' : was) + ' → ' + (now === '' ? 'removed' : now) + ')';
+    }
+    return '';
+  }
+
   function continuityRows(items, fields, statusField) {
     return (items || []).map(function (item) {
       var values = fields.map(function (f) { return item[f] || ''; });
@@ -2572,6 +2607,8 @@
           (ledger.sum >= 0 ? '+' : '') + ledger.sum + ' from the log. An award belongs to the reply that earned it: reroll it, swipe past it or delete it and the total comes back down.' +
           (ledger.changed ? ' The ledger said ' + ledger.xp + ', so it now says ' + ledger.expected + '.' : '') + '</div></div>'
         : (ledger.changed ? '<div class="hint">Nothing is logged yet.</div>' : '');
+      var progHtml = rpgProgressHtml(v);
+      var hudOn = (Store.settings || {}).rpgHud !== false;
       var statusActions = [{ label: 'Cancel', cls: 'ghost', value: null }];
       if (wasEnabled) statusActions.push(
         { label: 'Stop tracking', cls: 'ghost', value: 'stop' },
@@ -2585,6 +2622,7 @@
           '<div class="group"><div class="group-title">Progression</div>' +
             '<div class="field"><label>Level</label><input id="rpg-level" type="text" maxlength="40" value="' + esc(v.level) + '"' + (v.curve ? ' readonly' : '') + '></div>' +
             '<div class="field"><label>XP</label><input id="rpg-xp" type="number" min="0" step="1" value="' + v.xp + '"></div>' +
+            (progHtml ? '<div class="field"><label>Progress</label>' + progHtml + '</div>' : '') +
             (v.bank
               /* A balance the cap is holding back, shown while it lasts and editable
                  while it does: the player outranks the ledger, so being able to type
@@ -2605,11 +2643,20 @@
             '<div class="field"><label>Inventory <span class="hint">one item per line; end a line with ×3 to hold three, and ×0 to drop it</span></label><textarea id="rpg-inventory" class="tall" placeholder="Iron sword\nHealing potion">' + esc(current.inventory.join('\n')) + '</textarea></div>' +
             '<div class="field"><label>Notes <span class="hint">one per line</span></label><textarea id="rpg-notes" class="tall" placeholder="Quest clues, rules, status details">' + esc(current.notes.join('\n')) + '</textarea></div>' +
           '</div>' +
-          '<div class="field compact"><label>Let the AI suggest status changes</label><div class="toggle' + (current.suggestionsEnabled ? ' on' : '') + '" id="rpg-suggestions"></div><div class="hint">You review and approve every proposed XP, level, attribute, skill, inventory, or note change.</div></div>',
+          '<div class="field compact"><label>Let the AI suggest status changes</label><div class="toggle' + (current.suggestionsEnabled ? ' on' : '') + '" id="rpg-suggestions"></div><div class="hint">You review and approve every proposed XP, level, attribute, skill, inventory, or note change.</div></div>' +
+          '<div class="field compact"><label>Show progress bar above chats</label><div class="toggle' + (hudOn ? ' on' : '') + '" id="rpg-hud-toggle"></div><div class="hint">A slim level and XP bar above the chat. Tap it to open this sheet; tap × on it to hide it again.</div></div>',
         actions: statusActions,
         onMount: function (b) {
           var toggle = b.querySelector('#rpg-suggestions');
           toggle.onclick = function () { current.suggestionsEnabled = !current.suggestionsEnabled; toggle.classList.toggle('on', current.suggestionsEnabled); };
+          var hudToggle = b.querySelector('#rpg-hud-toggle');
+          if (hudToggle) hudToggle.onclick = function () {
+            var on = (Store.settings || {}).rpgHud === false;
+            if (Store.saveSettings) Store.saveSettings({ rpgHud: on });
+            else if (Store.settings) Store.settings.rpgHud = on;
+            hudToggle.classList.toggle('on', on);
+            if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
+          };
         }
       }).then(function (result) {
         if (!result) return;
@@ -2617,6 +2664,7 @@
           session.rpgStatus = Object.assign({}, current, { enabled: false });
           return Store.putSession(session).then(function () {
             if (App.state.session && App.state.session.id === session.id) App.state.session = session;
+            if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
             UI.toast('RPG status tracking stopped');
           });
         }
@@ -2634,6 +2682,10 @@
         session.rpgStatus = API.rpgNormalize({
           enabled: true,
           level: result.level, xp: result.xp,
+          /* The bank is the player's to change too: the sheet shows it while it lasts and
+             a balance the player types here must survive the save, or every save would
+             silently drop what the cap is holding. */
+          xpBank: result.xpBank,
           /* Under a curve the target the player typed is not a fact about the
              ledger, it is a wish: leave it out so the derived one stands. */
           xpToNext: v.curve ? null : (result.xpToNext === '' || result.xpToNext === undefined ? null : result.xpToNext),
@@ -2647,9 +2699,13 @@
           skills: rpgLines(result.skills), inventory: rpgLines(result.inventory), notes: rpgLines(result.notes),
           declined: current.declined, suggestionsEnabled: !!result.suggestionsEnabled
         });
+        var savedLevel = session.rpgStatus.level;
+        var saveUp = String(savedLevel) !== String(v.level) && Number(savedLevel) > Number(v.level)
+          ? 'Level up! ' + v.level + ' → ' + savedLevel + ' · ' : '';
         return Store.putSession(session).then(function () {
           if (App.state.session && App.state.session.id === session.id) App.state.session = session;
-          UI.toast((wasEnabled ? 'RPG status saved' : 'RPG status tracking started') +
+          if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
+          UI.toast(saveUp + (wasEnabled ? 'RPG status saved' : 'RPG status tracking started') +
             (cut ? ' — ' + cut + ' line' + (cut === 1 ? '' : 's') + ' past the cap were not kept' : ''));
         });
       });
@@ -2735,10 +2791,12 @@
          rightly reads the sheet as lying: a bare name spends ONE of a stack, and
          until this line said so the difference was invisible at the moment of the
          tap and only appeared afterwards, in a bag that still held the item. */
+      var beforeStatus = API.rpgNormalize(session.rpgStatus || {});
       var after = API.rpgApplyUpdate(session.rpgStatus, proposal.changes, {});
       var changes = (proposal.changes || []).map(function (change) {
         var line = rpgChangeLabel(change);
-        if (!change || change.field !== 'inventory') return '<div class="kv"><span>' + esc(line) + '</span></div>';
+        var diff = rpgBeforeAfter(beforeStatus, after.status, change);
+        if (!change || change.field !== 'inventory') return '<div class="kv"><span>' + esc(line) + (diff ? '<span class="hint">' + esc(diff) + '</span>' : '') + '</span></div>';
         var name = API.rpgStack(change.value).name;
         var low = String(name || '').toLowerCase();
         var left = 0;
@@ -2783,6 +2841,7 @@
       }).then(function (choice) {
         if (!choice) return;
         var notes = {};
+        var beforeLevel = API.rpgNormalize(session.rpgStatus || {}).level;
         if (choice === 'apply') {
           session.rpgStatus = applyRpgProposal(session.rpgStatus, proposal, notes, message);
           proposal.state = 'applied';
@@ -2818,8 +2877,12 @@
             App.state.session = session;
             Views.thread(App.state.char, session, App.state.messages);
           }
+          var nowLevel = session.rpgStatus && session.rpgStatus.level;
+          var upText = choice === 'apply' && String(nowLevel) !== String(beforeLevel)
+            ? (Number(nowLevel) > Number(beforeLevel) ? 'Level up! ' : 'Level ') + beforeLevel + ' → ' + nowLevel + ' · '
+            : '';
           UI.toast(choice === 'apply'
-            ? 'RPG status updated' + (notes.award ? ' · logged on that reply' : ' · nothing to log') +
+            ? upText + 'RPG status updated' + (notes.award ? ' · logged on that reply' : ' · nothing to log') +
               (notes.dropped && notes.dropped.length ? ' — the ledger refused: ' + notes.dropped.join('; ') : '')
             : 'Dismissed — the model was told not to ask for that again', 3800);
         });

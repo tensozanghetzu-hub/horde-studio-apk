@@ -43,7 +43,7 @@
     return t.charAt(0) === '{' || t.charAt(0) === '[';
   }
 
-  var VERSION = '1.48.58';
+  var VERSION = '1.48.59';
 
   var PRESETS = {
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keyRequired: true, note: 'One key, hundreds of models. Best default for phones.' },
@@ -129,6 +129,9 @@
        lives on the characters, and no settings reset touches it. */
     lifeWhileAway: false,
     notifyAway: false,
+    /* Show the slim RPG level/XP bar above a chat. Display only; the × on the
+       bar switches it off, and the RPG status sheet switches it back on. */
+    rpgHud: true,
     updateUrl: '',
     autoFinish: true,       /* keep going when a reply comes back cut off */
     hordeKey: '',

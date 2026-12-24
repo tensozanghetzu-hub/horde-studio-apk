@@ -1,3 +1,14 @@
+## v1.48.59 — built
+
+**The RPG ledger now shows its progress.** A slim strip above a tracked chat shows the level, a
+small progress bar and XP toward the next target. Tap it to open the RPG status sheet. A small ×
+hides it, and a toggle in the sheet turns it back on. The sheet also gets its own progress bar
+under XP. When a level changes, a short toast says so. The review sheet now shows before → after
+for XP and attributes. None of this goes into the prompt or a chat row, so the model never sees
+it. Also included: held XP now survives Save status, duplicate attributes and skills fold by
+case, remove labels have no stray dash, and adding to a decimal attribute says "not a whole
+number". RPG suites green. **Settings → App updates → Check for update.**
+
 ## v1.48.58 — published
 
 **The card picker now has its drives — the storage access v1.48.57 got you is usable.** v1.48.57 fixed the

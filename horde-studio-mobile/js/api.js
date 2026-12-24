@@ -2004,6 +2004,19 @@
     return view;
   }
 
+  /* Where the progress bar fills to. Display only: it reads the same numbers
+     the sheet and the prompt already show, and nothing here is stored or emitted. */
+  function rpgProgress(v) {
+    if (!v) return null;
+    var xp = Math.max(0, Math.floor(Number(v.xp) || 0));
+    var nextAt = (v.nextAt === null || v.nextAt === undefined) ? null : Number(v.nextAt);
+    if (nextAt === null || !isFinite(nextAt) || nextAt <= 0) return null;
+    var start = v.curve ? Math.max(0, nextAt - Math.max(1, Number(v.limits && v.limits.cost) || 1)) : 0;
+    var span = Math.max(1, nextAt - start);
+    var pct = Math.max(0, Math.min(100, Math.round((xp - start) / span * 100)));
+    return { pct: pct, xp: xp, nextAt: nextAt, toNext: Math.max(0, nextAt - xp) };
+  }
+
   /* A chat carries its own rules, which is what makes a campaign's maths stop at
      that chat: a card cannot rewrite the numbers a player has been playing by,
      and two chats with the same character can run on different systems. */
@@ -6181,7 +6194,7 @@
     /* v1.48.7: the RPG rules live here so the ceiling the model is told and the
        ceiling the app enforces are the same read of the same object. */
     rpgRule: rpgRule, rpgRuleText: rpgRuleText, rpgCost: rpgCost, rpgStanding: rpgStanding,
-    rpgLimits: rpgLimits, rpgView: rpgView, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
+    rpgLimits: rpgLimits, rpgView: rpgView, rpgProgress: rpgProgress, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
     rpgAwardList: rpgAwardList, rpgAwardSum: rpgAwardSum, rpgAwardIn: rpgAwardIn, rpgLedger: rpgLedger,
     rpgAwardOf: rpgAwardOf, rpgAwardText: rpgAwardText,
     rpgApprovedLine: rpgApprovedLine,

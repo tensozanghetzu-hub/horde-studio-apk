@@ -2004,6 +2004,19 @@
     return view;
   }
 
+  /* Where the progress bar fills to. Display only: it reads the same numbers
+     the sheet and the prompt already show, and nothing here is stored or emitted. */
+  function rpgProgress(v) {
+    if (!v) return null;
+    var xp = Math.max(0, Math.floor(Number(v.xp) || 0));
+    var nextAt = (v.nextAt === null || v.nextAt === undefined) ? null : Number(v.nextAt);
+    if (nextAt === null || !isFinite(nextAt) || nextAt <= 0) return null;
+    var start = v.curve ? Math.max(0, nextAt - Math.max(1, Number(v.limits && v.limits.cost) || 1)) : 0;
+    var span = Math.max(1, nextAt - start);
+    var pct = Math.max(0, Math.min(100, Math.round((xp - start) / span * 100)));
+    return { pct: pct, xp: xp, nextAt: nextAt, toNext: Math.max(0, nextAt - xp) };
+  }
+
   /* A chat carries its own rules, which is what makes a campaign's maths stop at
      that chat: a card cannot rewrite the numbers a player has been playing by,
      and two chats with the same character can run on different systems. */
@@ -2059,15 +2072,30 @@
       out.level = String(st.level);
       out.xpToNext = st.nextAt;
     }
-    var attrs = {};
+    var attrs = {}, attrSeen = {};
     Object.keys(out.attributes || {}).slice(0, 40).forEach(function (key) {
       var k = String(key).trim().slice(0, 48);
       var value = String((out.attributes || {})[key] === undefined || (out.attributes || {})[key] === null ? '' : (out.attributes || {})[key]).trim().slice(0, 160);
-      if (k && value) attrs[k] = value;
+      if (!k || !value) return;
+      /* Names match on case and spacing alone, the same rule `rpgApplyUpdate`
+         uses. Two spellings of one stat are one stat, and the first is kept. */
+      var nk = rpgNameKey(k);
+      if (attrSeen[nk]) return;
+      attrSeen[nk] = true;
+      attrs[k] = value;
     });
     out.attributes = attrs;
     ['skills', 'inventory', 'notes'].forEach(function (key) {
       out[key] = Array.isArray(out[key]) ? out[key].map(function (x) { return String(x === undefined || x === null ? '' : x).trim().slice(0, 240); }).filter(Boolean).slice(0, 80) : [];
+    });
+    /* Skills are a set by name, so the same name twice in a different case is
+       still one skill. Notes stay exact strings: a note is the player's prose. */
+    var skillSeen = {};
+    out.skills = out.skills.filter(function (name) {
+      var nk = rpgNameKey(name);
+      if (skillSeen[nk]) return false;
+      skillSeen[nk] = true;
+      return true;
     });
     /* Inventory alone is counted. A chat written before stacks existed could hold the
        same name twice only if a player typed it, and the ledger could only ever keep
@@ -2116,7 +2144,11 @@
     if (!c) return '';
     if (c.field === 'xp') return (c.value >= 0 ? '+' : '') + c.value + ' XP';
     if (c.field === 'level') return 'level → ' + c.value;
-    return c.field + (c.key ? ' ' + c.key : '') + (c.op === 'remove' ? ' − ' : ' + ') + String(c.value || '').replace(/^\+/, '');
+    var base = c.field + (c.key ? ' ' + c.key : '');
+    /* A remove names the thing it removes and nothing else, so an attribute
+       remove, which carries no value, has no stray dash after the name. */
+    if (c.op === 'remove') return String(c.value || '') ? base + ' − ' + String(c.value).replace(/^\+/, '') : base;
+    return base + ' + ' + String(c.value || '').replace(/^\+/, '');
   }
 
   function rpgDeclinedLabel(changes) {
@@ -2251,8 +2283,10 @@
             dropped.push(rpgChangeLabel(c) + ' — the ledger holds no ' + c.key + ' to add to, so nothing changed. Set it first, with the total you want');
           } else if (delta === null) {
             dropped.push(rpgChangeLabel(c) + ' — “' + c.value + '” is not a whole number to add to a stat, so nothing changed');
-          } else if (!/^\s*[+-]?\d+\s*$/.test(String(attrs[heldKey] || ''))) {
+          } else if (!/^\s*[+-]?\d+(\.\d+)?\s*$/.test(String(attrs[heldKey] || ''))) {
             dropped.push(rpgChangeLabel(c) + ' — ' + heldKey + ' is “' + attrs[heldKey] + '”, which is not a number to add to, so nothing changed. Set the total instead');
+          } else if (!/^\s*[+-]?\d+\s*$/.test(String(attrs[heldKey] || ''))) {
+            dropped.push(rpgChangeLabel(c) + ' — ' + heldKey + ' is “' + attrs[heldKey] + '”, which is not a whole number to add to, so nothing changed. Set the total instead');
           } else if (!delta) {
             dropped.push(rpgChangeLabel(c) + ' — a change of zero neither raises nor lowers a stat, so nothing changed');
           } else {
@@ -6160,7 +6194,7 @@
     /* v1.48.7: the RPG rules live here so the ceiling the model is told and the
        ceiling the app enforces are the same read of the same object. */
     rpgRule: rpgRule, rpgRuleText: rpgRuleText, rpgCost: rpgCost, rpgStanding: rpgStanding,
-    rpgLimits: rpgLimits, rpgView: rpgView, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
+    rpgLimits: rpgLimits, rpgView: rpgView, rpgProgress: rpgProgress, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
     rpgAwardList: rpgAwardList, rpgAwardSum: rpgAwardSum, rpgAwardIn: rpgAwardIn, rpgLedger: rpgLedger,
     rpgAwardOf: rpgAwardOf, rpgAwardText: rpgAwardText,
     rpgApprovedLine: rpgApprovedLine,

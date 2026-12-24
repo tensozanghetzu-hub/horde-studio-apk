@@ -1,5 +1,17 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.59 — built
+
+**The RPG ledger now shows its progress.** A slim strip above a tracked chat shows `Lv N`, a
+filled bar and `XP / next XP`. Tap it to open the RPG status sheet. A small × hides the strip,
+and a new toggle in the sheet turns it back on. The sheet also has its own progress bar under XP.
+A level-up shows a short toast, and the review sheet shows `before → after` for XP and attributes.
+All of it is display only: no new prompt text, no stored row, so the model never sees it.
+Also includes the four ledger fixes from v1.48.59's base: held XP is kept on save, case-only
+attribute and skill duplicates fold, remove labels have no stray dash, and decimal attribute adds
+say "not a whole number". RPG suites green; full sweep green except the channel check until the
+channel is rebuilt.
+
 ## v1.48.58 — published
 
 **The picker window has its drives again.** v1.48.57 could grant access, but then the window showed only the
