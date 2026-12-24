@@ -236,6 +236,41 @@ async function open(browser, script) {
     JSON.stringify((r.status || '').slice(0, 60)));
   ok('applying reports and reloads', /Applied/.test(r.after || '') && r.reloaded, JSON.stringify((r.after || '').slice(0, 40)));
 
+  console.log('\n7b. an install error is shown, not the download text');
+  await page.close();
+  page = await open(browser, bridge('1.4.4', 9, ''));
+  r = await page.evaluate(async (LOCAL) => {
+    await Updates.saveUrl(LOCAL);
+    UI.confirm = function () { return Promise.resolve(true); };
+    App.go('settings');
+    document.querySelector('#settings-body [data-gosec="update"]').click();
+    async function tryInstall(ret) {
+      window.HSAndroid.installApk = () => ret;
+      document.getElementById('btn-upd-check').click();
+      await new Promise(r => setTimeout(r, 2500));
+      const all = document.getElementById('btn-upd-all');
+      if (!all) return { error: 'no Update everything button' };
+      all.click();
+      await new Promise(r => setTimeout(r, 300));
+      return { status: (document.getElementById('upd-status') || {}).textContent || '' };
+    }
+    return {
+      download: await tryInstall('error: could not start the download'),
+      named: await tryInstall('error: SecurityException'),
+      ok: await tryInstall('started')
+    };
+  }, LOCAL);
+  ok('a failed download start shows the failure',
+    /Could not start the install/.test(r.download.status || '') &&
+    /could not start the download/.test(r.download.status || '') &&
+    !/Downloading/.test(r.download.status || ''), r.download.status);
+  ok('an install exception shows its name',
+    /Could not start the install/.test(r.named.status || '') &&
+    /SecurityException/.test(r.named.status || '') &&
+    !/Downloading/.test(r.named.status || ''), r.named.status);
+  ok('a started install keeps the download note',
+    /Downloading/.test(r.ok.status || ''), r.ok.status);
+
   console.log('\n8. a build that cannot self-update says so');
   await page.close();
   page = await browser.newPage({ viewport: { width: 360, height: 800 } });

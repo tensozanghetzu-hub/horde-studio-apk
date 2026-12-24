@@ -2388,6 +2388,9 @@
             var state = U.installApk();
             if (state === 'settings') {
               upSay('Android needs permission to install apps from Horde Studio. Allow it in the settings that opened, then press Check for update and Install again.');
+            } else if (/^error:/.test(state)) {
+              var reason = state.replace(/^error:\s*/, '').trim() || 'unknown error';
+              upSay('Could not start the install: ' + esc(reason) + '.');
             } else {
               upSay(followUp);
             }

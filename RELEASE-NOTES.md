@@ -1,3 +1,9 @@
+## v1.48.64 — built
+
+**An install failure now shows the reason.** When Android cannot start the install, the App
+updates screen says **Could not start the install** with the reason. It no longer shows the
+downloading message. **Settings → App updates → Check for update.**
+
 ## v1.48.63 — built
 
 **App updates stop when they hang, and say what happened.** The version check and the download

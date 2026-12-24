@@ -1,5 +1,12 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.64 — built
+
+**App updates show an install failure on the screen.** When Android cannot start the install,
+the App updates screen now says "Could not start the install" and gives the reason. Before,
+it showed the downloading message instead. Update screen suite green; update flow suite
+green.
+
 ## v1.48.63 — built
 
 **App updates are safer and clearer.** The update check and download now stop if they take
