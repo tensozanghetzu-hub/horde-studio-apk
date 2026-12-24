@@ -132,12 +132,15 @@ To make Horde faster:
   address. The model is told each turn.
 - **Internal state** — optional mood, intent and flags on a character, updated by the
   model in a hidden block and shown in a collapsible strip.
-- **RPG ledger** — optional per-chat XP, levels, attributes, skills and inventory. The
-  model can suggest changes in a hidden block. Nothing changes until you review and
-  apply or dismiss the suggestion. A slim progress strip above the chat shows level,
-  XP and a bar; you can hide it with × or turn it off in the RPG status sheet. The sheet
-  has its own progress bar, the review sheet shows before → after values, and a level-up
-  toast appears when you apply a level gain. Declined deeds stay declined for the chat.
+- **RPG ledger** — optional per-chat XP, levels, attributes, skills and inventory. Open it
+  from the chat menu: ⋮ → RPG status. The model can suggest changes in a hidden block.
+  Nothing changes until you review them: tick the lines to keep, edit a value, then
+  apply. A slim progress strip above the chat shows level, XP and a bar; you can hide it
+  with × or turn it off in the RPG status sheet. The sheet has its own progress bar,
+  quick − and + steps for stats and items, Undo on each progress log line, and a Check
+  my sheet button that asks the AI to review the last scene. The review sheet shows
+  before → after values, and a level-up toast appears when you apply a level gain.
+  Declined deeds stay declined for the chat.
 - **Virtual humans** — own clock, routine, places, needs, mood and relationships,
   unprompted messages and photos, a diary, a feed and forked timelines. See below.
 - **Personas** — separate identities, each with its own chats, relationships and
@@ -413,7 +416,8 @@ cd apk-build
 `horde-studio-mobile/` into `assets/`, compiles the WebView host, and signs with
 `apk-build/horde-studio.keystore`. That keystore is **not in the repo**. Restore it from
 `keystore-backup/` before the first build on a new machine. `build.sh` refuses to create
-a new key.
+a new key. To start a new signing key on purpose, run `HS_ROTATE_KEY=1 ./build.sh`.
+Phones treat that build as a different app, so read `keystore-backup/README.txt` first.
 
 Bump `versionCode` and `versionName` in `apk-build/AndroidManifest.xml`, then run
 `python3 tools/stamp-version.py stamp` to update `horde-studio-mobile/js/store.js` and

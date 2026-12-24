@@ -41,26 +41,62 @@ function tickAll(n) {
    question about the HTML, which the assertions ask directly — a null here would
    only make the app's own onMount throw inside a promise chain and look like a
    sheet that never resolved. */
-function fakeBody(values) {
+function fakeBody(values, nodes) {
   values = values || {};
-  var toggles = {};
+  nodes = nodes || {};
+  var cache = {};
+  function make(id) {
+    if (cache[id]) return cache[id];
+    var v = values[id];
+    var node;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      node = {
+        checked: ('checked' in v) ? v.checked : true,
+        value: ('value' in v) ? v.value : '',
+        textContent: ('textContent' in v) ? v.textContent : '',
+        innerHTML: '', onclick: null,
+        getAttribute: function (n) { return v[n] === undefined ? null : String(v[n]); },
+        querySelectorAll: function () { return []; },
+        querySelector: function () { return null; },
+        classList: {
+          contains: function () { return !!v.on; },
+          toggle: function (cls, on) { v.on = (on === undefined) ? !v.on : !!on; }
+        }
+      };
+    } else {
+      node = {
+        value: v === undefined ? '' : v,
+        textContent: String(v === undefined ? '' : v),
+        innerHTML: '', onclick: null, checked: undefined,
+        querySelectorAll: function () { return []; },
+        querySelector: function () { return null; },
+        classList: { contains: function () { return false; }, toggle: function () {} }
+      };
+    }
+    cache[id] = node;
+    return node;
+  }
   return {
-    querySelectorAll: function () { return []; },
+    querySelectorAll: function (sel) { return nodes[sel] || []; },
     querySelector: function (sel) {
+      if (Object.prototype.hasOwnProperty.call(nodes, sel)) return nodes[sel];
       var id = String(sel).replace(/^#/, '');
-      var v = values[id];
-      if (v && typeof v === 'object' && 'on' in v) {
-        if (!toggles[id]) toggles[id] = {
-          classList: {
-            contains: function () { return !!v.on; },
-            toggle: function (cls, on) { v.on = !!on; }
-          }
-        };
-        return toggles[id];
-      }
-      return { value: v === undefined ? '' : v, textContent: String(v === undefined ? '' : v) };
+      return make(id);
     }
   };
+}
+
+/* A named node for a sheet the test has to tap: a step button, a checkbox, or
+   an element with children whose handlers the app sets in onMount. */
+function node(extra) {
+  return Object.assign({
+    value: '', textContent: '', innerHTML: '', checked: undefined, onclick: null, attrs: {}, children: [],
+    getAttribute: function (k) { return this.attrs[k] === undefined ? null : String(this.attrs[k]); },
+    setAttribute: function (k, v) { this.attrs[k] = String(v); },
+    querySelectorAll: function () { return this.children; },
+    querySelector: function () { return null; },
+    classList: { contains: function () { return false; }, toggle: function () {} }
+  }, extra || {});
 }
 
 function world(opts) {
@@ -73,7 +109,7 @@ function world(opts) {
     id: 'm1', sessionId: 's1', role: 'assistant', text: 'The forge cools.', createdAt: 2,
     rpgStatusProposal: opts.proposal || null
   }, opts.message || {});
-  var seen = { sheets: [], toasts: [], put: [], msgUpdate: [] };
+  var seen = { sheets: [], toasts: [], put: [], msgUpdate: [], closed: [] };
   var sb = {
     console: console, JSON: JSON, Promise: Promise, Object: Object, Array: Array,
     String: String, Number: Number, Math: Math, Date: Date, RegExp: RegExp, Error: Error,
@@ -107,11 +143,20 @@ function world(opts) {
          fake has to as well: closing it early is how a test ends up asserting on
          a sheet the app had already dismissed. */
       sheet: function (o) {
-        var entry = { opts: o, resolve: null };
+        var entry = { opts: o, resolve: null, body: null, done: false };
         seen.sheets.push(entry);
-        if (typeof o.onMount === 'function') o.onMount(fakeBody(opts.values || {}), function () {});
-        return new Promise(function (res) { entry.resolve = res; });
+        var resFn = null;
+        var p = new Promise(function (res) { resFn = res; });
+        entry.resolve = function (v) {
+          if (entry.done) return;
+          entry.done = true;
+          resFn(v);
+        };
+        entry.body = fakeBody(opts.values || {}, opts.nodes || {});
+        if (typeof o.onMount === 'function') o.onMount(entry.body, entry.resolve);
+        return p;
       },
+      closeSheet: function (v) { seen.closed.push(v); },
       toast: function (t) { seen.toasts.push(t); },
       esc: function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); },
       icon: function () { return ''; },
@@ -140,7 +185,7 @@ function press(w, sheetIndex, label, values) {
     return tickAll();
   }
   var v = act.onClick ? act.onClick(fakeBody(values || {})) : act.value;
-  entry.resolve(v);
+  if (act.close !== false) entry.resolve(v);
   return tickAll(14);
 }
 
@@ -199,7 +244,10 @@ function reviewSection() {
   w3.App.reviewRpgStatusProposal(w3.message);
   return tickAll().then(function () {
     var raw = w3.seen.sheets[0].opts.body, body = textOf(raw);
-    ok('the review shows the proposed change', /\+500 XP/.test(body), body.slice(0, 200));
+    ok('the review shows the proposed change, with a tick and a box to edit its value',
+      /Add XP/.test(body) && /id="rpg-pick-0"[^>]*checked/.test(raw) && /id="rpg-val-0"[^>]*value="500"/.test(raw),
+      find(/id="rpg-val-0"[^>]*/, raw));
+    ok('and the before → after line under the row', /\(375 → 600 XP\)/.test(body), find(/375[^)]*XP\)/, body));
     ok('it says where the rules come from', /your curve \(100 XP per level, each one ×1\.5 the last, at most 225 XP per turn\)/.test(body), find(/curve \([^)]*\)/, body));
     ok('so the cap shown is the step at the level you are on, not at level 1', /at most 225 XP per turn/.test(body));
     ok('it shows what the cap will hold back before it happens',
@@ -376,7 +424,201 @@ function menuSection() {
   });
 }
 
-Promise.resolve().then(sheetSection).then(reviewSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
+function pickSection() {
+  console.log('\nthe review: untick a line, edit a value, apply only what was ticked');
+  var w = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: { Strength: '8' }, skills: [], inventory: ['Torch ×2'], notes: [], declined: [], suggestionsEnabled: true },
+    proposal: { state: 'pending', reason: 'A hard drill.', changes: [
+      { field: 'xp', op: 'add', value: 10 },
+      { field: 'attributes', op: 'add', key: 'Strength', value: '1' },
+      { field: 'inventory', op: 'add', value: 'Torch' }
+    ] }
+  });
+  w.App.reviewRpgStatusProposal(w.message);
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body;
+    ok('every proposed line has its own tick, ticked by default',
+      /id="rpg-pick-0"[^>]*checked/.test(raw) && /id="rpg-pick-1"[^>]*checked/.test(raw) && /id="rpg-pick-2"[^>]*checked/.test(raw));
+    ok('the attribute row shows the change and its box', /Raise Strength by/.test(raw) && /id="rpg-val-1"[^>]*value="1"/.test(raw),
+      find(/id="rpg-val-1"[^>]*/, raw));
+    /* Untick the stat line, make the XP 25, keep the torch. */
+    return press(w, 0, 'Apply changes', { 'rpg-pick-1': { checked: false }, 'rpg-val-0': '25' });
+  }).then(function () {
+    var st = w.seen.put[0] && w.seen.put[0].rpgStatus;
+    ok('the edited XP is what was applied', st && st.xp === 25, st && ('xp ' + st.xp));
+    ok('an unticked stat line is not applied', st && st.attributes.Strength === '8', JSON.stringify(st && st.attributes));
+    ok('the ticked item line is applied', st && st.inventory.join(',') === 'Torch ×3', JSON.stringify(st && st.inventory));
+    var msg = w.seen.msgUpdate[0];
+    ok('the proposal keeps what was offered and records what was applied',
+      msg && msg.rpgStatusProposal.changes.length === 3 && msg.rpgStatusProposal.applied.length === 2 &&
+      msg.rpgStatusProposal.applied.some(function (c) { return c.value === 25; }),
+      JSON.stringify(msg && msg.rpgStatusProposal.applied));
+    ok('the award matches the ticked lines', msg && msg.rpgAward && msg.rpgAward.xp === 25 && msg.rpgAward.label.indexOf('Strength') === -1,
+      JSON.stringify(msg && msg.rpgAward));
+    ok('the undo snapshot has no entry for the stat that was skipped',
+      msg && msg.rpgStatusProposal.undo && Object.keys(msg.rpgStatusProposal.undo.attributes).length === 0,
+      JSON.stringify(msg && msg.rpgStatusProposal.undo));
+  }).then(function () {
+    /* Nothing ticked, or a decimal amount: the sheet says why and stays open. */
+    var w0 = world({
+      status: MANUAL,
+      proposal: { state: 'pending', reason: 'Practice.', changes: [{ field: 'xp', op: 'add', value: 10 }] }
+    });
+    w0.App.reviewRpgStatusProposal(w0.message);
+    return tickAll().then(function () {
+      var entry = w0.seen.sheets[0];
+      var act = entry.opts.actions.filter(function (a) { return a.label === 'Apply changes'; })[0];
+      act.onClick(fakeBody({ 'rpg-pick-0': { checked: false } }));
+      return tickAll().then(function () {
+        ok('with nothing ticked nothing is saved', w0.seen.put.length === 0 && w0.seen.msgUpdate.length === 0);
+        ok('the sheet says why and stays open', w0.seen.toasts.some(function (t) { return /Tick at least one change/.test(t); }) && !entry.done,
+          w0.seen.toasts.join(' | '));
+        ok('and the proposal is still pending', w0.message.rpgStatusProposal.state === 'pending');
+        act.onClick(fakeBody({ 'rpg-val-0': '1.5' }));
+        return tickAll().then(function () {
+          ok('a decimal amount is refused before anything is applied',
+            w0.seen.toasts.some(function (t) { return /whole number/.test(t); }) && w0.message.rpgStatusProposal.state === 'pending',
+            w0.seen.toasts.join(' | '));
+          return press(w0, 0, 'Dismiss', {});
+        }).then(function () {
+          ok('and Dismiss still refuses the whole offer', w0.message.rpgStatusProposal.state === 'dismissed');
+        });
+      });
+    });
+  });
+}
+
+function quickSection() {
+  console.log('\nthe sheet: one tap moves a stat or one item');
+  var attrsWrap = node(), invWrap = node();
+  var taAttrs = node({ value: 'Strength: 8\nTitle: Scout' });
+  var taInv = node({ value: 'Torch ×2\nRope' });
+  var upStrength = node({ attrs: { 'data-rpg-qa': 'Strength', 'data-d': '1' } });
+  var upTorch = node({ attrs: { 'data-rpg-qi': '0', 'data-d': '1' } });
+  var downRope = node({ attrs: { 'data-rpg-qi': '1', 'data-d': '-1' } });
+  attrsWrap.children = [node({ attrs: { 'data-rpg-qa': 'Strength', 'data-d': '-1' } }), upStrength];
+  invWrap.children = [node({ attrs: { 'data-rpg-qi': '0', 'data-d': '-1' } }), upTorch,
+    node({ attrs: { 'data-rpg-qi': '1', 'data-d': '1' } }), downRope];
+  var w = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: { Strength: '8', Title: 'Scout' }, skills: [], inventory: ['Torch ×2', 'Rope'], notes: [], declined: [], suggestionsEnabled: true },
+    nodes: { '#rpg-quick-attrs': attrsWrap, '#rpg-quick-inv': invWrap, '#rpg-attributes': taAttrs, '#rpg-inventory': taInv }
+  });
+  w.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body;
+    ok('a numeric stat gets − and + steps', /data-rpg-qa="Strength"[^>]*data-d="-1"/.test(raw) && /data-rpg-qa="Strength"[^>]*data-d="1"/.test(raw));
+    ok('a worded stat gets no steps', !/data-rpg-qa="Title"/.test(raw));
+    ok('each held item gets its own step pair', /data-rpg-qi="0"[^>]*data-d="1"/.test(raw) && /data-rpg-qi="1"[^>]*data-d="-1"/.test(raw));
+    upStrength.onclick();
+    return tickAll();
+  }).then(function () {
+    ok('tapping + raises Strength by one and leaves the other stat alone',
+      taAttrs.value === 'Strength: 9\nTitle: Scout', JSON.stringify(taAttrs.value));
+    ok('a redraw keeps the item steps on screen, not an empty row', /data-rpg-qi="0"/.test(invWrap.innerHTML), invWrap.innerHTML.slice(0, 80));
+    var st = w.seen.put[w.seen.put.length - 1] && w.seen.put[w.seen.put.length - 1].rpgStatus;
+    ok('and the tap saves without asking for the Save button', st && st.attributes.Strength === '9' && st.attributes.Title === 'Scout',
+      JSON.stringify(st && st.attributes));
+    upTorch.onclick();
+    return tickAll();
+  }).then(function () {
+    ok('tapping + on an item adds one to its stack', taInv.value === 'Torch ×3\nRope', JSON.stringify(taInv.value));
+    downRope.onclick();
+    return tickAll();
+  }).then(function () {
+    var lines = taInv.value.split('\n');
+    ok('tapping − on a single item removes it', lines.indexOf('Rope') === -1 && lines[0] === 'Torch ×3', JSON.stringify(taInv.value));
+    var st = w.seen.put[w.seen.put.length - 1] && w.seen.put[w.seen.put.length - 1].rpgStatus;
+    ok('and the saved bag follows the box', st && st.inventory.join('|') === 'Torch ×3', JSON.stringify(st && st.inventory));
+    ok('the quick tap is quiet (no save toast)', !w.seen.toasts.some(function (t) { return /RPG status saved/.test(t); }), w.seen.toasts.join(' | '));
+  });
+}
+
+function undoSection() {
+  console.log('\nundo: a progress log line comes back off');
+  var w = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: { Strength: '8' }, skills: ['Tracking'], inventory: ['Torch ×2'], notes: ['A clue'], declined: [], suggestionsEnabled: true },
+    proposal: { state: 'pending', reason: 'The hunt pays.', changes: [
+      { field: 'xp', op: 'add', value: 20 },
+      { field: 'attributes', op: 'add', key: 'Strength', value: '1' },
+      { field: 'inventory', op: 'remove', value: 'Torch' },
+      { field: 'skills', op: 'add', value: 'Climbing' },
+      { field: 'notes', op: 'add', value: 'A new clue' }
+    ] }
+  });
+  w.App.reviewRpgStatusProposal(w.message);
+  return tickAll().then(function () {
+    return press(w, 0, 'Apply changes', {});
+  }).then(function () {
+    var st = w.seen.put[0].rpgStatus;
+    ok('the update applies all five lines', st.xp === 20 && st.attributes.Strength === '9' && st.inventory.join() === 'Torch' &&
+      st.skills.indexOf('Climbing') !== -1 && st.notes.indexOf('A new clue') !== -1, JSON.stringify(st));
+    var undoBtn = node({ attrs: { 'data-rpg-undo': 'm1' } });
+    var w2 = world({ status: st, message: w.message, nodes: { '[data-rpg-undo]': [undoBtn] } });
+    w2.App.rpgStatusSheet('s1');
+    return tickAll().then(function () {
+      var raw = w2.seen.sheets[0].opts.body, body = textOf(raw);
+      ok('each progress log line offers Undo', /data-rpg-undo="m1"/.test(raw) && /Undo/.test(body), find(/data-rpg-undo[^>]*/, raw));
+      ok('the log carries the award', /\+20 XP/.test(body));
+      undoBtn.onclick();
+      return tickAll(20);
+    }).then(function () {
+      var saved = w2.seen.put[w2.seen.put.length - 1] && w2.seen.put[w2.seen.put.length - 1].rpgStatus;
+      ok('undo takes the XP back off', saved && saved.xp === 0, saved && ('xp ' + saved.xp));
+      ok('and puts the stat back', saved && saved.attributes.Strength === '8', JSON.stringify(saved && saved.attributes));
+      ok('and puts the item back', saved && saved.inventory.join() === 'Torch ×2', JSON.stringify(saved && saved.inventory));
+      ok('and removes the skill and note the update added', saved && saved.skills.join() === 'Tracking' && saved.notes.join() === 'A clue',
+        JSON.stringify({ skills: saved && saved.skills, notes: saved && saved.notes }));
+      var msg = w2.seen.msgUpdate[0];
+      ok('the reply stays and loses its award', msg && msg.text === 'The forge cools.' && !msg.rpgAward && msg.rpgStatusProposal.state === 'undone',
+        JSON.stringify(msg && { state: msg.rpgStatusProposal.state, award: msg.rpgAward }));
+      ok('the sheet is closed and reopened on the corrected ledger', w2.seen.closed.length === 1 && w2.seen.sheets.length >= 2, w2.seen.sheets.length + ' sheets');
+      var reopened = w2.seen.sheets[w2.seen.sheets.length - 1];
+      ok('the reopened sheet shows no log row and xp 0', reopened && !/data-rpg-undo/.test(reopened.opts.body) && /id="rpg-xp"[^>]*value="0"/.test(reopened.opts.body),
+        find(/id="rpg-xp"[^>]*/, reopened && reopened.opts.body));
+    });
+  });
+}
+
+function checkSection() {
+  console.log('\ncheck my sheet: one tap asks the model to review the last scene');
+  var checkBtn = node();
+  var w = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: {}, skills: [], inventory: [], notes: [], declined: [], suggestionsEnabled: true },
+    nodes: { '#rpg-check': checkBtn }
+  });
+  var calls = [];
+  w.App.generateReply = function (opts) { calls.push(opts || {}); };
+  w.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body;
+    ok('a tracked sheet offers Check my sheet', /id="rpg-check"/.test(raw) && /Check my sheet/.test(textOf(raw)));
+    checkBtn.onclick();
+    ok('the button closes the sheet and asks for a reply with the check note', w.seen.closed.length === 1 && calls.length === 1, w.seen.closed.length + '/' + calls.length);
+    var note = calls[0] && calls[0].note || '';
+    ok('the note says it is a check, not a story turn', /SHEET CHECK/.test(note) && /not a story turn/.test(note), note.slice(0, 80));
+    ok('and asks for one rpg_update block with the usual review', /<rpg_update>/.test(note) && /review sheet/.test(note));
+    var msgs = w.API.buildChat({ id: 'c1', name: 'Sera' }, w.session, [{ id: 'm1', role: 'assistant', text: 'You rest.', createdAt: 2 }],
+      w.sb.Store.settings, note);
+    ok('the prompt the model reads carries the check note', /SHEET CHECK/.test(msgs[0].content) && /PLAYER RPG STATUS/.test(msgs[0].content),
+      msgs[0].content.slice(-260));
+    w.App.state.busy = true;
+    calls.length = 0;
+    w.App.checkRpgSheet();
+    ok('a busy chat is not asked to check', calls.length === 0 && /Wait for the current reply/.test(w.seen.toasts.join(' | ')), w.seen.toasts.join(' | '));
+    w.App.state.busy = false;
+    w.session.rpgStatus.suggestionsEnabled = false;
+    w.App.checkRpgSheet();
+    ok('with AI suggestions off the check says so instead of asking', calls.length === 0 && /Turn on/.test(w.seen.toasts.join(' | ')), w.seen.toasts.join(' | '));
+  }).then(function () {
+    var w2 = world({ status: null });
+    w2.App.rpgStatusSheet('s1');
+    return tickAll().then(function () {
+      ok('an untracked chat is not offered the check', !/id="rpg-check"/.test(w2.seen.sheets[0].opts.body));
+    });
+  });
+}
+
+Promise.resolve().then(sheetSection).then(reviewSection).then(pickSection).then(quickSection).then(undoSection).then(checkSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);
 }).catch(function (e) {
