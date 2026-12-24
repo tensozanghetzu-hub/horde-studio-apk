@@ -305,6 +305,34 @@ same('a single person whose moods are quoted yields no cast', detectCast(listedM
   ok('"' + w + '" is not a person', detectCast(listedMoods).indexOf(w) === -1);
 });
 
+/* v1.48.62 — a reported single-person card wrote its moods as a BULLETED
+   dialogue-examples list in the description ("- Happy: \"...\"", "- Chatty:
+   \"...\"", …). The bullet hid each line from the label-block veto, which only
+   looked for a label at the very start of the line, so six moods became the
+   Scene cast and the strip appeared on a one-person card. */
+console.log('\na bulleted mood list is not a cast');
+var bulletMoods = {
+  name: 'Wren', scenario: 'One flat, one roommate.', examples: '',
+  greeting: 'The kitchen smells like melted butter.',
+  persona: '## Dislikes\n- being ignored, cold coffee\n\n## Dialogue Examples\n' +
+    '- Happy: \u201cOh my God, you actually read it? All of it? What did you think of the ending?\u201d\n' +
+    '- Chatty: \u201cSo then Morgan, she says the whole thing is about grief, and I sit there thinking no.\u201d\n' +
+    '- Flustered: \u201cI\u2014 what? No, I wasn\u2019t\u2014 the remote was on your side of the couch.\u201d\n' +
+    '- Embarrassed: \u201cD-don\u2019t look at me like that. I know I\u2019m doing the t-thing.\u201d\n' +
+    '- Teasing: \u201cYou\u2019ve been on the same page for ten minutes. Either it\u2019s a good book.\u201d\n' +
+    '- Needy: \u201cI know it\u2019s late. I just don\u2019t want to go to bed yet\u2026\u201d\n' +
+    '\n## System Prompt\nUse * for actions and \u201c for dialogue.'
+};
+same('a bulleted mood list yields no cast', detectCast(bulletMoods), []);
+['Happy', 'Chatty', 'Flustered', 'Embarrassed', 'Teasing', 'Needy'].forEach(function (w) {
+  ok('"' + w + '" is not a person', detectCast(bulletMoods).indexOf(w) === -1);
+});
+var boldMoods = Object.assign({}, bulletMoods, {
+  persona: '**Warm:** \u201cSit down, love. I\u2019ll put the kettle on for you.\u201d\n\n' +
+    '**Teasing:** \u201cYou always were hopeless with the gate, weren\u2019t you?\u201d\n'
+});
+same('bold mood labels are not people either', detectCast(boldMoods), []);
+
 console.log('\n…but a real second speaker in the same card survives');
 var listedMoodsPlus = Object.assign({}, listedMoods, {
   persona: listedMoods.persona + '\n' +

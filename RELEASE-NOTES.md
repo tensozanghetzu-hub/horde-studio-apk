@@ -1,3 +1,12 @@
+## v1.48.62 — built
+
+**The Scene bar now stays off single-person cards with mood lists.** A one-person card that
+writes its moods as a bulleted or bold list of dialogue examples showed those moods as the
+Scene cast, so the Scene bar appeared when only one person was in the card. The mood-list
+rule now reads lines the same way as the label scan, with no bullet or bold markup in front,
+and checks labels on both sides of a line. Chats with a wrong stored cast re-check when they
+open. **Settings → App updates → Check for update.**
+
 ## v1.48.61 — built
 
 **Auto-approve, sheet templates and list find for the RPG ledger.** A new **Auto-approve status

@@ -1206,7 +1206,7 @@
      ending in a colon, and a field whose value describes the character, both
      look exactly like a spoken line to a naive scan; it put them in the Scene
      strip as if they were people standing on the porch. */
-  var CAST_REV = 9;          /* bump when detection rules change */
+  var CAST_REV = 10;         /* bump when detection rules change */
 
   App.initSceneCast = function (char, session) {
     if (!char || !session) return;
@@ -1390,15 +1390,25 @@
       if (describes(v)) c.desc = (c.desc || 0) + 1;
     }
 
+    /* v1.48.62: one reader for a labelled line, so a bullet and bold markup
+       cannot hide a line from the label-block veto. A card that writes its
+       dialogue examples as a bulleted or bold list of moods had every line
+       read as a speaker, because the veto only looked for a plain label at
+       the very start of the line. */
+    function labelParts(line) {
+      var t = String(line || '').replace(/^\s*[^A-Za-z{]+/, '').replace(/^[*_#]+\s*/, '');
+      t = t.replace(/[*_#]+(\s*):/, '$1:');
+      var m = /^([A-Z][A-Za-z'’.-]+(?: [A-Z][A-Za-z'’.-]+)?)\s*:\s*(.*)$/.exec(t);
+      return m ? { name: m[1], value: m[2] } : null;
+    }
     /* "Name: words" is someone speaking. A bare "Name:" is a section
        heading — it is offered so that later prose can still vouch for it,
        but the line itself proves nothing. */
     function scanLabels(text) {
       String(text || '').split('\n').forEach(function (line) {
-        var t = line.replace(/^\s*[^A-Za-z{]+/, '');        /* strip emoji/bullets */
-        var m = /^([A-Z][A-Za-z'’.-]+(?: [A-Z][A-Za-z'’.-]+)?)\s*:\s*(.*)$/.exec(t);
-        if (!m) return;
-        if (m[2].trim()) speaks(m[1], m[2]); else offer(m[1]);
+        var p = labelParts(line);
+        if (!p) return;
+        if (p.value.trim()) speaks(p.name, p.value); else offer(p.name);
       });
     }
     function scanNames(text) {
@@ -1491,9 +1501,8 @@
     function bareLines(text) {
       var out = [];
       String(text || '').split('\n').forEach(function (line) {
-        var t = line.replace(/^\s*[^A-Za-z{]+/, '');
-        var m = /^([A-Z][A-Za-z'\u2019.-]+(?: [A-Z][A-Za-z'\u2019.-]+)?)\s*:\s*(\S.*)$/.exec(t);
-        if (m) out.push({ name: m[1], value: m[2] });
+        var p = labelParts(line);
+        if (p && /^\S/.test(p.value)) out.push({ name: p.name, value: p.value });
       });
       return out;
     }
@@ -1504,23 +1513,30 @@
        than once, or outside the block its labels live in. */
     var personaLines = String(char.persona || '').split('\n');
     function labelIndexes(word) {
-      var re = new RegExp('^\\s*' + String(word || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:', 'i');
-      var out = [];
-      for (var i = 0; i < personaLines.length; i++) if (re.test(personaLines[i])) out.push(i);
+      var want = norm(word), out = [];
+      for (var i = 0; i < personaLines.length; i++) {
+        var p = labelParts(personaLines[i]);
+        if (p && norm(p.name) === want) out.push(i);
+      }
       return out;
     }
-    /* the run of labels a word belongs to: walk backwards over the previous
+    /* the run of labels a word belongs to: walk both ways over the nearby
        label lines, whatever they are called */
     function inLabelBlock(word) {
       var at = labelIndexes(word);
       if (at.length !== 1) return false;
-      var i = at[0], steps = 0, gaps = 0;
-      while (i > 0 && steps < 60) {
-        i--; steps++;
-        var line = String(personaLines[i] || '').trim();
-        if (!line) { gaps++; if (gaps > 3) break; continue; }
-        if (/^[A-Z][A-Za-z'\u2019 .-]{0,28}:\s*\S/.test(line)) { return true; }
-        gaps = 0;
+      var dirs = [-1, 1];
+      for (var d = 0; d < dirs.length; d++) {
+        var i = at[0], steps = 0, gaps = 0;
+        while (steps < 60) {
+          i += dirs[d]; steps++;
+          if (i < 0 || i >= personaLines.length) break;
+          var line = String(personaLines[i] || '').trim();
+          if (!line) { gaps++; if (gaps > 3) break; continue; }
+          var p = labelParts(line);
+          if (p && p.value.trim()) return true;
+          gaps = 0;
+        }
       }
       return false;
     }

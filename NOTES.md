@@ -1,5 +1,16 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.62 — built
+
+**Scene cast stops reading bulleted or bold mood labels as people.** A one-person card that
+lists its moods as a bulleted or bold dialogue example gave each mood the bullet prefix, and
+the rule that rejects a run of mood labels could not see those lines. The mood list then
+showed as the Scene cast and the Scene bar appeared on a single-person card. The label scan
+and that rule now read a line the same way, with no bullet or bold markup in front, and the
+rule checks labels before and after a line. The cast revision moved, so a chat that stored a
+wrong cast re-checks on open. Tests cover a bulleted mood list, a bold mood list, and a real
+second speaker on the same card. Scene cast suite green.
+
 ## v1.48.61 — built
 
 **RPG status tools: auto-approve, templates and list find.** A new **Auto-approve status changes**
