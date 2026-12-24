@@ -52,11 +52,17 @@ function boot(opts) {
           overlay: !!opts.overlay, rev: opts.overlayRev || ''
         });
       },
-      jobStatus: function () { return JSON.stringify({ state: 'done', result: 'ok', progress: 100, message: '' }); },
+      jobStatus: function () {
+        return JSON.stringify({
+          state: opts.jobState || 'done',
+          result: opts.jobResult != null ? opts.jobResult : 'ok',
+          progress: 100, message: opts.jobMessage || ''
+        });
+      },
       applyWebUpdate: function (url, rev) { applied.push([url, rev]); return 'job-1'; },
       confirmUpdate: function () { nativeCalls.confirm++; },
       checkUpdate: function () { return 'job-1'; },
-      installApk: function () { }, openDownload: function () { },
+      installApk: function () { return opts.installStatus; }, openDownload: function () { },
       clearWebUpdate: function () { }, pickUpdateZip: function () { return 'job-1'; }
     }
   };
@@ -117,6 +123,47 @@ async function main() {
   await wait(450);
   ok('overlay one revision behind → it does apply', b6.applied.length === 1 && b6.applied[0][1] === '123',
     JSON.stringify(b6.applied));
+
+  console.log('\nthe version file is read as data, not as instructions');
+
+  var bad = boot({ jobResult: JSON.stringify({ apkCode: 'abc', webRev: '' }), localStorage: { 'hs.lastApkCode': '25' } });
+  var badErr = '';
+  try { await bad.sandbox.Updates.check(); } catch (e) { badErr = e.message || String(e); }
+  ok('a file with no usable version is refused', /did not answer with a version file/.test(badErr), badErr);
+
+  var strCode = boot({ jobResult: JSON.stringify({ apk: '1.9.0', apkCode: '26', webRev: 'abc', updated: fresh }), localStorage: { 'hs.lastApkCode': '25' } });
+  var sr = await strCode.sandbox.Updates.check();
+  ok('a numeric string code still reads as a code', sr.remote.apkCode === 26 && sr.newApk === true, JSON.stringify(sr.remote));
+
+  var evil = boot({ jobResult: JSON.stringify({ apk: '9.9.9', apkCode: 99, webRev: 'x', apkUrl: 'javascript:alert(1)' }), localStorage: { 'hs.lastApkCode': '25' } });
+  await evil.sandbox.Updates.check();
+  ok('a script URL is not an APK address', evil.sandbox.Updates.apkUrl() === '', evil.sandbox.Updates.apkUrl());
+  var climb = boot({ jobResult: JSON.stringify({ apk: '9.9.9', apkCode: 99, webRev: 'x', apkUrl: '../other.apk' }), localStorage: { 'hs.lastApkCode': '25' } });
+  await climb.sandbox.Updates.check();
+  ok('a parent-folder path is not an APK address', climb.sandbox.Updates.apkUrl() === '', climb.sandbox.Updates.apkUrl());
+  var rel = boot({ jobResult: JSON.stringify({ apk: '9.9.9', apkCode: 99, webRev: 'x', apkUrl: 'HordeStudio-latest.apk' }), localStorage: { 'hs.lastApkCode': '25' } });
+  await rel.sandbox.Updates.check();
+  ok('a plain file name stays on the update channel',
+    rel.sandbox.Updates.apkUrl() === DEFAULT_URL + '/HordeStudio-latest.apk', rel.sandbox.Updates.apkUrl());
+
+  console.log('\na stuck job stops instead of spinning forever');
+
+  var stuck = boot({ jobState: 'running', localStorage: { 'hs.lastApkCode': '25' } });
+  stuck.sandbox.Updates.TIMEOUTS.check = 60;
+  var stuckErr = '';
+  try { await stuck.sandbox.Updates.check(); } catch (e) { stuckErr = e.message || String(e); }
+  ok('a check that never finishes is stopped with a message',
+    /took too long/.test(stuckErr), stuckErr);
+
+  console.log('\nthe install reports what Android did');
+
+  var setts = boot({ installStatus: 'settings', localStorage: { 'hs.lastApkCode': '25' } });
+  ok('allow-installs screen → settings', setts.sandbox.Updates.installApk() === 'settings');
+  var started = boot({ installStatus: 'started', localStorage: { 'hs.lastApkCode': '25' } });
+  ok('download begun → started', started.sandbox.Updates.installApk() === 'started');
+  var older = boot({ localStorage: { 'hs.lastApkCode': '25' } });
+  ok('an older bridge that returns nothing still reads as started',
+    older.sandbox.Updates.installApk() === 'started');
 
   console.log('\nfirst boot records the version code');
 

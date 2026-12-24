@@ -1286,9 +1286,11 @@ public class MainActivity extends Activity {
                     + "," + Q + "result" + Q + ":" + Q + Q + "}";
         }
 
-        /** Hand a new APK to Android's installer (only needed when the wrapper changes). */
+        /** Hand a new APK to Android's installer (only needed when the wrapper changes).
+         *  Returns "settings" when it sent the player to allow installs, "started"
+         *  when the download began, or "error: …" when it could not start. */
         @JavascriptInterface
-        public void installApk(final String url) {
+        public String installApk(final String url) {
             try {
                 if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
                     Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -1300,7 +1302,7 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         toast("Allow installs from this source for Horde Studio in Android settings");
                     }
-                    return;
+                    return "settings";
                 }
                 final DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
@@ -1314,7 +1316,7 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     toast("Could not start the download: " + e.getMessage());
                     logError("install: could not start the download: " + e.getMessage());
-                    return;
+                    return "error: could not start the download";
                 }
                 toast("Downloading the update…");
                 BroadcastReceiver done = new BroadcastReceiver() {
@@ -1355,9 +1357,11 @@ public class MainActivity extends Activity {
                 } else {
                     registerReceiver(done, f);
                 }
+                return "started";
             } catch (Exception e) {
                 toast("Install failed: " + e.getMessage());
                 logError("install: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                return "error: " + e.getClass().getSimpleName();
             }
         }
 

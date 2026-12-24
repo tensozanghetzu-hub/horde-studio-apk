@@ -1,3 +1,15 @@
+## v1.48.63 — built
+
+**App updates stop when they hang, and say what happened.** The version check and the download
+now have time limits: 2 minutes for the check and 10 for the download. If one passes the
+limit, the app stops it and shows a message. The app now checks the version file from the
+server and throws away a reply with no version number. It also refuses an update link that is
+not http(s) or a plain file name, and any link with `..` in it. The address typed in **Update
+URL** is saved before **Check for update** runs. The **Or in browser** button now also appears
+when the app can install the update itself. After Install, the app says if it opened the
+install settings, started the installer, or failed, and why. **Settings → App updates → Check
+for update.**
+
 ## v1.48.62 — built
 
 **The Scene bar now stays off single-person cards with mood lists.** A one-person card that

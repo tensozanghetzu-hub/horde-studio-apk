@@ -1,5 +1,17 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.63 — built
+
+**App updates are safer and clearer.** The update check and download now stop if they take
+too long: 2 minutes for the version check and 10 for the download, with a clear message and
+a log line. The app cleans and checks the version file from the server, and refuses a reply
+that has no version number. The update link must start with http(s) or be a plain file name;
+another kind of link, or one with `..` in it, is refused. The address typed in **Update URL**
+is saved before **Check for update** runs, so a refresh keeps it. The **Or in browser** button
+now also shows when the app itself can install. After Install, the app now says what happened:
+it opened the install settings, it started the installer, or it failed with the reason. Update
+flow suite green; update URL suite green; full sweep green.
+
 ## v1.48.62 — built
 
 **Scene cast stops reading bulleted or bold mood labels as people.** A one-person card that

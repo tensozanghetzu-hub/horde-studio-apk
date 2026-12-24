@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.62
+# Horde Studio — Mobile (Android) · v1.48.63
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks, RPG ledgers, virtual humans and
@@ -6,7 +6,7 @@ AI-generated images. It is built for a 6-inch screen and packaged as an installa
 
 ## Download
 
-**Releases → [Horde Studio v1.48.62](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.63](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up.
 
 Tap this on your phone to download the newest APK directly:

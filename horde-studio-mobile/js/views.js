@@ -2384,7 +2384,14 @@
         'It downloads the APK and opens Android’s install screen. Installing over the current app keeps all your chats and characters — data is only lost if you uninstall the app first.',
         { okLabel: 'Install' }).then(function (yes) {
           if (!yes) return;
-          try { U.installApk(); upSay(followUp); }
+          try {
+            var state = U.installApk();
+            if (state === 'settings') {
+              upSay('Android needs permission to install apps from Horde Studio. Allow it in the settings that opened, then press Check for update and Install again.');
+            } else {
+              upSay(followUp);
+            }
+          }
           catch (e) { upSay('Could not start the install: ' + esc(e.message || String(e))); }
         });
     }
@@ -2397,7 +2404,14 @@
       var btn = this;
       btn.disabled = true;
       upSay('Checking…');
-      U.check().then(function (r) {
+      /* A typed address is saved before the check runs, so pressing Check
+         right after typing uses the new address without a second tap. */
+      var box = $('#set-updurl', body);
+      var typed = box ? String(box.value || '').trim() : '';
+      var prep = (typed && typed !== (U.baseUrl() || ''))
+        ? U.saveUrl(typed).catch(function () { })
+        : Promise.resolve();
+      prep.then(function () { return U.check(); }).then(function (r) {
         btn.disabled = false;
         if (r.upToDate) {
           upSay('Up to date — app ' + esc(r.local.apk) + ', files ' +
@@ -2416,7 +2430,8 @@
             'Installing over the current app keeps your chats and characters.</p>';
           html += '<div class="row-gap" style="margin-top:8px">' +
             '<button class="btn sm" id="btn-upd-all">Update everything</button> ' +
-            '<button class="btn ghost sm" id="btn-upd-apply">Files only — keep this app</button></div>';
+            '<button class="btn ghost sm" id="btn-upd-apply">Files only — keep this app</button> ' +
+            '<button class="btn ghost sm" id="btn-upd-browser">Or in browser</button></div>';
         } else if (r.newApk) {
           html += '<p>App <b>' + esc(r.remote.apk || '') + '</b> is ready. ' +
             'It downloads the APK and opens the Android install screen — ' +

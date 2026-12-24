@@ -48,6 +48,17 @@
     catch (e) { return null; }
   }
 
+  /** Only an http(s) address or a plain relative path may be handed to
+   *  Android's downloader. A version file from a wrong or hostile server
+   *  must not be able to name another scheme or climb out of the channel. */
+  function safeApkPath(u) {
+    u = String(u || '').trim();
+    if (!u || u.length > 500) return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return /^https?:\/\//i.test(u) ? u : '';
+    if (u.indexOf('..') !== -1 || u.indexOf('\\') !== -1) return '';
+    return u.replace(/^\/+/, '');
+  }
+
   /** Where to fetch the APK from: the version file if it said, else the old
    *  sandbox-style address, so older servers keep working.
    *  A bare filename is read as relative to the update address, so one channel
@@ -55,19 +66,28 @@
    *  without being rewritten for each. */
   function apkUrl() {
     var r = cachedRemote();
-    var u = ((r && r.apkUrl) || '').trim();
+    var raw = ((r && r.apkUrl) || '').trim();
     var base = baseUrl();
-    if (!u) return base ? base + '/app' : '';
+    if (!raw) return base ? base + '/app' : '';
+    var u = safeApkPath(raw);
+    if (!u) return '';
     if (/^https?:\/\//i.test(u)) return u;
-    return base ? base + '/' + u.replace(/^\/+/, '') : u;
+    return base ? base + '/' + u : u;
   }
 
-  /* Poll a native background job until it finishes. */
-  function runJob(start, onProgress) {
+  /* How long a native job may run before the UI gives up. A check touches
+   * one small file; a file update downloads the bundle and unpacks it. The
+   * limit stops a wedged download from leaving the button spinning forever. */
+  var TIMEOUTS = { check: 2 * 60 * 1000, job: 10 * 60 * 1000 };
+
+  /* Poll a native background job until it finishes, fails or runs too long. */
+  function runJob(start, onProgress, timeoutMs) {
     return new Promise(function (resolve, reject) {
       var id;
       try { id = start(); } catch (e) { reject(e); return; }
       if (!id) { reject(new Error('This build cannot update itself')); return; }
+      var began = Date.now();
+      var limit = timeoutMs > 0 ? timeoutMs : TIMEOUTS.job;
       var timer = setInterval(function () {
         var st;
         try { st = JSON.parse(native().jobStatus(id)); }
@@ -82,9 +102,38 @@
           }
           try { global.Logs && Logs.push('update: ' + msg); } catch (e) { }
           reject(new Error(msg));
+        } else if (Date.now() - began > limit) {
+          clearInterval(timer);
+          var slow = 'The update took too long and was stopped. Check your connection and try again.';
+          try { global.Logs && Logs.push('update: ' + slow); } catch (e2) { }
+          reject(new Error(slow));
         }
       }, 250);
     });
+  }
+
+  /* The version file is a small untrusted document: read the fields it has,
+   * keep only sane values, and refuse one that offers neither an app code nor
+   * a file revision. An unknown extra field is ignored. */
+  function cleanRemote(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error('The server did not answer with a version file');
+    }
+    var code = Number(raw.apkCode);
+    var files = Number(raw.files);
+    var out = {
+      apk: raw.apk == null ? '' : String(raw.apk).slice(0, 40),
+      apkCode: isFinite(code) && code > 0 ? Math.floor(code) : 0,
+      webRev: raw.webRev == null ? '' : String(raw.webRev).slice(0, 80),
+      apkUrl: raw.apkUrl == null ? '' : String(raw.apkUrl).trim().slice(0, 500),
+      updated: raw.updated == null ? '' : String(raw.updated),
+      note: raw.note == null ? '' : String(raw.note).trim().slice(0, 500)
+    };
+    if (isFinite(files) && files > 0) out.files = Math.floor(files);
+    if (!out.apkCode && !out.webRev) {
+      throw new Error('The server did not answer with a version file');
+    }
+    return out;
   }
 
   /* Read a version file. Builds before 1.4.8 mangled every double quote on
@@ -110,6 +159,8 @@
 
     info: info,
 
+    TIMEOUTS: TIMEOUTS,
+
     baseUrl: baseUrl,
     apkUrl: apkUrl,
 
@@ -118,9 +169,9 @@
       if (!can()) return Promise.reject(new Error('Self-update needs the newest APK. Install it once, then this screen handles the rest.'));
       var base = baseUrl();
       if (!base) return Promise.reject(new Error('No update address is set.'));
-      return runJob(function () { return native().checkUpdate(base + '/version.json'); }, onProgress)
+      return runJob(function () { return native().checkUpdate(base + '/version.json'); }, onProgress, TIMEOUTS.check)
         .then(function (body) {
-          var remote = parseVersionFile(body);
+          var remote = cleanRemote(parseVersionFile(body));
           var local = info();
           remember(remote);
           var out = { remote: remote, local: local };
@@ -145,8 +196,12 @@
     installApk: function () {
       if (!can()) throw new Error('Self-update needs the newest APK.');
       var url = apkUrl();
-      if (!url) throw new Error('No update address is set.');
-      native().installApk(url);
+      if (!url) throw new Error('The update file does not name a valid APK address.');
+      /* The wrapper answers 'settings' when it had to open the allow-installs
+       * screen, or 'started' when the download began. Older builds return
+       * nothing and still start the download, so undefined reads as started. */
+      var state = native().installApk(url);
+      return state == null ? 'started' : String(state);
     },
 
     /** Apply an update from a zip already on the phone — downloaded in a browser,
