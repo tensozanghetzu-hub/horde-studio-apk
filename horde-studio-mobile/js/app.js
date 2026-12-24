@@ -2634,6 +2634,10 @@
         session.rpgStatus = API.rpgNormalize({
           enabled: true,
           level: result.level, xp: result.xp,
+          /* The bank is the player's to change too: the sheet shows it while it lasts and
+             a balance the player types here must survive the save, or every save would
+             silently drop what the cap is holding. */
+          xpBank: result.xpBank,
           /* Under a curve the target the player typed is not a fact about the
              ledger, it is a wish: leave it out so the derived one stands. */
           xpToNext: v.curve ? null : (result.xpToNext === '' || result.xpToNext === undefined ? null : result.xpToNext),
