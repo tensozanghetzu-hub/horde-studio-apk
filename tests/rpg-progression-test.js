@@ -160,7 +160,7 @@ function world(opts) {
       toast: function (t) { seen.toasts.push(t); },
       esc: function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); },
       icon: function () { return ''; },
-      confirm: function () { return Promise.resolve(true); }
+      confirm: opts.confirm || function () { return Promise.resolve(true); }
     },
     document: { querySelector: function () { return null; }, querySelectorAll: function () { return []; }, addEventListener: function () {}, getElementById: function () { return null; } }
   };
@@ -618,7 +618,171 @@ function checkSection() {
   });
 }
 
-Promise.resolve().then(sheetSection).then(reviewSection).then(pickSection).then(quickSection).then(undoSection).then(checkSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
+function autoSection() {
+  console.log('\nauto-approve: a switch, a saved setting, and Apply without the tap');
+  var autoNode = node();
+  autoNode.classList = {
+    on: false,
+    contains: function () { return this.on; },
+    toggle: function (cls, v) { this.on = (v === undefined) ? !this.on : !!v; }
+  };
+  var w1 = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: {}, skills: [], inventory: [], notes: [], declined: [], suggestionsEnabled: true },
+    nodes: { '#rpg-auto-approve': autoNode }
+  });
+  w1.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var raw = w1.seen.sheets[0].opts.body;
+    ok('the sheet offers an auto-approve switch, off by default',
+      /class="toggle" id="rpg-auto-approve"/.test(raw) && /Auto-approve status changes/.test(textOf(raw)),
+      find(/class="toggle[^"]*" id="rpg-auto-approve"/, raw));
+    ok('the hint names Undo and the waiting suggestion rule',
+      /Undo/.test(raw) && /already waiting is not applied/.test(raw));
+    autoNode.onclick();
+    ok('tapping the switch turns it on', autoNode.classList.on === true);
+    return press(w1, 0, 'Save status', {
+      'rpg-level': '1', 'rpg-xp': '0', 'rpg-next': '100', 'rpg-rule': 'manual',
+      'rpg-attributes': '', 'rpg-skills': '', 'rpg-inventory': '', 'rpg-notes': '',
+      'rpg-suggestions': { on: true }, 'rpg-auto-approve': { on: true }
+    });
+  }).then(function () {
+    var st = w1.seen.put[0] && w1.seen.put[0].rpgStatus;
+    ok('the switch is saved on the chat sheet', st && st.autoApprove === true, JSON.stringify(st && { autoApprove: st.autoApprove }));
+    return tickAll();
+  }).then(function () {
+    var autoStatus = { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: { Strength: '8' }, skills: [], inventory: ['Torch ×2'], notes: [], declined: [], suggestionsEnabled: true, autoApprove: true };
+    var w2 = world({
+      status: autoStatus,
+      proposal: { state: 'pending', reason: 'The drill pays off.', changes: [
+        { field: 'xp', op: 'add', value: 20 },
+        { field: 'attributes', op: 'add', key: 'Strength', value: '1' },
+        { field: 'inventory', op: 'add', value: 'Iron sword' },
+        { field: 'skills', op: 'add', value: 'Climbing' },
+        { field: 'notes', op: 'add', value: 'A clue' }
+      ] }
+    });
+    var res = w2.App.autoApplyRpgProposal(w2.session, w2.message, w2.message.rpgStatusProposal);
+    var st = w2.session.rpgStatus;
+    ok('auto-approve applies all five lines, loot included',
+      res && res.applied && st.xp === 20 && st.attributes.Strength === '9' &&
+      st.inventory.indexOf('Iron sword') !== -1 && st.inventory.indexOf('Torch ×2') !== -1 &&
+      st.skills.indexOf('Climbing') !== -1 && st.notes.indexOf('A clue') !== -1, JSON.stringify(st));
+    ok('the award is logged on the reply that earned it', w2.message.rpgAward && w2.message.rpgAward.xp === 20,
+      JSON.stringify(w2.message.rpgAward));
+    ok('the proposal records that it applied itself and what it applied',
+      w2.message.rpgStatusProposal.state === 'applied' && w2.message.rpgStatusProposal.auto === true &&
+      w2.message.rpgStatusProposal.applied.length === 5, JSON.stringify({ state: w2.message.rpgStatusProposal.state, applied: w2.message.rpgStatusProposal.applied }));
+    ok('an undo snapshot is kept so the log line can reverse it', !!w2.message.rpgStatusProposal.undo);
+    var undoBtn = node({ attrs: { 'data-rpg-undo': 'm1' } });
+    var w3 = world({ status: st, message: w2.message, nodes: { '[data-rpg-undo]': [undoBtn] } });
+    w3.App.rpgStatusSheet('s1');
+    return tickAll().then(function () {
+      var sheetRaw = w3.seen.sheets[0].opts.body;
+      ok('the auto-approved line shows in the progress log with Undo',
+        /data-rpg-undo="m1"/.test(sheetRaw) && /\+20 XP/.test(textOf(sheetRaw)), find(/data-rpg-undo[^>]*/, sheetRaw));
+      undoBtn.onclick();
+      return tickAll(20);
+    }).then(function () {
+      var back = w3.seen.put[w3.seen.put.length - 1] && w3.seen.put[w3.seen.put.length - 1].rpgStatus;
+      ok('Undo still takes an auto-approved update back off', back && back.xp === 0 && back.attributes.Strength === '8' &&
+        back.inventory.join() === 'Torch ×2' && back.skills.length === 0 && back.notes.length === 0, JSON.stringify(back));
+    });
+  }).then(function () {
+    /* The switch is the gate: off, off-suggestions, or already answered all leave the proposal alone. */
+    var off = { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: {}, skills: [], inventory: [], notes: [], declined: [], suggestionsEnabled: true, autoApprove: false };
+    var prop = { state: 'pending', reason: 'Practice.', changes: [{ field: 'xp', op: 'add', value: 10 }] };
+    var w4 = world({ status: off, proposal: prop });
+    var r4 = w4.App.autoApplyRpgProposal(w4.session, w4.message, w4.message.rpgStatusProposal);
+    ok('with the switch off nothing is auto-applied and the proposal stays pending',
+      r4 === null && w4.message.rpgStatusProposal.state === 'pending' && w4.session.rpgStatus.xp === 0);
+    var w5 = world({ status: Object.assign({}, off, { autoApprove: true, suggestionsEnabled: false }),
+      proposal: { state: 'pending', reason: 'Practice.', changes: [{ field: 'xp', op: 'add', value: 10 }] } });
+    ok('with AI suggestions off the auto path also stays out',
+      w5.App.autoApplyRpgProposal(w5.session, w5.message, w5.message.rpgStatusProposal) === null && w5.session.rpgStatus.xp === 0);
+    /* Same rules as Apply: the per-turn cap still decides. */
+    var w6 = world({ status: Object.assign({}, off, { autoApprove: true, rule: 'manual max:20' }),
+      proposal: { state: 'pending', reason: 'A huge haul.', changes: [{ field: 'xp', op: 'add', value: 50 }] } });
+    var r6 = w6.App.autoApplyRpgProposal(w6.session, w6.message, w6.message.rpgStatusProposal);
+    ok('the per-turn cap still holds on an auto-approved award',
+      r6 && r6.applied && w6.session.rpgStatus.xp === 20 && r6.dropped.length > 0, JSON.stringify({ xp: w6.session.rpgStatus.xp, dropped: r6 && r6.dropped }));
+    ok('the refused XP is recorded on the proposal', w6.message.rpgStatusProposal.dropped && w6.message.rpgStatusProposal.dropped.length > 0);
+    var appSrc = fs.readFileSync(path.join(JS, 'app.js'), 'utf8');
+    ok('a new reply asks auto-approve before it offers the review chip',
+      /var auto = App\.autoApplyRpgProposal\(session, msg, msg\.rpgStatusProposal\);/.test(appSrc) &&
+      /if \(auto && auto\.applied\) \{/.test(appSrc), 'the call is missing');
+    ok('an applied auto proposal does not also draw a review chip',
+      /msg\.rpgStatusProposal && msg\.rpgStatusProposal\.state === 'pending' && !actions\.querySelector/.test(appSrc));
+  });
+}
+
+function templateSection() {
+  console.log('\ntemplates: a ready-made sheet fills the four boxes');
+  var taA = node({ value: '' }), taS = node({ value: '' }), taI = node({ value: '' }), taN = node({ value: '' });
+  var tplHint = node();
+  var fBtn = node({ attrs: { 'data-rpg-tpl': 'fantasy' } });
+  var sBtn = node({ attrs: { 'data-rpg-tpl': 'scifi' } });
+  var w = world({
+    status: MANUAL,
+    nodes: { '#rpg-templates [data-rpg-tpl]': [fBtn, sBtn], '#rpg-tpl-hint': tplHint,
+      '#rpg-attributes': taA, '#rpg-skills': taS, '#rpg-inventory': taI, '#rpg-notes': taN }
+  });
+  w.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body;
+    ok('the sheet offers the templates', /id="rpg-templates"/.test(raw) && /data-rpg-tpl="fantasy"/.test(raw) &&
+      /data-rpg-tpl="scifi"/.test(raw) && /data-rpg-tpl="mystery"/.test(raw) && /data-rpg-tpl="wasteland"/.test(raw),
+      find(/id="rpg-templates"[^>]*/, raw));
+    fBtn.onclick();
+    return tickAll();
+  }).then(function () {
+    ok('an empty sheet loads the template at once',
+      /Might: 10/.test(taA.value) && /Agility: 7/.test(taA.value) && /Swordsmanship/.test(taS.value) &&
+      /Iron sword/.test(taI.value) && /Torch ×2/.test(taI.value) && /Coin: 12/.test(taN.value),
+      JSON.stringify({ a: taA.value, s: taS.value, i: taI.value, n: taN.value }));
+    ok('the template says it is not saved yet', w.seen.toasts.some(function (t) { return /Save status to keep it/.test(t); }), w.seen.toasts.join(' | '));
+    taA.value = 'Strength: 8';
+    sBtn.onclick();
+    ok('one tap on a filled sheet asks instead of replacing it',
+      taA.value === 'Strength: 8' && /Tap “Sci-fi crew” again to replace your sheet/.test(tplHint.textContent),
+      JSON.stringify({ a: taA.value, hint: tplHint.textContent }));
+    ok('and it does not close the sheet to ask', w.seen.closed.length === 0 && w.seen.sheets.length === 1,
+      w.seen.closed.length + '/' + w.seen.sheets.length);
+    sBtn.onclick();
+    ok('the second tap on the same template replaces the boxes',
+      /Brawn: 6/.test(taA.value) && /Piloting/.test(taS.value) && /Sidearm/.test(taI.value) && /Kestrel/.test(taN.value),
+      JSON.stringify(taA.value));
+    ok('and clears the question line', tplHint.textContent === '', JSON.stringify(tplHint.textContent));
+  });
+}
+
+function searchSection() {
+  console.log('\nlist search: a find box shows the matching lines without editing the box');
+  var skBox = node({ value: '' }), skOut = node();
+  var skTa = node({ value: 'Swordsmanship\nTracking\nFirst aid\nClimbing' });
+  var w = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', attributes: {}, skills: ['Swordsmanship', 'Tracking', 'First aid', 'Climbing'], inventory: ['Iron sword', 'Torch ×2'], notes: ['A clue', 'Find the key'], declined: [], suggestionsEnabled: true },
+    nodes: { '#rpg-search-skills': skBox, '#rpg-search-skills-out': skOut, '#rpg-skills': skTa }
+  });
+  w.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body;
+    ok('Skills, Inventory and Notes each get a find box',
+      /id="rpg-search-skills"/.test(raw) && /id="rpg-search-inventory"/.test(raw) && /id="rpg-search-notes"/.test(raw));
+    skBox.value = 'track';
+    skBox.oninput();
+    ok('a find shows the count and the matching line',
+      skOut.textContent === '1 of 4 lines match: Tracking', JSON.stringify(skOut.textContent));
+    ok('and it does not edit the list box', skTa.value === 'Swordsmanship\nTracking\nFirst aid\nClimbing', JSON.stringify(skTa.value));
+    skBox.value = 'zzz';
+    skBox.oninput();
+    ok('a find with no hit says so', /No line matches/.test(skOut.textContent) && /zzz/.test(skOut.textContent), skOut.textContent);
+    skBox.value = '';
+    skBox.oninput();
+    ok('an empty find clears the result', skOut.textContent === '', JSON.stringify(skOut.textContent));
+  });
+}
+
+Promise.resolve().then(sheetSection).then(reviewSection).then(pickSection).then(quickSection).then(undoSection).then(checkSection).then(autoSection).then(templateSection).then(searchSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);
 }).catch(function (e) {

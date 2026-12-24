@@ -1,5 +1,15 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.61 — built
+
+**RPG status tools: auto-approve, templates and list find.** A new **Auto-approve status changes**
+switch in the RPG status sheet applies each new AI suggestion at once, with the same curve, cap
+and log as Apply, and every line still has Undo. Turn it off to review the next ones; a suggestion
+already waiting is not applied. Four ready-made sheet templates (fantasy, sci-fi, mystery,
+wasteland) fill Attributes, Skills, Inventory and Notes only; on a filled sheet the first tap
+asks for a second tap. A find box above Skills, Inventory and Notes shows the matching lines
+without editing the boxes. Auto-approve is off by default. RPG suites green; full sweep green.
+
 ## v1.48.60 — built
 
 **RPG status tools for the player.** The review sheet now has a tick box and an edit box for

@@ -2566,7 +2566,7 @@
     var invWrap = body.querySelector('#rpg-quick-inv');
     var taAttrs = body.querySelector('#rpg-attributes');
     var taInv = body.querySelector('#rpg-inventory');
-    if (!attrsWrap && !invWrap) return;
+    if (!attrsWrap && !invWrap) return null;
     function redraw() {
       if (attrsWrap) attrsWrap.innerHTML = rpgQuickAttrsHtml(parseRpgAttributes(taAttrs ? taAttrs.value : ''));
       if (invWrap) invWrap.innerHTML = rpgQuickInvHtml(rpgLines(taInv ? taInv.value : ''));
@@ -2615,6 +2615,67 @@
       });
     }
     bind();
+    return { redraw: redraw };
+  }
+
+  /* v1.48.61: ready-made sheets. A template fills the four sheet boxes only;
+     level, XP and the curve are the player's and stay put. */
+  var RPG_TEMPLATES = [
+    { id: 'fantasy', name: 'Fantasy quest',
+      attributes: { Might: '10', Agility: '7', Wits: '6', Grit: '5' },
+      skills: ['Swordsmanship', 'Tracking', 'First aid'],
+      inventory: ['Iron sword', 'Torch ×2', 'Healing potion ×2', 'Rope'],
+      notes: ['Coin: 12'] },
+    { id: 'scifi', name: 'Sci-fi crew',
+      attributes: { Brawn: '6', Agility: '8', Tech: '9', Nerve: '5' },
+      skills: ['Piloting', 'Jury-rig', 'Zero-G'],
+      inventory: ['Sidearm', 'Toolkit', 'Med-gel ×2'],
+      notes: ['Ship: the Kestrel'] },
+    { id: 'mystery', name: 'Modern mystery',
+      attributes: { Strength: '5', Agility: '6', Wits: '9', Charm: '7' },
+      skills: ['Investigation', 'Lockpicking', 'Fast talk'],
+      inventory: ['Notebook', 'Phone', 'Flashlight'],
+      notes: ['Case: the missing ledger'] },
+    { id: 'wasteland', name: 'Wasteland survival',
+      attributes: { Endurance: '9', Agility: '6', Perception: '7', Luck: '4' },
+      skills: ['Scavenging', 'Sneak', 'Repair'],
+      inventory: ['Machete', 'Canteen ×2', 'Rad pills ×3'],
+      notes: ['Water: low'] }
+  ];
+
+  function rpgTemplatesHtml() {
+    return RPG_TEMPLATES.map(function (t) {
+      return '<button type="button" class="chip" data-rpg-tpl="' + t.id + '">' + esc(t.name) + '</button>';
+    }).join('');
+  }
+
+  function rpgTemplateById(id) {
+    for (var i = 0; i < RPG_TEMPLATES.length; i++) if (RPG_TEMPLATES[i].id === id) return RPG_TEMPLATES[i];
+    return null;
+  }
+
+  /* v1.48.61: a small find box over one of the long list boxes. It reads the
+     text box and shows the matching lines; the box itself stays untouched, so
+     the one source of truth is still the text the Save button reads. */
+  function bindRpgSearch(body) {
+    [['skills', 'rpg-skills'], ['inventory', 'rpg-inventory'], ['notes', 'rpg-notes']].forEach(function (pair) {
+      var box = body.querySelector('#rpg-search-' + pair[0]);
+      var out = body.querySelector('#rpg-search-' + pair[0] + '-out');
+      var ta = body.querySelector('#' + pair[1]);
+      if (!box || !out || !ta) return;
+      function run() {
+        var raw = String(box.value || '').trim();
+        var q = raw.toLowerCase();
+        if (!q) { out.textContent = ''; return; }
+        var all = rpgLines(ta.value);
+        var hits = all.filter(function (l) { return l.toLowerCase().indexOf(q) !== -1; });
+        out.textContent = hits.length
+          ? hits.length + ' of ' + all.length + ' line' + (all.length === 1 ? '' : 's') + ' match: ' +
+            hits.slice(0, 8).join(' · ') + (hits.length > 8 ? ' …' : '')
+          : 'No line matches “' + raw + '”';
+      }
+      box.oninput = run;
+    });
   }
 
   var RPG_CHECK_NOTE = 'SHEET CHECK — the player tapped "Check my sheet" in the RPG status sheet. ' +
@@ -2820,22 +2881,37 @@
           (wasEnabled ? '<div class="group"><div class="group-title">Check the sheet</div>' +
             '<div class="field"><button type="button" class="btn ghost sm block" id="rpg-check">' + icon('sparkle') + ' Check my sheet</button>' +
             '<div class="hint">Ask the AI to look at the last scene and suggest changes. It answers in a new message; you review before anything changes.</div></div></div>' : '') +
+          '<div class="group"><div class="group-title">Start from a template</div>' +
+            '<div class="rpg-tpl" id="rpg-templates">' + rpgTemplatesHtml() + '</div>' +
+            '<div class="hint" id="rpg-tpl-hint"></div>' +
+            '<div class="hint">Fills Attributes, Skills, Inventory and Notes with a ready-made sheet. Level, XP and the curve stay as they are. Save status writes it.</div></div>' +
           '<div class="group"><div class="group-title">Character sheet</div>' +
             '<div class="field"><label>Attributes <span class="hint">one per line, `Name: value` · up to 40 · a name matches whatever its case is</span></label>' +
               (quickAttrs ? '<div id="rpg-quick-attrs" class="rpg-quick">' + quickAttrs + '</div><div class="hint">Tap − or + to move a stat by one.</div>' : '') +
               '<textarea id="rpg-attributes" class="tall" placeholder="Strength: 8\nAgility: 6">' + esc(rpgAttributesText(current.attributes)) + '</textarea></div>' +
-            '<div class="field"><label>Skills <span class="hint">one per line · up to 80 · the ledger holds each name once</span></label><textarea id="rpg-skills" class="tall" placeholder="Swordsmanship\nPersuasion">' + esc(current.skills.join('\n')) + '</textarea></div>' +
+            '<div class="field"><label>Skills <span class="hint">one per line · up to 80 · the ledger holds each name once</span></label>' +
+              '<input type="search" class="rpg-search" id="rpg-search-skills" placeholder="Find in skills" aria-label="Find in skills">' +
+              '<div class="hint rpg-search-out" id="rpg-search-skills-out"></div>' +
+              '<textarea id="rpg-skills" class="tall" placeholder="Swordsmanship\nPersuasion">' + esc(current.skills.join('\n')) + '</textarea></div>' +
             '<div class="field"><label>Inventory <span class="hint">one item per line; end a line with ×3 to hold three, and ×0 to drop it</span></label>' +
               (quickInv ? '<div id="rpg-quick-inv" class="rpg-quick">' + quickInv + '</div><div class="hint">Tap − or + to add or remove one.</div>' : '') +
+              '<input type="search" class="rpg-search" id="rpg-search-inventory" placeholder="Find in inventory" aria-label="Find in inventory">' +
+              '<div class="hint rpg-search-out" id="rpg-search-inventory-out"></div>' +
               '<textarea id="rpg-inventory" class="tall" placeholder="Iron sword\nHealing potion">' + esc(current.inventory.join('\n')) + '</textarea></div>' +
-            '<div class="field"><label>Notes <span class="hint">one per line</span></label><textarea id="rpg-notes" class="tall" placeholder="Quest clues, rules, status details">' + esc(current.notes.join('\n')) + '</textarea></div>' +
+            '<div class="field"><label>Notes <span class="hint">one per line</span></label>' +
+              '<input type="search" class="rpg-search" id="rpg-search-notes" placeholder="Find in notes" aria-label="Find in notes">' +
+              '<div class="hint rpg-search-out" id="rpg-search-notes-out"></div>' +
+              '<textarea id="rpg-notes" class="tall" placeholder="Quest clues, rules, status details">' + esc(current.notes.join('\n')) + '</textarea></div>' +
           '</div>' +
           '<div class="field compact"><label>Let the AI suggest status changes</label><div class="toggle' + (current.suggestionsEnabled ? ' on' : '') + '" id="rpg-suggestions"></div><div class="hint">You review and approve every proposed XP, level, attribute, skill, inventory, or note change.</div></div>' +
+          '<div class="field compact"><label>Auto-approve status changes</label><div class="toggle' + (current.autoApprove ? ' on' : '') + '" id="rpg-auto-approve"></div><div class="hint">While on, each new AI suggestion applies at once with the same rules, cap and log as Apply, and every line still has Undo. Turn it off to review the next ones. A suggestion already waiting is not applied.</div></div>' +
           '<div class="field compact"><label>Show progress bar above chats</label><div class="toggle' + (hudOn ? ' on' : '') + '" id="rpg-hud-toggle"></div><div class="hint">A slim level and XP bar above the chat. Tap it to open this sheet; tap × on it to hide it again.</div></div>',
         actions: statusActions,
         onMount: function (b) {
           var toggle = b.querySelector('#rpg-suggestions');
           toggle.onclick = function () { current.suggestionsEnabled = !current.suggestionsEnabled; toggle.classList.toggle('on', current.suggestionsEnabled); };
+          var autoToggle = b.querySelector('#rpg-auto-approve');
+          if (autoToggle) autoToggle.onclick = function () { current.autoApprove = !current.autoApprove; autoToggle.classList.toggle('on', current.autoApprove); };
           var hudToggle = b.querySelector('#rpg-hud-toggle');
           if (hudToggle) hudToggle.onclick = function () {
             var on = (Store.settings || {}).rpgHud === false;
@@ -2851,7 +2927,36 @@
               btn.onclick = function () { App.undoRpgAward(sessionId, btn.getAttribute('data-rpg-undo')); };
             });
           }
-          bindRpgQuick(b, function () { persistRpgStatus(collectRpgStatus(b), true); });
+          var quick = bindRpgQuick(b, function () { persistRpgStatus(collectRpgStatus(b), true); });
+          /* One sheet at a time: a UI.confirm here would replace the status sheet
+             itself, so a filled sheet asks for a second tap on the same template
+             instead. The hint line shows the question; the boxes move only on tap two. */
+          var tplArmed = { id: '', at: 0 };
+          var tplHint = b.querySelector('#rpg-tpl-hint');
+          b.querySelectorAll('#rpg-templates [data-rpg-tpl]').forEach(function (btn) {
+            btn.onclick = function () {
+              var tpl = rpgTemplateById(btn.getAttribute('data-rpg-tpl'));
+              if (!tpl) return;
+              var tas = [b.querySelector('#rpg-attributes'), b.querySelector('#rpg-skills'),
+                b.querySelector('#rpg-inventory'), b.querySelector('#rpg-notes')];
+              var has = tas.some(function (ta) { return ta && String(ta.value || '').trim(); });
+              var asked = has && !(tplArmed.id === tpl.id && Date.now() - tplArmed.at < 6000);
+              if (asked) {
+                tplArmed = { id: tpl.id, at: Date.now() };
+                if (tplHint) tplHint.textContent = 'Tap “' + tpl.name + '” again to replace your sheet. Level, XP and the curve stay as they are.';
+                return;
+              }
+              tplArmed = { id: '', at: 0 };
+              if (tplHint) tplHint.textContent = '';
+              if (tas[0]) tas[0].value = rpgAttributesText(tpl.attributes);
+              if (tas[1]) tas[1].value = tpl.skills.join('\n');
+              if (tas[2]) tas[2].value = tpl.inventory.join('\n');
+              if (tas[3]) tas[3].value = tpl.notes.join('\n');
+              if (quick) quick.redraw();
+              UI.toast('Loaded the ' + tpl.name + ' template — Save status to keep it', 3200);
+            };
+          });
+          bindRpgSearch(b);
         }
       }).then(function (result) {
         if (!result) return;
@@ -2899,7 +3004,8 @@
           rule: result.rule,
           attributes: parseRpgAttributes(result.attributes),
           skills: rpgLines(result.skills), inventory: rpgLines(result.inventory), notes: rpgLines(result.notes),
-          declined: current.declined, suggestionsEnabled: !!result.suggestionsEnabled
+          declined: current.declined, suggestionsEnabled: !!result.suggestionsEnabled,
+          autoApprove: !!result.autoApprove
         });
         var savedLevel = session.rpgStatus.level;
         var saveUp = String(savedLevel) !== String(v.level) && Number(savedLevel) > Number(v.level)
@@ -2926,7 +3032,11 @@
       skills: body.querySelector('#rpg-skills').value,
       inventory: body.querySelector('#rpg-inventory').value,
       notes: body.querySelector('#rpg-notes').value,
-      suggestionsEnabled: body.querySelector('#rpg-suggestions').classList.contains('on')
+      suggestionsEnabled: body.querySelector('#rpg-suggestions').classList.contains('on'),
+      autoApprove: (function () {
+        var t = body.querySelector('#rpg-auto-approve');
+        return !!(t && t.classList && t.classList.contains('on'));
+      })()
     };
   }
 
@@ -2972,6 +3082,36 @@
     if (notes) { notes.dropped = res.dropped; notes.label = res.label; notes.award = res.award; }
     return res.status;
   }
+
+  /* v1.48.61: auto-approve. When the player turns it on in the status sheet,
+     a new suggestion takes the same path Apply takes: every line is applied,
+     the curve and the per-turn cap still decide, the award is logged on the
+     reply, and every line can still be undone from the progress log. A
+     suggestion already waiting is left for the review sheet. */
+  App.autoApplyRpgProposal = function (session, message, proposal) {
+    if (!session || !message || !proposal || proposal.state !== 'pending') return null;
+    if (!session.rpgStatus || session.rpgStatus.enabled !== true) return null;
+    if (session.rpgStatus.autoApprove !== true) return null;
+    if (session.rpgStatus.suggestionsEnabled === false) return null;
+    var safe = API.parseRpgUpdate('<rpg_update>' + JSON.stringify({ reason: proposal.reason, changes: proposal.changes }) + '</rpg_update>');
+    if (!safe || !(safe.changes || []).length) return null;
+    proposal.reason = safe.reason;
+    proposal.changes = safe.changes;
+    var before = API.rpgNormalize(session.rpgStatus || {});
+    var notes = {};
+    var snap = API.rpgUndoSnap ? API.rpgUndoSnap(before, safe.changes) : null;
+    session.rpgStatus = applyRpgProposal(session.rpgStatus, proposal, notes, message, safe.changes);
+    proposal.state = 'applied';
+    proposal.applied = safe.changes;
+    proposal.auto = true;
+    proposal.decidedAt = Date.now();
+    if (snap) proposal.undo = snap;
+    if (notes.dropped && notes.dropped.length) proposal.dropped = notes.dropped;
+    if (notes.award) message.rpgAward = notes.award;
+    else delete message.rpgAward;
+    return { applied: true, status: session.rpgStatus, award: notes.award || null,
+      dropped: notes.dropped || [], label: notes.label || '' };
+  };
 
   App.reviewRpgStatusProposal = function (message) {
     var proposal = message && message.rpgStatusProposal;
@@ -4160,6 +4300,9 @@
        The model already did its work — a finished reply stays in the thread
        and the storage error is surfaced on its own, instead of the generic
        failure path deleting the reply and offering a re-spent retry. */
+    /* v1.48.61: set when this reply's suggestion was auto-approved above, so
+       `persist` writes the session beside the reply and keeps the HUD in step. */
+    var autoApplied = false;
     function persist() {
       var save = (opts.rerollFor || opts.replaceBubble ? Store.updateMessage(msg) : Store.addMessage(msg));
       return save.then(function (r) { return { saved: true }; }, function (e) {
@@ -4183,9 +4326,14 @@
             Store.putSession(session);
           }
         }
+        if (result.saved && autoApplied) {
+          if (App.state.session && App.state.session.id === session.id) App.state.session = session;
+          Store.putSession(session);
+          if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
+        }
         if (result.saved && el && el.querySelector) {
           var actions = el.querySelector('.msg-actions');
-          if (actions && msg.rpgStatusProposal && !actions.querySelector('[data-act="rpg-review"]')) {
+          if (actions && msg.rpgStatusProposal && msg.rpgStatusProposal.state === 'pending' && !actions.querySelector('[data-act="rpg-review"]')) {
             var review = document.createElement('button');
             review.type = 'button'; review.className = 'chip';
             review.setAttribute('data-act', 'rpg-review');
@@ -4419,7 +4567,15 @@
             state: 'pending', reason: statusProposal.reason,
             changes: statusProposal.changes, createdAt: Date.now()
           };
-          UI.toast('A status change was suggested — review the reply action', 4500);
+          var auto = App.autoApplyRpgProposal(session, msg, msg.rpgStatusProposal);
+          if (auto && auto.applied) {
+            autoApplied = true;
+            UI.toast('Auto-approved' + (msg.rpgAward ? ' · logged on that reply' : ' · nothing to log') +
+              (auto.dropped.length ? ' — the ledger refused: ' + auto.dropped.join('; ') : '') +
+              ' — Undo is in the RPG status sheet', 4600);
+          } else {
+            UI.toast('A status change was suggested — review the reply action', 4500);
+          }
         }
       }
       if (continuityProposal && session.continuity && session.continuity.enabled === true &&

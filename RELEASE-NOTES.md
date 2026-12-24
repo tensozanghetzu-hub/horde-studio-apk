@@ -1,3 +1,15 @@
+## v1.48.61 — built
+
+**Auto-approve, sheet templates and list find for the RPG ledger.** A new **Auto-approve status
+changes** switch in the RPG status sheet applies each new AI suggestion at once: every line,
+loot included, under the same level curve, per-turn cap and progress log as Apply. Each line
+still has Undo. Turn it off to review the next suggestions again; anything already waiting for
+review is left alone. Four ready-made templates (Fantasy quest, Sci-fi crew, Modern mystery,
+Wasteland survival) fill Attributes, Skills, Inventory and Notes while level, XP and the curve
+stay as they are. On a filled sheet the first tap asks for a second tap. A small find box above
+Skills, Inventory and Notes shows the matching lines and leaves the boxes untouched.
+**Settings → App updates → Check for update.**
+
 ## v1.48.60 — built
 
 **The RPG review and status sheet now give you the controls.** In the review sheet, each suggested

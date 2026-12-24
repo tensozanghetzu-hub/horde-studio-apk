@@ -481,8 +481,10 @@ ok('and a reply cap that really did move is named as the thing that is not growt
 /* The tap time is worth one line: an offer nobody answered and an offer answered
    in four seconds are the same row without it, and until this build the field it
    reads did not exist anywhere in the app. */
-ok('the app writes the decision time on both ways out of a card',
-  (appSrcRead().match(/proposal\.decidedAt = Date\.now\(\)/g) || []).length === 2,
+/* v1.48.61: auto-approve is the third way a proposal is decided, so the time is
+   written there too; the two review-card ways are still both stamped. */
+ok('the app writes the decision time on both ways out of a card, and on auto-approve',
+  (appSrcRead().match(/proposal\.decidedAt = Date\.now\(\)/g) || []).length === 3,
   (appSrcRead().match(/decidedAt/g) || []));
 function appSrcRead() { return read('js/app.js'); }
 /* The two ways out of a card now leave a time behind, so the standing row can

@@ -2022,7 +2022,8 @@
      and two chats with the same character can run on different systems. */
   function rpgStatusDefaults() {
     return { enabled: true, level: '1', xp: 0, xpBase: null, xpToNext: null, xpBank: 0, rule: 'manual',
-      declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true };
+      declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
+      autoApprove: false };
   }
 
   /* Normalising is where a curve is allowed to speak: the level and the next
@@ -2134,6 +2135,7 @@
     });
     out.declined = dec.slice(0, RPG_DECLINED_CAP);
     out.suggestionsEnabled = out.suggestionsEnabled !== false;
+    out.autoApprove = out.autoApprove === true;
     return out;
   }
 

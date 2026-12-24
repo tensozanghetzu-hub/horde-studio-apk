@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.60
+# Horde Studio — Mobile (Android) · v1.48.61
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks, RPG ledgers, virtual humans and
@@ -6,7 +6,7 @@ AI-generated images. It is built for a 6-inch screen and packaged as an installa
 
 ## Download
 
-**Releases → [Horde Studio v1.48.60](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.61](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up.
 
 Tap this on your phone to download the newest APK directly:
@@ -138,7 +138,10 @@ To make Horde faster:
   apply. A slim progress strip above the chat shows level, XP and a bar; you can hide it
   with × or turn it off in the RPG status sheet. The sheet has its own progress bar,
   quick − and + steps for stats and items, Undo on each progress log line, and a Check
-  my sheet button that asks the AI to review the last scene. The review sheet shows
+  my sheet button that asks the AI to review the last scene. Auto-approve in the sheet
+  applies each new suggestion at once (with Undo kept); turn it off to review again.
+  Ready-made templates fill the sheet boxes, and a small find box above Skills, Inventory
+  and Notes shows the lines that match. The review sheet shows
   before → after values, and a level-up toast appears when you apply a level gain.
   Declined deeds stay declined for the chat.
 - **Virtual humans** — own clock, routine, places, needs, mood and relationships,
