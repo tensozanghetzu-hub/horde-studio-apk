@@ -1,5 +1,18 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.65 — built
+
+**RPG skills carry their own XP and level.** Each skill in the RPG status sheet now keeps
+its own XP total. The app works out the skill level and its next threshold from the chat's
+skill curve (default 100 XP per level), and the sheet shows a level, a small progress bar,
+XP against the next threshold, and − / + steps of 10 XP. Skills are written one per line as
+`Name: 120 XP`. An AI proposal can move one skill's XP with the `skill_xp` field; the player
+reviews it, approves it, and can undo it, and the progress log shows the skill change.
+Deleting or rerolling the reply takes its skill XP back. Old chats and backups with plain
+skill names read each skill as 0 XP at level 1. The skill curve is a new field in the sheet.
+`CARDS.md` was updated for card authors. Skill suite green; RPG progression suite green;
+status and log suites green; full sweep green.
+
 ## v1.48.64 — built
 
 **App updates show an install failure on the screen.** When Android cannot start the install,

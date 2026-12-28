@@ -533,6 +533,99 @@ function quickSection() {
   });
 }
 
+function skillSection() {
+  console.log('\nskills: each skill has its own XP and a level from the skill curve');
+  var skWrap = node(), taSk = node({ value: 'Tracking: 120 XP' }), skRule = node({ value: '100' });
+  var plus = node({ attrs: { 'data-rpg-qs': '0', 'data-d': '1' } });
+  var minus = node({ attrs: { 'data-rpg-qs': '0', 'data-d': '-1' } });
+  skWrap.children = [minus, plus];
+  var w = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', skillRule: '100',
+      attributes: {}, skills: [{ name: 'Tracking', xp: 120 }], inventory: [], notes: [], declined: [], suggestionsEnabled: true },
+    nodes: { '#rpg-quick-skills': skWrap, '#rpg-skills': taSk, '#rpg-skill-rule': skRule }
+  });
+  w.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body, body = textOf(raw);
+    ok('the sheet offers a skill curve field', /id="rpg-skill-rule"[^>]*value="100"/.test(raw), find(/id="rpg-skill-rule"[^>]*/, raw));
+    ok('each skill shows its derived level, a bar and its XP', /Lv 2/.test(body) && /120\/200/.test(body) &&
+      /rpg-quick-bar/.test(raw) && /Tracking: 120 XP/.test(raw), find(/rpg-quick-row rpg-skill-row[\s\S]{0,160}/, raw));
+    ok('the quick row offers − and + steps', /data-rpg-qs="0"[^>]*data-d="-1"/.test(raw) && /data-rpg-qs="0"[^>]*data-d="1"/.test(raw));
+    plus.onclick();
+    return tickAll();
+  }).then(function () {
+    ok('tapping + raises that skill by 10 XP', taSk.value === 'Tracking: 130 XP', JSON.stringify(taSk.value));
+    var st = w.seen.put[w.seen.put.length - 1] && w.seen.put[w.seen.put.length - 1].rpgStatus;
+    ok('and the saved skill follows the box, level still in step', st && st.skills[0].xp === 130 && st.skills[0].level === '2',
+      JSON.stringify(st && st.skills));
+    return press(w, 0, 'Save status', { 'rpg-level': '1', 'rpg-xp': '0', 'rpg-next': '100', 'rpg-rule': 'manual',
+      'rpg-skill-rule': '100', 'rpg-attributes': '', 'rpg-skills': 'Tracking: 250 XP\nStealth',
+      'rpg-inventory': '', 'rpg-notes': '', 'rpg-suggestions': { on: true } });
+  }).then(function () {
+    var st = w.seen.put[w.seen.put.length - 1].rpgStatus;
+    ok('saving parses each skill line into XP and derives its level', st.skills.length === 2 && st.skills[0].xp === 250 &&
+      st.skills[0].level === '3' && st.skills[1].name === 'Stealth' && st.skills[1].xp === 0 && st.skills[1].level === '1',
+      JSON.stringify(st.skills));
+    ok('and stores the skill curve', st.skillRule && st.skillRule.curve === 'linear' && st.skillRule.step === 100, JSON.stringify(st.skillRule));
+    /* A second sheet on the saved status: an unreadable skill line refuses the save. */
+    var w2 = world({ status: st });
+    w2.App.rpgStatusSheet('s1');
+    return tickAll().then(function () {
+      return press(w2, 0, 'Save status', { 'rpg-level': '1', 'rpg-xp': '0', 'rpg-next': '100', 'rpg-rule': 'manual',
+        'rpg-skill-rule': '100', 'rpg-attributes': '', 'rpg-skills': 'Tracking: lots', 'rpg-inventory': '', 'rpg-notes': '', 'rpg-suggestions': { on: true } });
+    }).then(function () {
+      var savedNow = w2.seen.put[0] && w2.seen.put[0].rpgStatus;
+      ok('an unreadable skill line refuses the save and says why',
+        w2.seen.toasts.some(function (t) { return /Nothing saved/.test(t) && /skill line/.test(t); }) &&
+        !w2.seen.put.length && !(savedNow && savedNow.skills), w2.seen.toasts.join(' | '));
+    });
+  });
+}
+
+function skillReviewSection() {
+  console.log('\nthe review and log: skill XP is logged, reverts on undo');
+  var w = world({
+    status: { enabled: true, level: '2', xp: 20, xpToNext: 100, rule: 'manual', skillRule: '100',
+      attributes: {}, skills: [{ name: 'Tracking', xp: 90, xpBase: null }], inventory: [], notes: [], declined: [], suggestionsEnabled: true },
+    proposal: { state: 'pending', reason: 'Tracked the quarry.', changes: [
+      { field: 'xp', op: 'add', value: 10 },
+      { field: 'skill_xp', op: 'add', key: 'Tracking', value: 30 }
+    ] }
+  });
+  w.App.reviewRpgStatusProposal(w.message);
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body, body = textOf(raw);
+    ok('the review names the skill row and its XP change', /Add skill XP: Tracking/.test(body) &&
+      /id="rpg-val-1"[^>]*value="30"/.test(raw), find(/Add skill XP[^<]{0,40}/, body));
+    ok('the before → after shows the skill XP and its level-up', /\(90 → 120 XP · Lv 1 → Lv 2\)/.test(body), find(/\(90 → 120[^)]*\)/, body));
+    ok('the review says skill levels come from the skill curve',
+      /Skill levels and their thresholds come from your skill curve \(100 XP per level\)/.test(body), find(/Skill levels[^<]{0,100}/, body));
+    return press(w, 0, 'Apply changes', {});
+  }).then(function () {
+    var st = w.seen.put[0] && w.seen.put[0].rpgStatus;
+    ok('Apply moves the skill XP and derives level 2', st && st.skills[0].xp === 120 && st.skills[0].level === '2', JSON.stringify(st && st.skills));
+    var msg = w.seen.msgUpdate[0];
+    ok('the reply award carries the skill delta beside the main XP', msg && msg.rpgAward && msg.rpgAward.xp === 10 &&
+      msg.rpgAward.skills && msg.rpgAward.skills.length === 1 && msg.rpgAward.skills[0].name === 'Tracking' &&
+      msg.rpgAward.skills[0].xp === 30, JSON.stringify(msg && msg.rpgAward));
+    var undoBtn = node({ attrs: { 'data-rpg-undo': 'm1' } });
+    var w2 = world({ status: st, message: w.message, nodes: { '[data-rpg-undo]': [undoBtn] } });
+    w2.App.rpgStatusSheet('s1');
+    return tickAll().then(function () {
+      var sheetRaw = w2.seen.sheets[0].opts.body, sheetBody = textOf(sheetRaw);
+      ok('the progress log names the skill change', /Tracking \+30 XP/.test(sheetBody), find(/\+10 XP[\s\S]{0,140}/, sheetBody));
+      undoBtn.onclick();
+      return tickAll(20);
+    }).then(function () {
+      var back = w2.seen.put[w2.seen.put.length - 1] && w2.seen.put[w2.seen.put.length - 1].rpgStatus;
+      ok('Undo takes the skill XP back off and the level with it',
+        back && back.skills[0].xp === 90 && back.skills[0].level === '1' && back.xp === 20,
+        JSON.stringify(back && { xp: back.xp, skills: back.skills }));
+      ok('and the reply is left without its award', w2.seen.msgUpdate[0] && !w2.seen.msgUpdate[0].rpgAward);
+    });
+  });
+}
+
 function undoSection() {
   console.log('\nundo: a progress log line comes back off');
   var w = world({
@@ -551,7 +644,7 @@ function undoSection() {
   }).then(function () {
     var st = w.seen.put[0].rpgStatus;
     ok('the update applies all five lines', st.xp === 20 && st.attributes.Strength === '9' && st.inventory.join() === 'Torch' &&
-      st.skills.indexOf('Climbing') !== -1 && st.notes.indexOf('A new clue') !== -1, JSON.stringify(st));
+      st.skills.some(function (s) { return s.name === 'Climbing'; }) && st.notes.indexOf('A new clue') !== -1, JSON.stringify(st));
     var undoBtn = node({ attrs: { 'data-rpg-undo': 'm1' } });
     var w2 = world({ status: st, message: w.message, nodes: { '[data-rpg-undo]': [undoBtn] } });
     w2.App.rpgStatusSheet('s1');
@@ -566,7 +659,7 @@ function undoSection() {
       ok('undo takes the XP back off', saved && saved.xp === 0, saved && ('xp ' + saved.xp));
       ok('and puts the stat back', saved && saved.attributes.Strength === '8', JSON.stringify(saved && saved.attributes));
       ok('and puts the item back', saved && saved.inventory.join() === 'Torch ×2', JSON.stringify(saved && saved.inventory));
-      ok('and removes the skill and note the update added', saved && saved.skills.join() === 'Tracking' && saved.notes.join() === 'A clue',
+      ok('and removes the skill and note the update added', saved && saved.skills.map(function (s) { return s.name; }).join() === 'Tracking' && saved.notes.join() === 'A clue',
         JSON.stringify({ skills: saved && saved.skills, notes: saved && saved.notes }));
       var msg = w2.seen.msgUpdate[0];
       ok('the reply stays and loses its award', msg && msg.text === 'The forge cools.' && !msg.rpgAward && msg.rpgStatusProposal.state === 'undone',
@@ -666,7 +759,7 @@ function autoSection() {
     ok('auto-approve applies all five lines, loot included',
       res && res.applied && st.xp === 20 && st.attributes.Strength === '9' &&
       st.inventory.indexOf('Iron sword') !== -1 && st.inventory.indexOf('Torch ×2') !== -1 &&
-      st.skills.indexOf('Climbing') !== -1 && st.notes.indexOf('A clue') !== -1, JSON.stringify(st));
+      st.skills.some(function (s) { return s.name === 'Climbing'; }) && st.notes.indexOf('A clue') !== -1, JSON.stringify(st));
     ok('the award is logged on the reply that earned it', w2.message.rpgAward && w2.message.rpgAward.xp === 20,
       JSON.stringify(w2.message.rpgAward));
     ok('the proposal records that it applied itself and what it applied',
@@ -782,7 +875,7 @@ function searchSection() {
   });
 }
 
-Promise.resolve().then(sheetSection).then(reviewSection).then(pickSection).then(quickSection).then(undoSection).then(checkSection).then(autoSection).then(templateSection).then(searchSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
+Promise.resolve().then(sheetSection).then(reviewSection).then(pickSection).then(quickSection).then(skillSection).then(skillReviewSection).then(undoSection).then(checkSection).then(autoSection).then(templateSection).then(searchSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);
 }).catch(function (e) {

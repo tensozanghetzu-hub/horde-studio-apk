@@ -1508,6 +1508,12 @@
           var attr = String(value).trim().slice(0, 160);
           if (attr) changes.push({ field: field, op: op, key: key, value: attr });
         }
+      } else if (field === 'skill_xp' && (op === 'add' || op === 'set')) {
+        var skKey = String(c.key || '').trim().slice(0, 240);
+        var sn = Number(value);
+        if (skKey && isFinite(sn) && Math.floor(sn) === sn && Math.abs(sn) <= 1000000 && (op !== 'set' || sn >= 0)) {
+          changes.push({ field: field, op: op, key: skKey, value: sn });
+        }
       } else if (['skills', 'inventory', 'notes'].indexOf(field) !== -1 && (op === 'add' || op === 'remove') && typeof value === 'string') {
         var item = value.trim().slice(0, 240);
         if (item) changes.push({ field: field, op: op, value: item });
@@ -1808,6 +1814,32 @@
     return 'steps of ' + (rule.steps || []).slice(0, 8).join(', ') + ((rule.steps || []).length > 8 ? '…' : '') + ' (the last repeats)';
   }
 
+  /* Each skill keeps its own XP and its own level. One skill curve per chat, in
+     the same grammar as the main curve, read by the sheet, the prompt and the
+     write path. `manual` is not a skill state: a skill level is always derived
+     from the skill XP, so an unreadable or manual rule falls back to 100 XP per
+     level. */
+  function rpgSkillRule(raw) {
+    var r = rpgRule(raw === undefined || raw === null || String(raw).trim() === '' ? '100' : raw);
+    if (!r || r.curve === 'manual') r = rpgRule('100');
+    if (r.max) { r = Object.assign({}, r, { max: 0 }); r.text = rpgRuleText(r); }
+    return r;
+  }
+
+  /* One skill at one XP total: the derived level, the next threshold and the
+     bar fill. The sheet, the prompt and the quick rows all read this. */
+  function rpgSkillInfo(xp, rule) {
+    var r = rule && rule.curve ? rule : rpgSkillRule(rule);
+    var total = Math.max(0, Math.floor(Number(xp) || 0));
+    var st = rpgStanding(total, r);
+    var nextAt = st.nextAt == null ? null : st.nextAt;
+    var cost = st.cost || 1;
+    var toNext = st.toNext == null ? 0 : st.toNext;
+    var start = nextAt == null ? 0 : Math.max(0, nextAt - cost);
+    var pct = nextAt ? Math.max(0, Math.min(100, Math.round((total - start) / Math.max(1, nextAt - start) * 100))) : 0;
+    return { level: st.level == null ? '1' : String(st.level), xp: total, nextAt: nextAt, toNext: toNext, cost: cost, pct: pct };
+  }
+
   /* XP needed to advance FROM a 1-based level. */
   function rpgCost(level, rule) {
     var r = rule && rule.curve ? rule : rpgRule(rule);
@@ -1887,10 +1919,18 @@
       return String(x === undefined || x === null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 200);
     }).filter(Boolean).slice(0, 3) : [];
     var reason = String(e.reason === undefined || e.reason === null ? '' : e.reason).replace(/\s+/g, ' ').trim().slice(0, 200);
+    var skills = [];
+    (Array.isArray(e.skills) ? e.skills : []).slice(0, 12).forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      var nm = String(s.name === undefined || s.name === null ? '' : s.name).replace(/\s+/g, ' ').trim().slice(0, 240);
+      var dx = Math.floor(Number(s.xp));
+      if (!nm || !isFinite(dx) || !dx) return;
+      skills.push({ name: nm, xp: Math.max(-1000000, Math.min(1000000, dx)), from: Math.max(0, Math.floor(Number(s.from) || 0)) });
+    });
     /* A row that carries nothing an award means — no XP, no recorded refusal, no
-       reason — is a scratch field, not history: drop it rather than let it be
-       counted and listed. */
-    if (!xp && !cut.length && !reason) return null;
+       reason, no skill XP — is a scratch field, not history: drop it rather than
+       let it be counted and listed. */
+    if (!xp && !cut.length && !reason && !skills.length) return null;
     var out = {
       xp: Math.max(-1000000, Math.min(1000000, xp)),
       from: Math.max(0, Math.floor(Number(e.from) || 0)),
@@ -1900,6 +1940,7 @@
       speaker: String((row && row.speakerName) || e.speaker || '').replace(/\s+/g, ' ').trim().slice(0, 40)
     };
     if (cut.length) out.cut = cut;
+    if (skills.length) out.skills = skills;
     return out;
   }
 
@@ -1933,13 +1974,43 @@
       ? (entries.length ? entries[0].from : null) : status.xpBase;
     var out = { status: status, changed: false, entries: entries, awards: entries.length,
       sum: sum, floor: floor, xp: status.xp, expected: status.xp };
-    if (floor === null) return out;
-    var expected = Math.max(0, floor + sum);
-    out.expected = expected;
-    if (expected === status.xp) return out;
+    var expected = status.xp, xpChanged = false;
+    if (floor !== null) {
+      expected = Math.max(0, floor + sum);
+      out.expected = expected;
+      if (expected !== status.xp) {
+        xpChanged = true;
+        out.note = 'the log says ' + expected + ' XP, the ledger said ' + status.xp;
+      }
+    }
+    /* Skill XP is reconciled the same way, one skill at a time: the skill's own
+       floor (`xpBase`) plus the skill deltas the replies carry. A deleted reply
+       takes its skill XP with it, exactly as it does the main total. */
+    var skSum = {}, skFirst = {};
+    entries.forEach(function (e) {
+      (e.skills || []).forEach(function (s) {
+        var k = rpgNameKey(s.name);
+        skSum[k] = (skSum[k] || 0) + s.xp;
+        if (skFirst[k] === undefined) skFirst[k] = s.from;
+      });
+    });
+    var skillsChanged = false;
+    var skillNote = '';
+    var nextSkills = status.skills.map(function (sk) {
+      var k = rpgNameKey(sk.name);
+      if (skSum[k] === undefined) return sk;
+      var sfloor = (sk.xpBase === null || sk.xpBase === undefined) ? skFirst[k] : sk.xpBase;
+      if (sfloor === null || sfloor === undefined) return sk;
+      var want = Math.max(0, sfloor + skSum[k]);
+      if (want === sk.xp) return sk;
+      skillsChanged = true;
+      skillNote += (skillNote ? '; ' : '') + sk.name + ': the log says ' + want + ' XP, the ledger said ' + sk.xp;
+      return Object.assign({}, sk, { xp: want });
+    });
+    if (!xpChanged && !skillsChanged) return out;
     out.changed = true;
-    out.status = rpgNormalize(Object.assign({}, status, { xp: expected }));
-    out.note = 'the log says ' + expected + ' XP, the ledger said ' + status.xp;
+    out.status = rpgNormalize(Object.assign({}, status, { xp: expected, skills: nextSkills }));
+    if (skillNote) out.note = (out.note ? out.note + '; ' : '') + skillNote;
     return out;
   }
 
@@ -1951,13 +2022,23 @@
     var from = Math.max(0, Math.floor(Number(before && before.xp) || 0));
     var to = Math.max(0, Math.floor(Number(after && after.xp) || 0));
     var dropped = o.dropped || [];
-    if (to === from && !dropped.length && !o.reason) return null;
+    var skAwards = [];
+    ((after && after.skills) || []).forEach(function (s) {
+      var k = rpgNameKey(s.name);
+      var old = null;
+      ((before && before.skills) || []).forEach(function (b) { if (!old && rpgNameKey(b.name) === k) old = b; });
+      var was = old ? Math.max(0, Math.floor(Number(old.xp) || 0)) : 0;
+      var now = Math.max(0, Math.floor(Number(s.xp) || 0));
+      if (now !== was) skAwards.push({ name: s.name, xp: now - was, from: was });
+    });
+    if (to === from && !skAwards.length && !dropped.length && !o.reason) return null;
     var award = { xp: to - from, from: from, at: Math.max(0, Math.floor(Number(o.at) || 0)) };
     if (o.speaker) award.speaker = String(o.speaker).replace(/\s+/g, ' ').trim().slice(0, 40);
     var label = rpgDeclinedLabel(changes);
     if (label) award.label = label.slice(0, 160);
     if (o.reason) award.reason = String(o.reason).replace(/\s+/g, ' ').trim().slice(0, 200);
     if (dropped.length) award.cut = dropped.slice(0, 3).map(function (x) { return String(x).slice(0, 200); });
+    if (skAwards.length) award.skills = skAwards;
     return award;
   }
 
@@ -1966,7 +2047,12 @@
      twice. */
   function rpgAwardText(e) {
     if (!e) return '';
-    var bits = [(e.xp >= 0 ? '+' : '') + e.xp + ' XP'];
+    var skBits = (Array.isArray(e.skills) ? e.skills : []).map(function (s) {
+      return s && s.name ? s.name + ' ' + (s.xp >= 0 ? '+' : '') + s.xp + ' XP' : '';
+    }).filter(Boolean);
+    var bits = [];
+    if (e.xp || !skBits.length) bits.push((e.xp >= 0 ? '+' : '') + (Number(e.xp) || 0) + ' XP');
+    skBits.forEach(function (b) { bits.push(b); });
     /* The label leads with its own "+20 XP", so "print the label only when it does not
        mention XP" meant that as soon as an award carried XP, every OTHER change it made
        vanished from the line. Most awards carry XP. A player reading their own export
@@ -1997,10 +2083,15 @@
       lim.nextAt = status.xpToNext;
       lim.toNext = Math.max(0, status.xpToNext - status.xp);
     }
+    var srule = rpgSkillRule(status.skillRule);
+    var skillView = status.skills.map(function (sk) {
+      var si = rpgSkillInfo(sk.xp, srule);
+      return { name: sk.name, level: si.level, xp: sk.xp, nextAt: si.nextAt, toNext: si.toNext, cost: si.cost, pct: si.pct };
+    });
     var view = { status: status, rule: rule, standing: standing, limits: lim,
       curve: rule.curve !== 'manual', level: status.level, xp: status.xp, bank: status.xpBank || 0,
       toNext: lim.toNext, nextAt: lim.nextAt, refused: status.declined || [],
-      text: rpgRuleText(rule) };
+      text: rpgRuleText(rule), skillRule: srule, skills: skillView };
     return view;
   }
 
@@ -2022,7 +2113,7 @@
      and two chats with the same character can run on different systems. */
   function rpgStatusDefaults() {
     return { enabled: true, level: '1', xp: 0, xpBase: null, xpToNext: null, xpBank: 0, rule: 'manual',
-      declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
+      skillRule: '100', declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
       autoApprove: false };
   }
 
@@ -2047,6 +2138,8 @@
     var out = Object.assign(rpgStatusDefaults(), raw || {});
     out.enabled = true;
     var rule = rpgRule(out.rule);
+    var srule = rpgSkillRule(out.skillRule);
+    out.skillRule = srule;
     /* manual-with-no-cap is the plain string, so an untouched ledger stays small
        and an old backup reads the same as it wrote; manual-WITH-a-cap has to keep
        the object, or the one rule the player asked for would be deleted on save. */
@@ -2086,18 +2179,30 @@
       attrs[k] = value;
     });
     out.attributes = attrs;
-    ['skills', 'inventory', 'notes'].forEach(function (key) {
+    ['inventory', 'notes'].forEach(function (key) {
       out[key] = Array.isArray(out[key]) ? out[key].map(function (x) { return String(x === undefined || x === null ? '' : x).trim().slice(0, 240); }).filter(Boolean).slice(0, 80) : [];
     });
-    /* Skills are a set by name, so the same name twice in a different case is
-       still one skill. Notes stay exact strings: a note is the player's prose. */
+    /* Skills are a set by name, and each skill carries its own XP. An older chat
+       or backup holds bare names: those read as a skill at 0 XP, level 1. The
+       level is re-derived from the skill XP on every normalize, like the main
+       level is from the main XP. */
     var skillSeen = {};
-    out.skills = out.skills.filter(function (name) {
+    out.skills = (Array.isArray(out.skills) ? out.skills : []).map(function (x) {
+      var name = '', xp = 0, base = null;
+      if (typeof x === 'string') name = x;
+      else if (x && typeof x === 'object') { name = x.name; xp = x.xp; base = x.xpBase; }
+      name = String(name === undefined || name === null ? '' : name).trim().slice(0, 240);
+      if (!name) return null;
       var nk = rpgNameKey(name);
-      if (skillSeen[nk]) return false;
+      if (skillSeen[nk]) return null;
       skillSeen[nk] = true;
-      return true;
-    });
+      var n = Math.floor(Number(xp));
+      n = isFinite(n) ? Math.max(0, Math.min(1000000000, n)) : 0;
+      var b = Number(base);
+      var xb = (base === '' || base === undefined || base === null || !isFinite(b)) ? null
+        : Math.max(-1000000000, Math.min(1000000000, Math.floor(b)));
+      return { name: name, level: rpgSkillInfo(n, srule).level, xp: n, xpBase: xb };
+    }).filter(Boolean).slice(0, 80);
     /* Inventory alone is counted. A chat written before stacks existed could hold the
        same name twice only if a player typed it, and the ledger could only ever keep
        one copy of what a model asked for three times — folding those into `×N` gives
@@ -2146,6 +2251,11 @@
     if (!c) return '';
     if (c.field === 'xp') return (c.value >= 0 ? '+' : '') + c.value + ' XP';
     if (c.field === 'level') return 'level → ' + c.value;
+    if (c.field === 'skill_xp') {
+      if (c.op === 'set') return (c.key || 'skill') + ' XP → ' + c.value;
+      var sv = Number(c.value) || 0;
+      return (c.key || 'skill') + ' ' + (sv >= 0 ? '+' : '−') + Math.abs(sv) + ' XP';
+    }
     var base = c.field + (c.key ? ' ' + c.key : '');
     /* A remove names the thing it removes and nothing else, so an attribute
        remove, which carries no value, has no stray dash after the name. */
@@ -2244,6 +2354,7 @@
     var before = Object.assign({}, raw || {});
     var next = Object.assign({}, before);
     var dropped = [];
+    next.skills = rpgNormalize({ skills: before.skills }).skills;
     /* The cap is read off the step the player is AT, so a growing curve keeps
        letting the story pay for itself instead of freezing every turn at the
        price of level 1. */
@@ -2359,14 +2470,52 @@
         var skWant = rpgNameKey(c.value);
         var skAt = -1;
         for (var s2 = 0; s2 < skList.length; s2++) {
-          if (rpgNameKey(skList[s2]) === skWant) { skAt = s2; break; }
+          if (rpgNameKey(skList[s2].name) === skWant) { skAt = s2; break; }
         }
         if (c.op === 'remove') {
           if (skAt === -1) dropped.push(rpgChangeLabel(c) + ' — the ledger holds no such skill, so nothing was taken out');
           else skList.splice(skAt, 1);
-        } else if (skAt === -1) skList.push(c.value);
-        else dropped.push(rpgChangeLabel(c) + ' — the ledger already counts ' + skList[skAt] + ', so nothing was added');
+        } else if (skAt === -1) skList.push({ name: String(c.value).trim().slice(0, 240), xp: 0, xpBase: null });
+        else dropped.push(rpgChangeLabel(c) + ' — the ledger already counts ' + skList[skAt].name + ', so nothing was added');
         next.skills = skList;
+      } else if (c.field === 'skill_xp') {
+        /* The skill's own XP. `add` moves it (a negative value lowers it, the
+           total never goes below 0), `set` writes the total. An add or set on a
+           name the ledger does not hold yet creates the skill there; a negative
+           add on a name nothing holds is refused, because there is nothing to
+           lower. Names match whatever their case or spacing, like every other
+           named entry. */
+        var skl = Array.isArray(next.skills) ? next.skills.slice() : [];
+        var skKey = rpgNameKey(c.key);
+        var skIdx = -1;
+        for (var si = 0; si < skl.length; si++) {
+          if (rpgNameKey(skl[si].name) === skKey) { skIdx = si; break; }
+        }
+        var sv = Math.floor(Number(c.value) || 0);
+        if (c.op === 'add') {
+          if (skIdx === -1) {
+            if (sv < 0) dropped.push(rpgChangeLabel(c) + ' — the ledger holds no such skill, so nothing was lowered');
+            else skl.push({ name: String(c.key || '').trim().slice(0, 240), xp: sv, xpBase: 0 });
+          } else {
+            var curS = skl[skIdx];
+            var oldXp = Math.max(0, Math.floor(Number(curS.xp) || 0));
+            var newXp = Math.max(0, oldXp + sv);
+            var patS = Object.assign({}, curS, { xp: newXp });
+            if (newXp !== oldXp && (curS.xpBase === null || curS.xpBase === undefined)) patS.xpBase = oldXp;
+            skl[skIdx] = patS;
+          }
+        } else {
+          var setXp = Math.max(0, sv);
+          if (skIdx === -1) skl.push({ name: String(c.key || '').trim().slice(0, 240), xp: setXp, xpBase: 0 });
+          else {
+            var curT = skl[skIdx];
+            var oldT = Math.max(0, Math.floor(Number(curT.xp) || 0));
+            var patT = Object.assign({}, curT, { xp: setXp });
+            if (setXp !== oldT && (curT.xpBase === null || curT.xpBase === undefined)) patT.xpBase = oldT;
+            skl[skIdx] = patT;
+          }
+        }
+        next.skills = skl;
       } else {
         /* `notes`: the player's own sentences, kept exactly as written. */
         var list = Array.isArray(next[c.field]) ? next[c.field].slice() : [];
@@ -2446,8 +2595,19 @@
       if (!slot || Object.prototype.hasOwnProperty.call(attrs, slot)) return;
       attrs[slot] = heldKey ? before.attributes[heldKey] : null;
     });
+    var skSnap = {};
+    (changes || []).forEach(function (c) {
+      if (!c || (c.field !== 'skills' && c.field !== 'skill_xp')) return;
+      var nm = c.field === 'skills' ? c.value : c.key;
+      var want = rpgNameKey(nm);
+      if (!want || Object.prototype.hasOwnProperty.call(skSnap, want)) return;
+      var held = null;
+      (before.skills || []).forEach(function (s) { if (!held && rpgNameKey(s.name) === want) held = s; });
+      skSnap[want] = held ? { name: held.name, xp: held.xp, xpBase: held.xpBase === undefined ? null : held.xpBase } : null;
+    });
     return {
       attributes: attrs,
+      skills: skSnap,
       level: before.level,
       xpToNext: before.xpToNext,
       xpBase: before.xpBase,
@@ -2483,14 +2643,23 @@
           if (left > 0) bag[at] = { name: bag[at].name, count: left };
           else bag.splice(at, 1);
         }
-      } else if (c.field === 'skills') {
-        var sk = rpgNameKey(c.value);
+      } else if (c.field === 'skills' || c.field === 'skill_xp') {
+        var sk = rpgNameKey(c.field === 'skills' ? c.value : c.key);
         var pos = -1;
         for (var j = 0; j < skills.length; j++) {
-          if (rpgNameKey(skills[j]) === sk) { pos = j; break; }
+          if (rpgNameKey(skills[j].name) === sk) { pos = j; break; }
         }
-        if (c.op === 'remove') { if (pos === -1) skills.push(c.value); }
-        else if (pos !== -1) skills.splice(pos, 1);
+        if (s.skills && Object.prototype.hasOwnProperty.call(s.skills, sk)) {
+          var old = s.skills[sk];
+          if (old === null || old === undefined) { if (pos !== -1) skills.splice(pos, 1); }
+          else if (pos === -1) skills.push({ name: old.name, xp: old.xp, xpBase: old.xpBase });
+          else skills[pos] = { name: old.name, xp: old.xp, xpBase: old.xpBase };
+        } else if (c.field === 'skills') {
+          /* A proposal approved before skill XP existed carries no skill snapshot:
+             reverse the list change itself, as the old undo did. */
+          if (c.op === 'remove') { if (pos === -1) skills.push({ name: c.value, xp: 0, xpBase: null }); }
+          else if (pos !== -1) skills.splice(pos, 1);
+        }
       } else if (c.field === 'notes') {
         var nx = notes.indexOf(c.value);
         if (c.op === 'remove') { if (nx === -1) notes.push(c.value); }
@@ -2936,7 +3105,8 @@
     var approved = rpgApprovedLine(rows);
     if (approved) lines.push(approved);
     if (st.attributes && Object.keys(st.attributes).length) lines.push('Attributes: ' + JSON.stringify(st.attributes));
-    if (Array.isArray(st.skills) && st.skills.length) lines.push('Skills: ' + JSON.stringify(st.skills));
+    if (v.skills && v.skills.length) lines.push('Skills: ' + JSON.stringify(v.skills.map(function (s) { return { name: s.name, level: s.level, xp: s.xp, nextAt: s.nextAt, toNext: s.toNext }; })) + '. Skill curve: ' + rpgRuleText(v.skillRule) + '; the app works out every skill level and its next threshold from the skill XP, so never state, set or restate a skill level.');
+    else if (st.suggestionsEnabled !== false) lines.push('Skills: empty — no skill is recorded yet; a skill fills only from a change the player approves. Skill curve: ' + rpgRuleText(v.skillRule) + '; every skill level and its next threshold come from the skill XP.');
     if (Array.isArray(st.inventory) && st.inventory.length) lines.push('Inventory: ' + JSON.stringify(st.inventory));
     /* v1.48.40: a device chat ran 55 rows, 9 blocks and 9 proposals of exactly one change
        each, while its prose handed the player rusty daggers, cracked stones, an iron keyring
@@ -2983,7 +3153,7 @@
          settles” — and row 35 settled exactly that, kill and all, no block.
          A promise defers to a future reply; only this reply is read; so a
          promise is now explicitly not a proposal. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — and SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment with no number under it is scenery: crossing a floor, arriving, walking into a room, looking, waiting, weather and talk earn nothing however grand the room is — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside the reply is free. A kill is always one of those events where the rules state a number: every opponent this reply kills, defeats or routes earns the XP the card\'s table grants for its rank, and the proposal for it goes in this reply — a kill narrated with no block beside it is a kill the ledger never heard about. If the story\'s rules make a level difference diminish or void a kill\'s XP — as when the character is far above the creature\'s level — apply that rule to the amount you propose, and name the rule you applied in the row\'s reason so the player can see what you read. The creature\'s level is what the story has established, not a number you choose: a zone the story names with a level range (a level 20 dungeon whose monsters are levels 20-30) fixes the level of the creatures in it, so take the mob\'s level from that range; when the story establishes no level for the creature or its zone, price the kill by the rank table and say in the row\'s reason that no level was established, so no row ever rests on a level the story did not give. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. One block may carry more than one change, and a thing the player now holds that they did not hold before is one of those changes: name it in the same block, beside the XP, because the item list above is the only place a found thing outlives the sentence that found it. When the player loots a body, chest or cache and the prose establishes an item taken, that item is its own inventory change in the same block, with the count the prose states. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — and SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment with no number under it is scenery: crossing a floor, arriving, walking into a room, looking, waiting, weather and talk earn nothing however grand the room is — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside the reply is free. A kill is always one of those events where the rules state a number: every opponent this reply kills, defeats or routes earns the XP the card\'s table grants for its rank, and the proposal for it goes in this reply — a kill narrated with no block beside it is a kill the ledger never heard about. If the story\'s rules make a level difference diminish or void a kill\'s XP — as when the character is far above the creature\'s level — apply that rule to the amount you propose, and name the rule you applied in the row\'s reason so the player can see what you read. The creature\'s level is what the story has established, not a number you choose: a zone the story names with a level range (a level 20 dungeon whose monsters are levels 20-30) fixes the level of the creatures in it, so take the mob\'s level from that range; when the story establishes no level for the creature or its zone, price the kill by the rank table and say in the row\'s reason that no level was established, so no row ever rests on a level the story did not give. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), skill_xp add/set with key (the skill name) and an integer value, attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value. A `skill_xp` change moves one skill\'s XP: `add` may be negative and `set` writes the total; the app computes every skill level and its next threshold from the skill XP and the skill curve, so never propose a skill level, and an `add` or `set` on a name not yet in the list creates that skill at that XP. A negative `add` on a skill nothing holds is refused. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. A skill\'s own progress is a `skill_xp` change, not a `skills` change. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. One block may carry more than one change, and a thing the player now holds that they did not hold before is one of those changes: name it in the same block, beside the XP, because the item list above is the only place a found thing outlives the sentence that found it. When the player loots a body, chest or cache and the prose establishes an item taken, that item is its own inventory change in the same block, with the count the prose states. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');
@@ -6290,6 +6460,7 @@
        ceiling the app enforces are the same read of the same object. */
     rpgRule: rpgRule, rpgRuleText: rpgRuleText, rpgCost: rpgCost, rpgStanding: rpgStanding,
     rpgLimits: rpgLimits, rpgView: rpgView, rpgProgress: rpgProgress, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
+    rpgSkillRule: rpgSkillRule, rpgSkillInfo: rpgSkillInfo, rpgNameKey: rpgNameKey,
     rpgAwardList: rpgAwardList, rpgAwardSum: rpgAwardSum, rpgAwardIn: rpgAwardIn, rpgLedger: rpgLedger,
     rpgAwardOf: rpgAwardOf, rpgAwardText: rpgAwardText,
     rpgApprovedLine: rpgApprovedLine,

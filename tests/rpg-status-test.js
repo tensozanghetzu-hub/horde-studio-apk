@@ -726,7 +726,8 @@ assert(!/at most \d+/.test(API.rpgApprovedLine([awardRow])), 'nor restate the ca
   assert.strictEqual(bag(zspend.status), '["Healing potion \u00d74"]', 'and the same refusal guards the other direction');
   step([{ field: 'skills', op: 'add', value: 'Swordsmanship' },
         { field: 'skills', op: 'add', value: 'Swordsmanship' }]);
-  assert.strictEqual(JSON.stringify(inv.skills), '["Swordsmanship"]', 'skills stay a set: the app does not know what level 2 is');
+  assert.strictEqual(inv.skills.map(function (s) { return s.name; }).join('|'), 'Swordsmanship',
+    'skills stay a set: a duplicate add does not make a second entry');
   assert.strictEqual(bag(inv), '["Healing potion \u00d74"]', 'and a skill change does not disturb the bag');
 
   /* Canonicalising on read is the repair path: a chat written before counts existed, a
@@ -947,13 +948,13 @@ assert(big30.status.attributes.Strength === '1000000' && big30.dropped.length ==
   'a total the ledger cannot store is applied as far as it fits and says so');
 /* Skills are held once, and both ways of missing are narrated. */
 const dup30 = apply30({ skills: ['Devour'] }, [{ field: 'skills', op: 'add', value: ' devour ' }]);
-assert(dup30.status.skills.join('|') === 'Devour' && dup30.dropped.length === 1 && /already counts Devour/.test(dup30.dropped[0]),
+assert(dup30.status.skills.map(function (s) { return s.name; }).join('|') === 'Devour' && dup30.dropped.length === 1 && /already counts Devour/.test(dup30.dropped[0]),
   'an add of a skill the ledger holds is the ledger\u2019s spelling, and says so in words the app is allowed to say');
 const miss30 = apply30({ skills: ['Devour'] }, [{ field: 'skills', op: 'remove', value: 'Flight' }]);
-assert(miss30.status.skills.join('|') === 'Devour' && miss30.dropped.length === 1 && /holds no such skill/.test(miss30.dropped[0]),
+assert(miss30.status.skills.map(function (s) { return s.name; }).join('|') === 'Devour' && miss30.dropped.length === 1 && /holds no such skill/.test(miss30.dropped[0]),
   'and taking out a skill that was never there is not silence');
 const add30 = apply30({ skills: ['Devour'] }, [{ field: 'skills', op: 'add', value: 'Stealth' }]);
-assert(add30.status.skills.join('|') === 'Devour|Stealth' && !add30.dropped.length, 'a new skill arrives without a fuss');
+assert(add30.status.skills.map(function (s) { return s.name; }).join('|') === 'Devour|Stealth' && !add30.dropped.length, 'a new skill arrives without a fuss');
 /* Notes are the player\u2019s own sentences, and exact strings is the right rule for them. */
 const notes30 = apply30({ notes: ['Oath'] }, [{ field: 'notes', op: 'add', value: 'oath' }]);
 assert(notes30.status.notes.join('|') === 'Oath|oath' && !notes30.dropped.length,

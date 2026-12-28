@@ -1,3 +1,13 @@
+## v1.48.65 — built
+
+**Skills in the RPG status tracker now have levels and XP.** Each skill keeps its own XP.
+The app works out the skill level and its next threshold from the skill curve (100 XP per
+level by default; change it in the sheet). The sheet shows each skill with a level, a
+progress bar, its XP and − / + taps of 10 XP. Write a skill as `Name: 120 XP`. AI
+suggestions can now add or set one skill's XP; you review each one before it applies, the
+progress log shows it, and Undo takes it back. Old chats keep their skills, each at level 1
+with 0 XP. **Settings → App updates → Check for update.**
+
 ## v1.48.64 — built
 
 **An install failure now shows the reason.** When Android cannot start the install, the App

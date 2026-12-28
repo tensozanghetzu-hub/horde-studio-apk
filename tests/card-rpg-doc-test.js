@@ -55,7 +55,7 @@ ok('CARDS.md has a ledger section for card authors', section.length > 2000, sect
 console.log('\nthe table and the parser agree, both ways');
 var rows = [];
 section.split('\n').forEach(function (line) {
-  var m = line.match(/^\|\s*`([a-zA-Z]+)`\s*\|([^|]*)\|/);
+  var m = line.match(/^\|\s*`([a-zA-Z_]+)`\s*\|([^|]*)\|/);
   if (m) rows.push({ field: m[1], ops: (m[2].match(/`([a-z]+)`/g) || []).map(function (x) { return x.replace(/`/g, ''); }) });
 });
 ok('the table is readable and names a handful of fields', rows.length >= 6, rows.map(function (r) { return r.field; }).join(', '));
@@ -65,6 +65,7 @@ function probe(field, op) {
   if (field === 'xp') c.value = op === 'add' ? 10 : 50;
   else if (field === 'level' || field === 'xpToNext') c.value = 7;
   else if (field === 'attributes') { c.key = 'Strength'; c.value = '8'; }
+  else if (field === 'skill_xp') { c.key = 'Tracking'; c.value = op === 'add' ? 10 : 50; }
   else c.value = 'a brass key';
   var parsed = API.parseRpgUpdate('<rpg_update>' + JSON.stringify({ reason: 'probe', changes: [c] }) + '</rpg_update>');
   return !!(parsed && parsed.changes.length);
@@ -93,8 +94,8 @@ var fromSource = {};
    `c.field === `. Matching both spellings means a refactor that inlines the local
    cannot hide a field from this check — and the declaration is `String(c.field ||
    '')`, with no `===`, so it cannot be mistaken for one either. */
-(parseBody.match(/c?\.?field === '([a-zA-Z]+)'/g) || []).forEach(function (x) {
-  fromSource[/'([a-zA-Z]+)'/.exec(x)[1]] = 1;
+(parseBody.match(/c?\.?field === '([a-zA-Z_]+)'/g) || []).forEach(function (x) {
+  fromSource[/'([a-zA-Z_]+)'/.exec(x)[1]] = 1;
 });
 /* …plus the one array form the parser uses for the three list fields. */
 var listArray = (parseBody.match(/\[((?:'[a-zA-Z]+',?\s*)+)\]\.indexOf\(field\)/) || [])[1] || '';
@@ -209,7 +210,7 @@ ok('the section says the transcript carries the ledger, and what that shows',
 ok('one class, and the doc says it is on purpose',
   !/tracks|multiclass/i.test(Object.keys(API.rpgStatusDefaults()).join(' ')) && /One class, on purpose/.test(section));
 same('the ledger is the documented set of keys', Object.keys(API.rpgStatusDefaults()).sort().join(' '),
-  'attributes autoApprove declined enabled inventory level notes rule skills suggestionsEnabled xp xpBank xpBase xpToNext');
+  'attributes autoApprove declined enabled inventory level notes rule skillRule skills suggestionsEnabled xp xpBank xpBase xpToNext');
 
 console.log('\nlevel under a curve, level under manual — as the Kept-when column claims');
 var curved = API.rpgApplyUpdate({ enabled: true, xp: 0, rule: '100' }, [{ field: 'level', op: 'set', value: 'Archmage' }], { at: 3 });
@@ -314,7 +315,7 @@ ok('…and refuses out loud rather than rounding up to one',
 same('the same refusal covers a `×0` spend, as the row claims',
   bag(loot([{ field: 'inventory', op: 'remove', value: 'Torch ×0' }]).status), '[' + items('Torch') + ']');
 same('skills stay a set, exactly as their row says',
-  JSON.stringify(loot([{ field: 'skills', op: 'add', value: 'Riding' }, { field: 'skills', op: 'add', value: 'Riding' }]).status.skills),
+  JSON.stringify(loot([{ field: 'skills', op: 'add', value: 'Riding' }, { field: 'skills', op: 'add', value: 'Riding' }]).status.skills.map(function (s) { return s.name; })),
   '["Riding"]');
 same('a bare name is one, which is why an old chat reads unchanged',
   bag(API.rpgNormalize({ enabled: true, level: '1', xp: 0, rule: 'manual', declined: [], attributes: {},
@@ -444,7 +445,7 @@ console.log('\nthe v1.48.30 paragraph: names, and what the app does with them');
     attributes: {}, skills: ['Devour'], notes: [], inventory: [] }),
     [{ field: 'skills', op: 'add', value: 'DEVOUR' }], {});
   ok('a skill is held once, whatever the reply\u2019s case', twice.status.skills.length === 1 &&
-    twice.status.skills[0] === 'Devour' && twice.dropped.length === 1, JSON.stringify(twice.status.skills));
+    twice.status.skills[0].name === 'Devour' && twice.dropped.length === 1, JSON.stringify(twice.status.skills));
   var two = API.rpgApplyUpdate(Object.assign({ enabled: true, level: '1', xp: 0, rule: 'manual',
     attributes: {}, skills: [], notes: ['Oath'], inventory: [] }),
     [{ field: 'notes', op: 'add', value: 'oath' }], {});

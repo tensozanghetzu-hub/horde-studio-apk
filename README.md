@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.64
+# Horde Studio — Mobile (Android) · v1.48.65
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks, RPG ledgers, virtual humans and
@@ -6,7 +6,7 @@ AI-generated images. It is built for a 6-inch screen and packaged as an installa
 
 ## Download
 
-**Releases → [Horde Studio v1.48.64](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.65](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up.
 
 Tap this on your phone to download the newest APK directly:
@@ -132,8 +132,10 @@ To make Horde faster:
   address. The model is told each turn.
 - **Internal state** — optional mood, intent and flags on a character, updated by the
   model in a hidden block and shown in a collapsible strip.
-- **RPG ledger** — optional per-chat XP, levels, attributes, skills and inventory. Open it
-  from the chat menu: ⋮ → RPG status. The model can suggest changes in a hidden block.
+- **RPG ledger** — optional per-chat XP, levels, attributes, skills and inventory. Each
+  skill has its own XP and a level worked out from the chat's skill curve, with a small
+  bar and − / + steps of 10 XP in the sheet. Open it from the chat menu: ⋮ → RPG status.
+  The model can suggest changes in a hidden block.
   Nothing changes until you review them: tick the lines to keep, edit a value, then
   apply. A slim progress strip above the chat shows level, XP and a bar; you can hide it
   with × or turn it off in the RPG status sheet. The sheet has its own progress bar,

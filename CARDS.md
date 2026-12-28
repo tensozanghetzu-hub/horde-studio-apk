@@ -369,7 +369,8 @@ second time — nothing your instructions can outvote.
 |---|---|---|---|
 | `xp` | `add` · `set` | integer, magnitude ≤ 1000000; `set` ≥ 0 | always accepted; then capped to what one turn may move, a budget every `xp` row in the turn shares — and what does not fit is not lost, it goes to the ledger bank and pays out on later turns |
 | `attributes` | `set` · `add` · `remove` | `key` ≤ 48 chars, `value` ≤ 160 chars | always; `remove` needs only the key, and an over-long key or value is cut rather than dropped. `add` is the one op the app *arithmetic* for you: the value must be a whole number, and it is added to what the ledger holds under that name (11 with `add` 2 is `13`), written back to the name **as the ledger spells it**, because `attributes` names match on case and spacing alone since v1.48.30. Refused in the sheet, never guessed: no stat of that name held, a held value that is not a whole number, a change of zero, or a total past ±1000000 (which is applied as far as it fits and says so) |
-| `skills` | `add` · `remove` | string ≤ 240 chars | always; a name is held **once**, matched on case and spacing alone (v1.48.30), so `add` of a skill already counted is refused where the player can read it rather than swallowed, and `remove` of a name the list does not hold says so too. ≤ 80 entries |
+| `skills` | `add` · `remove` | string ≤ 240 chars | always; a name is held **once**, matched on case and spacing alone (v1.48.30), so `add` of a skill already counted is refused where the player can read it rather than swallowed, and `remove` of a name the list does not hold says so too. A new skill starts at 0 XP and level 1; its own progress is the `skill_xp` row below. ≤ 80 entries |
+| `skill_xp` | `add` · `set` | `key` (skill name) ≤ 240 chars, `value` integer, magnitude ≤ 1000000; `set` ≥ 0 | always; one skill's own XP, matched on case and spacing alone. `add` moves it (negative lowers it; the total never goes below 0), `set` writes the total. An `add` or `set` on a name not yet listed creates the skill there; a negative `add` on a skill nothing holds is refused where the player can read why. The app computes the skill's level and next threshold from this XP and the chat's **skill curve** (`skillRule`, 100 XP per level by default), so a skill level is never proposed. Logged on the reply that earned it and reversible with Undo |
 | `inventory` | `add` · `remove` | string ≤ 240 chars, and it **counts**: a trailing `×N` (also `xN`, `*N`) is the quantity, a bare name is one | `add` raises the stack held under that name, `remove` spends N from it and clears the line at zero; a name the ledger does not hold is refused where the player can see it, and `×0` neither adds nor spends — it is refused, not rounded to one. The review sheet shows the remainder of every bag row before you tap (`→ 1 left in the bag`), because a bare name spending one of a stack has to be visible at the moment of the choice. ≤ 80 **lines**, whatever they count |
 | `notes` | `add` · `remove` | string ≤ 240 chars | string compared **exactly**, case and all, because a note is the player's own sentence and the app will not decide two spellings are one meaning; `add` of the same string twice is a no-op with no refusal, `remove` of a string not held likewise. ≤ 80 entries. The player sees this list as *Player notes* |
 | `level` | `set` | string ≤ 40 chars | parsed always, **applied only while the chat's curve is `manual`**; under a curve the review shows it as refused |
@@ -431,6 +432,15 @@ sheet says so before the player taps — `Nothing in this update touches the bag
 listed — because a sale that removed nothing looked, to the person reading it, like a removal the app had
 refused to carry out.
 
+**Skills carry their own XP and level (v1.48.65).** A `skills` line names a skill; a `skill_xp` line moves that skill
+by itself, with `key` naming the skill and `value` an integer. The app turns that XP into a level with the chat's
+skill curve (the sheet's **Skill curve**, 100 XP per level unless the player changes it), and puts the derived level
+and next threshold in the block the model reads — so the model proposes the XP and never a skill level. A negative
+`add` lowers the skill and stops at 0; an `add` on a name the list does not hold yet creates it at that XP. Deleting
+or rerolling the reply takes the skill XP back with it, and Undo in the progress log reverses one approved change.
+The sheet writes each skill as `Name: 120 XP` and offers − / + steps of 10 XP; a chat or backup from before this
+change holds plain names, and each of those reads as a skill at 0 XP, level 1.
+
 **Names, and what the app does with them (v1.48.30).** `attributes` and `skills` match a name the way the bag
 does: case and spacing aside, `Strength` and `strength` are one stat and `Devour` twice is one skill, and a
 `remove` finds the entry it means whatever the capitalisation in the reply was. What still splits an entry is a
@@ -468,7 +478,7 @@ what not to do, each of which has been seen in a real card:
   `{{rpg.xp}}`, `{{rpg.next}}`, `{{rpg.toNext}}`, `{{rpg.rule}}` — expanded per request, empty when tracking
   is off.
 * **do not name a field the parser does not know** (`xpToNext`, `rpgStatus`, `rpgAward`, `xpBase`, `xpBank`,
-  `declined`): unknown fields are dropped silently, and in prose they are just words.
+  `skillRule`, `declined`): unknown fields are dropped silently, and in prose they are just words.
 * **do not add a “do not repeat yourself” paragraph** to fight a loop; that order is already in the request in
   stronger form, and repeating it is not what fails.
 * **name items consistently**, for the reason above, and nothing else about inventory is the card's business.
