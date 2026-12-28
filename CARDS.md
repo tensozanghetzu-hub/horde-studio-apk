@@ -243,6 +243,23 @@ not set them. A card with ranks, thresholds or a skill tree should reach for
 before it writes a number anywhere else: that section is the whole list of what the app
 will track for you, and what it will refuse to take from you.
 
+Three more optional fields in the same namespace give the **default curves** and **rank
+names** for the RPG sheet: `level_curve` (the **Level curve**) and `skill_curve` (the
+**Skill curve**), plus `skill_ranks` (the **Skill ranks**). The curves use the sheet's own grammar —
+`100`, `100 x1.5`, a table like `10,20,40,80,160`, and `max:20` on the level curve — and
+each is at most **80 characters**. A skill curve may end with `cap:N` (for example
+`10,20,40,80,160 cap:6`): rank N is then the true top of every skill, its XP stops at the
+total the curve costs to reach rank N, and no skill can pass it. `skill_ranks` is an
+optional comma list of labels from rank 1 up, like `E,D,C,B,A,S` (at most **80
+characters**), so the sheet shows `D` and the XP into that rank instead of `Lv 2`. The list
+names the ranks and never changes the arithmetic. At import the app keeps all three on the
+character; every chat started from that character opens its RPG sheet on those curves and
+ranks (tracking stays off until the player saves the sheet). The player can edit all three
+fields in the sheet like any other value, and an edit stays with that chat. An absent or
+unreadable value is ignored and today's default stands (`manual` for the level curve, 100
+XP per level for skills, no rank letters), and existing chats are never changed. The older
+top-level `hs_rpg.level_curve` key is still read by nothing.
+
 The four per-character switches next to them — placement, prompt source, compat
 mode, scan window — are not all the same kind of thing, and the app treats them
 differently on purpose. Three of them decide **how the card's own content is laid
@@ -259,13 +276,17 @@ the card keep the whole text up to the storage bound below.
 
 The app keeps one **player-owned RPG ledger per chat** (`⋮ → RPG status`): a level, an XP total, a
 curve, an attribute map, three lists, and a history of what was approved. A card cannot create it,
-seed it, or edit it — no card field is read into it, and a card that wants levels has to earn them
-through replies the player approves. That goes for keys that look official, too: a card
-carrying `hs_rpg.level_curve` is read by nothing — the name lives in one engine comment and in
-no code path, yet cards do arrive holding it — so the curve written there does nothing while the
-card's own arithmetic keeps talking. Say the number in `creator_notes` for the player to copy into
-the sheet, and leave the dead key in the card rather than fighting it: an unread field is
-harmless, an unread field a fixer rewrote is not.
+seed it, or edit it — no card field is read into a running chat, and a card that wants levels has to
+earn them through replies the player approves. The one thing a card may set is the pair of default
+curves and rank names described under [Instructions a card leaves for this app](#instructions-a-card-leaves-for-this-app)
+(`extensions.horde_studio.level_curve` and `skill_curve`, plus `skill_ranks` for rank
+letters): they fill a new chat's sheet, and the player can edit all of them there. A skill
+curve may carry `cap:N` to make rank N the true top; rank letters are labels only. Keys
+that only look official are still unread: a card carrying the older
+top-level `hs_rpg.level_curve` finds it read by nothing, so the curve written there does nothing
+while the card's own arithmetic keeps talking. Put the curves in the two supported fields, and
+leave a dead key in the card rather than fighting it: an unread field is harmless, an unread
+field a fixer rewrote is not.
 
 Everything below is the whole interface between a card and that
 ledger: one tag in a reply, one authoring field, and a set of bounds the app enforces by truncating
@@ -275,8 +296,9 @@ or refusing rather than by trusting.
 (heading: `Story progression`, ≤ **600 characters** into the prompt, 4000 stored) is where a card
 describes what a level *means* and what is worth XP in this world: "crossing a Threshold is worth a
 rank, and nothing less; a rank bought in the Guild is permanent; a failed Rite costs the rank it
-was trying to buy". The curve, the per-turn cap and the level number are **not** yours to set — the
-player picks them per chat, and the app already puts them in the model's head:
+was trying to buy". The curve, the per-turn cap and the level number are **not** yours to set here —
+the player picks them per chat (or opens a chat from the defaults in `level_curve` and
+`skill_curve`), and the app already puts them in the model's head:
 
 > `Level 3 needs 225 XP to advance; the next threshold is 475 total, so 70 to go. Curve: 100 XP per
 > level, each one ×1.5 the last. The level and its threshold are computed by the app: never state, set
@@ -434,7 +456,8 @@ refused to carry out.
 
 **Skills carry their own XP and level (v1.48.65).** A `skills` line names a skill; a `skill_xp` line moves that skill
 by itself, with `key` naming the skill and `value` an integer. The app turns that XP into a level with the chat's
-skill curve (the sheet's **Skill curve**, 100 XP per level unless the player changes it), and puts the derived level
+skill curve (the sheet's **Skill curve**, 100 XP per level unless the player changes it or the card gave a
+`skill_curve` default), and puts the derived level
 and next threshold in the block the model reads — so the model proposes the XP and never a skill level. A negative
 `add` lowers the skill and stops at 0; an `add` on a name the list does not hold yet creates it at that XP. Deleting
 or rerolling the reply takes the skill XP back with it, and Undo in the progress log reverses one approved change.
@@ -465,8 +488,9 @@ player's sheet is the same notation, read the same way: three hand-typed lines o
 same cap enforced, the same counting and the same approval flow as one that does. So the contract is a list of
 what not to do, each of which has been seen in a real card:
 
-* **do not set the curve, the cap or the level** — `progression` describes what a level *means*; the numbers
-  come from the player's sheet and are re-read every turn. `hs_rpg.level_curve` and any key like it is read
+* **do not set the curve, the cap or the level in prose** — `progression` describes what a level *means*; the numbers
+  come from the player's sheet and are re-read every turn. A card may give the default curves through
+  `extensions.horde_studio.level_curve` and `skill_curve`; `hs_rpg.level_curve` and any key like it is still read
   by nothing.
 * **do not write an example block** into `post_history_instructions`: the app appends the one worked example
   that matches its own reader, and a second in a different shape is a second authority.

@@ -1713,19 +1713,27 @@
     return Math.max(min === undefined ? 1 : min, Math.min(max === undefined ? RPG_COST_MAX : max, n));
   }
 
-  /* One grammar, one place it comes from: the RPG sheet on the chat. A card cannot
-     set a curve — there is no `hs_rpg.level_curve`, no `extensions` key, nothing in this
-     file reads a rule off a card, and saying otherwise here is how an author ends up
-     writing the number into the card, watching it do nothing, and trusting the card's own
-     arithmetic instead (v1.48.10, measured on a fixer's card that carried exactly that key).
-     What a card *can* do is tell the player what to type, which is what `creator_notes` is
-     for. The grammar, because it is the same one the sheet parses:
+  /* One grammar, one place it comes from: the RPG sheet on the chat. A chat's rule
+     is typed there; the app never reads a rule off a card into a running chat. A
+     card may only give the two DEFAULTS for a new chat — `extensions.horde_studio.
+     level_curve` and `skill_curve`, read at import and chat start through
+     `rpgCardCurves` below — and that chat's sheet shows them like any value the
+     player typed. The player edits them there, and the edit stays with the chat.
+     The older top-level `hs_rpg.level_curve` is still read by nothing (v1.48.10,
+     measured on a fixer's card that carried exactly that key): an unread field does
+     nothing while the card's own arithmetic keeps talking. The grammar, because it
+     is the same one the sheet parses:
 
         manual          the player keeps the level and the target by hand
         100             linear, 100 XP per level
         100 x1.5        geometric, 100 for the first step and each one 50 % more
         100,150,300     a table of steps, repeating the last once it runs out
         max:20          cap one turn at 20 XP (works on its own or after a curve)
+
+     The skill curve has one more token, `cap:N` at the end: rank N is the true
+     top of every skill, and its XP stops at the total the curve costs to reach
+     that rank. The main level curve keeps its own grammar; a `cap:` typed there
+     is unreadable like any other word it does not know.
      Anything unreadable is `manual`, because a silent default to "the maths is
      yours" is how a ledger ends up inventing levels. */
   function rpgRule(raw) {
@@ -1804,14 +1812,54 @@
     if (r.curve === 'linear') body = String(r.step || 100);
     else if (r.curve === 'geometric') body = (r.base || 100) + ' x' + (r.growth > 1 ? r.growth : 1);
     else if (r.curve === 'table') body = (r.steps || []).join(',');
-    return r.max > 0 ? (body === 'manual' ? 'max:' + r.max : body + ' max:' + r.max) : body;
+    if (r.max > 0) body = (body === 'manual' ? 'max:' + r.max : body + ' max:' + r.max);
+    if (r.cap > 0 && body !== 'manual') body += ' cap:' + r.cap;
+    return body;
   }
 
   function rpgRuleText(rule) {
     if (!rule || rule.curve === 'manual') return 'manual';
-    if (rule.curve === 'linear') return rule.step + ' XP per level';
-    if (rule.curve === 'geometric') return rule.base + ' XP per level, each one ×' + (rule.growth > 1 ? rule.growth : 1) + ' the last';
-    return 'steps of ' + (rule.steps || []).slice(0, 8).join(', ') + ((rule.steps || []).length > 8 ? '…' : '') + ' (the last repeats)';
+    var base;
+    if (rule.curve === 'linear') base = rule.step + ' XP per level';
+    else if (rule.curve === 'geometric') base = rule.base + ' XP per level, each one ×' + (rule.growth > 1 ? rule.growth : 1) + ' the last';
+    else base = 'steps of ' + (rule.steps || []).slice(0, 8).join(', ') + ((rule.steps || []).length > 8 ? '…' : '') +
+      (rule.cap > 0 ? '' : ' (the last repeats)');
+    if (rule.cap > 0) {
+      var top = rpgCapXp(rule);
+      base += ' · top at rank ' + rule.cap + (top === null ? '' : ' (' + top + ' XP)');
+    }
+    return base;
+  }
+
+  /* v1.48.66: the ceiling a skill curve may name. `cap:N` says rank N is the top:
+     no skill can pass it, its XP stops at the total the curve costs to reach it,
+     and there is no next threshold there. The main level curve never carries it. */
+  function rpgCapXp(rule) {
+    if (!rule || !rule.cap || rule.cap < 1) return null;
+    var total = 0;
+    for (var lv = 1; lv < rule.cap; lv++) {
+      total += rpgCost(lv, rule);
+      if (total >= RPG_COST_MAX) return RPG_COST_MAX;
+    }
+    return total;
+  }
+
+  /* Rank labels are display only: a comma list from rank 1 up, like E,D,C,B,A,S.
+     Up to 12 labels, each up to 12 characters, kept in the player's own case. */
+  function rpgSkillRanks(raw) {
+    var list = Array.isArray(raw) ? raw : String(raw === undefined || raw === null ? '' : raw).split(',');
+    var out = [];
+    list.forEach(function (x) {
+      var t = String(x === undefined || x === null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 12);
+      if (!t) return;
+      if (out.some(function (y) { return y.toLowerCase() === t.toLowerCase(); })) return;
+      if (out.length < 12) out.push(t);
+    });
+    return out;
+  }
+
+  function rpgSkillRanksInput(v) {
+    return rpgSkillRanks(v).join(',');
   }
 
   /* Each skill keeps its own XP and its own level. One skill curve per chat, in
@@ -1819,25 +1867,119 @@
      write path. `manual` is not a skill state: a skill level is always derived
      from the skill XP, so an unreadable or manual rule falls back to 100 XP per
      level. */
-  function rpgSkillRule(raw) {
-    var r = rpgRule(raw === undefined || raw === null || String(raw).trim() === '' ? '100' : raw);
-    if (!r || r.curve === 'manual') r = rpgRule('100');
-    if (r.max) { r = Object.assign({}, r, { max: 0 }); r.text = rpgRuleText(r); }
+  function rpgSkillRuleParse(raw) {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      var base = rpgRule(raw);
+      if (!base || base.curve === 'manual') return null;
+      var obj = Object.assign({}, base, { max: 0 });
+      var objCap = rpgInt(raw.cap, 0, 0, 100);
+      if (objCap > 0) obj.cap = objCap;
+      obj.text = rpgRuleText(obj);
+      return obj;
+    }
+    var text = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!text) return null;
+    var cap = 0;
+    var capped = text.match(/(?:^|\s)cap[:=]?(\d+)(?:\s|$)/i);
+    if (capped) {
+      cap = rpgInt(capped[1], 0, 0, 100);
+      text = text.replace(capped[0], ' ').trim();
+    }
+    var r = rpgRule(text);
+    if (!r || r.curve === 'manual') return null;
+    r = Object.assign({}, r, { max: 0 });
+    if (cap > 0) r.cap = cap;
+    r.text = rpgRuleText(r);
     return r;
+  }
+
+  function rpgSkillRule(raw) {
+    var r = rpgSkillRuleParse(raw === undefined || raw === null || String(raw).trim() === '' ? '100' : raw);
+    if (!r) r = rpgRule('100');
+    return r;
+  }
+
+  /* A card may give the default curves for a new chat: `level_curve` for the main
+     Level curve and `skill_curve` for the Skill curve, in the same grammar as the
+     two sheet fields and under the same 80-character limit as their inputs. Only
+     a curve the app can read is taken: `manual` is not a skill curve and is no
+     level curve either unless it carries a per-turn cap, an unreadable value is
+     ignored, and the value is kept in the shape the sheet prints back so a save
+     never rewrites it into something else. The player still owns both fields on
+     every chat: these fill a new chat's sheet, and an edit there stays with that
+     chat. */
+  function rpgCurveDefault(raw, skill) {
+    var text = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!text || text.length > 80) return '';
+    if (skill) {
+      var sr = rpgSkillRuleParse(text);
+      return sr ? rpgRuleInput(sr) : '';
+    }
+    var r = rpgRule(text);
+    if (r.curve === 'manual' && !r.max) return '';
+    return rpgRuleInput(r);
+  }
+
+  /* `extensions.horde_studio.skill_ranks`: a comma list of rank labels, at most
+     80 characters. Absent or unreadable is no list. */
+  function rpgCardRanks(raw) {
+    var text = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!text || text.length > 80) return '';
+    return rpgSkillRanksInput(text);
+  }
+
+  /* `extensions.horde_studio.level_curve` / `skill_curve` / `skill_ranks` as
+     `{ level, skill[, ranks] }`. Either curve may be empty: absent or invalid
+     keeps today's default (`manual` for the main curve, 100 XP per level for
+     skills, no rank letters). `ranks` is present only when the card gave a list. */
+  function rpgCardCurves(raw) {
+    var o = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    var out = { level: rpgCurveDefault(o.level_curve, false), skill: rpgCurveDefault(o.skill_curve, true) };
+    var ranks = rpgCardRanks(o.skill_ranks);
+    if (ranks) out.ranks = ranks;
+    return out;
+  }
+
+  /* The status a new chat starts with when its card gave defaults: tracking is
+     still off, and the sheet shows the card's curves and ranks until the player
+     saves it (or starts tracking). */
+  function rpgCurveStatus(curves) {
+    var c = (curves && typeof curves === 'object') ? curves : {};
+    var level = rpgCurveDefault(c.level, false);
+    var skill = rpgCurveDefault(c.skill, true);
+    var ranks = rpgCardRanks(c.ranks);
+    if (!level && !skill && !ranks) return null;
+    var out = { enabled: false, rule: level || 'manual', skillRule: skill || '100' };
+    if (ranks) out.skillRanks = ranks;
+    return out;
   }
 
   /* One skill at one XP total: the derived level, the next threshold and the
      bar fill. The sheet, the prompt and the quick rows all read this. */
-  function rpgSkillInfo(xp, rule) {
+  function rpgSkillInfo(xp, rule, ranks) {
     var r = rule && rule.curve ? rule : rpgSkillRule(rule);
+    var topXp = rpgCapXp(r);
     var total = Math.max(0, Math.floor(Number(xp) || 0));
+    if (topXp !== null && total > topXp) total = topXp;
+    var list = rpgSkillRanks(ranks);
+    var rankAt = function (lv) {
+      var i = Math.floor(Number(lv)) - 1;
+      return (i >= 0 && i < list.length) ? list[i] : '';
+    };
+    if (topXp !== null && total >= topXp) {
+      var capLevel = String(r.cap || 1);
+      return { level: capLevel, xp: total, nextAt: null, toNext: 0, cost: 0, pct: 100,
+        rank: rankAt(capLevel), atTop: true, topXp: topXp, cap: r.cap || 0 };
+    }
     var st = rpgStanding(total, r);
     var nextAt = st.nextAt == null ? null : st.nextAt;
     var cost = st.cost || 1;
     var toNext = st.toNext == null ? 0 : st.toNext;
     var start = nextAt == null ? 0 : Math.max(0, nextAt - cost);
     var pct = nextAt ? Math.max(0, Math.min(100, Math.round((total - start) / Math.max(1, nextAt - start) * 100))) : 0;
-    return { level: st.level == null ? '1' : String(st.level), xp: total, nextAt: nextAt, toNext: toNext, cost: cost, pct: pct };
+    var level = st.level == null ? '1' : String(st.level);
+    return { level: level, xp: total, nextAt: nextAt, toNext: toNext, cost: cost, pct: pct,
+      rank: rankAt(level), atTop: false, topXp: topXp, cap: r.cap || 0 };
   }
 
   /* XP needed to advance FROM a 1-based level. */
@@ -1996,12 +2138,14 @@
     });
     var skillsChanged = false;
     var skillNote = '';
+    var ledgerTop = rpgCapXp(rpgSkillRule(status.skillRule));
     var nextSkills = status.skills.map(function (sk) {
       var k = rpgNameKey(sk.name);
       if (skSum[k] === undefined) return sk;
       var sfloor = (sk.xpBase === null || sk.xpBase === undefined) ? skFirst[k] : sk.xpBase;
       if (sfloor === null || sfloor === undefined) return sk;
       var want = Math.max(0, sfloor + skSum[k]);
+      if (ledgerTop !== null && want > ledgerTop) want = ledgerTop;
       if (want === sk.xp) return sk;
       skillsChanged = true;
       skillNote += (skillNote ? '; ' : '') + sk.name + ': the log says ' + want + ' XP, the ledger said ' + sk.xp;
@@ -2084,14 +2228,16 @@
       lim.toNext = Math.max(0, status.xpToNext - status.xp);
     }
     var srule = rpgSkillRule(status.skillRule);
+    var rankList = rpgSkillRanks(status.skillRanks);
     var skillView = status.skills.map(function (sk) {
-      var si = rpgSkillInfo(sk.xp, srule);
-      return { name: sk.name, level: si.level, xp: sk.xp, nextAt: si.nextAt, toNext: si.toNext, cost: si.cost, pct: si.pct };
+      var si = rpgSkillInfo(sk.xp, srule, rankList);
+      return { name: sk.name, rank: si.rank, level: si.level, xp: sk.xp, nextAt: si.nextAt, toNext: si.toNext,
+        cost: si.cost, pct: si.pct, atTop: si.atTop, topXp: si.topXp };
     });
     var view = { status: status, rule: rule, standing: standing, limits: lim,
       curve: rule.curve !== 'manual', level: status.level, xp: status.xp, bank: status.xpBank || 0,
       toNext: lim.toNext, nextAt: lim.nextAt, refused: status.declined || [],
-      text: rpgRuleText(rule), skillRule: srule, skills: skillView };
+      text: rpgRuleText(rule), skillRule: srule, skillRanks: rankList, skills: skillView };
     return view;
   }
 
@@ -2113,7 +2259,7 @@
      and two chats with the same character can run on different systems. */
   function rpgStatusDefaults() {
     return { enabled: true, level: '1', xp: 0, xpBase: null, xpToNext: null, xpBank: 0, rule: 'manual',
-      skillRule: '100', declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
+      skillRule: '100', skillRanks: '', declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
       autoApprove: false };
   }
 
@@ -2140,6 +2286,7 @@
     var rule = rpgRule(out.rule);
     var srule = rpgSkillRule(out.skillRule);
     out.skillRule = srule;
+    out.skillRanks = rpgSkillRanksInput(out.skillRanks);
     /* manual-with-no-cap is the plain string, so an untouched ledger stays small
        and an old backup reads the same as it wrote; manual-WITH-a-cap has to keep
        the object, or the one rule the player asked for would be deleted on save. */
@@ -2187,6 +2334,7 @@
        level is re-derived from the skill XP on every normalize, like the main
        level is from the main XP. */
     var skillSeen = {};
+    var topSkill = rpgCapXp(srule);
     out.skills = (Array.isArray(out.skills) ? out.skills : []).map(function (x) {
       var name = '', xp = 0, base = null;
       if (typeof x === 'string') name = x;
@@ -2197,7 +2345,7 @@
       if (skillSeen[nk]) return null;
       skillSeen[nk] = true;
       var n = Math.floor(Number(xp));
-      n = isFinite(n) ? Math.max(0, Math.min(1000000000, n)) : 0;
+      n = isFinite(n) ? Math.max(0, Math.min(topSkill === null ? 1000000000 : topSkill, n)) : 0;
       var b = Number(base);
       var xb = (base === '' || base === undefined || base === null || !isFinite(b)) ? null
         : Math.max(-1000000000, Math.min(1000000000, Math.floor(b)));
@@ -2361,6 +2509,7 @@
     var rule0 = rpgRule(before.rule);
     var lim = rpgLimits(rule0, rule0.curve === 'manual' ? 0
       : (rpgStanding(Math.max(0, Math.floor(Number(before.xp) || 0)), rule0).cost || 0));
+    var skillTopA = rpgCapXp(rpgSkillRule(before.skillRule));
     /* A refusal writes nothing but the record of itself. The label is built from
        the very changes the player said no to, so what the model is told not to
        offer again is exactly what was offered — and so is `o.reason`, the deed the
@@ -2492,20 +2641,36 @@
           if (rpgNameKey(skl[si].name) === skKey) { skIdx = si; break; }
         }
         var sv = Math.floor(Number(c.value) || 0);
+        var skStop = skillTopA === null ? null : skillTopA;
         if (c.op === 'add') {
           if (skIdx === -1) {
             if (sv < 0) dropped.push(rpgChangeLabel(c) + ' — the ledger holds no such skill, so nothing was lowered');
-            else skl.push({ name: String(c.key || '').trim().slice(0, 240), xp: sv, xpBase: 0 });
+            else {
+              var startXp = sv;
+              if (skStop !== null && startXp > skStop) {
+                dropped.push(rpgChangeLabel(c) + ' — ' + String(c.key || '').trim() + ' stops at the top of the skill curve (' + skStop + ' XP), so ' + (startXp - skStop) + ' XP was not applied');
+                startXp = skStop;
+              }
+              skl.push({ name: String(c.key || '').trim().slice(0, 240), xp: startXp, xpBase: 0 });
+            }
           } else {
             var curS = skl[skIdx];
             var oldXp = Math.max(0, Math.floor(Number(curS.xp) || 0));
             var newXp = Math.max(0, oldXp + sv);
+            if (skStop !== null && newXp > skStop) {
+              dropped.push(rpgChangeLabel(c) + ' — ' + (curS.name || c.key) + ' stops at the top of the skill curve (' + skStop + ' XP), so ' + (newXp - skStop) + ' XP was not applied');
+              newXp = skStop;
+            }
             var patS = Object.assign({}, curS, { xp: newXp });
             if (newXp !== oldXp && (curS.xpBase === null || curS.xpBase === undefined)) patS.xpBase = oldXp;
             skl[skIdx] = patS;
           }
         } else {
           var setXp = Math.max(0, sv);
+          if (skStop !== null && setXp > skStop) {
+            dropped.push(rpgChangeLabel(c) + ' — ' + String((skIdx !== -1 && skl[skIdx].name) || c.key || 'that skill') + ' stops at the top of the skill curve (' + skStop + ' XP), so the total is ' + skStop);
+            setXp = skStop;
+          }
           if (skIdx === -1) skl.push({ name: String(c.key || '').trim().slice(0, 240), xp: setXp, xpBase: 0 });
           else {
             var curT = skl[skIdx];
@@ -3105,8 +3270,20 @@
     var approved = rpgApprovedLine(rows);
     if (approved) lines.push(approved);
     if (st.attributes && Object.keys(st.attributes).length) lines.push('Attributes: ' + JSON.stringify(st.attributes));
-    if (v.skills && v.skills.length) lines.push('Skills: ' + JSON.stringify(v.skills.map(function (s) { return { name: s.name, level: s.level, xp: s.xp, nextAt: s.nextAt, toNext: s.toNext }; })) + '. Skill curve: ' + rpgRuleText(v.skillRule) + '; the app works out every skill level and its next threshold from the skill XP, so never state, set or restate a skill level.');
-    else if (st.suggestionsEnabled !== false) lines.push('Skills: empty — no skill is recorded yet; a skill fills only from a change the player approves. Skill curve: ' + rpgRuleText(v.skillRule) + '; every skill level and its next threshold come from the skill XP.');
+    var rankWords = (v.skillRanks && v.skillRanks.length) ? true : false;
+    var skillShown = function (s) {
+      var o = { name: s.name };
+      if (s.rank) o.rank = s.rank;
+      o.level = s.level; o.xp = s.xp; o.nextAt = s.nextAt; o.toNext = s.toNext;
+      if (s.atTop) o.top = true;
+      return o;
+    };
+    if (v.skills && v.skills.length) lines.push('Skills: ' + JSON.stringify(v.skills.map(skillShown)) + '. Skill curve: ' + rpgRuleText(v.skillRule) + (rankWords
+      ? '; the app works out every skill rank and its next threshold from the skill XP, so you may name a skill by the rank letter shown here, and never state, set or restate a rank or skill level.'
+      : '; the app works out every skill level and its next threshold from the skill XP, so never state, set or restate a skill level.'));
+    else if (st.suggestionsEnabled !== false) lines.push('Skills: empty — no skill is recorded yet; a skill fills only from a change the player approves. Skill curve: ' + rpgRuleText(v.skillRule) + (rankWords
+      ? '; every skill rank and its next threshold come from the skill XP.'
+      : '; every skill level and its next threshold come from the skill XP.'));
     if (Array.isArray(st.inventory) && st.inventory.length) lines.push('Inventory: ' + JSON.stringify(st.inventory));
     /* v1.48.40: a device chat ran 55 rows, 9 blocks and 9 proposals of exactly one change
        each, while its prose handed the player rusty daggers, cracked stones, an iron keyring
@@ -6460,7 +6637,9 @@
        ceiling the app enforces are the same read of the same object. */
     rpgRule: rpgRule, rpgRuleText: rpgRuleText, rpgCost: rpgCost, rpgStanding: rpgStanding,
     rpgLimits: rpgLimits, rpgView: rpgView, rpgProgress: rpgProgress, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
-    rpgSkillRule: rpgSkillRule, rpgSkillInfo: rpgSkillInfo, rpgNameKey: rpgNameKey,
+    rpgSkillRule: rpgSkillRule, rpgSkillRuleParse: rpgSkillRuleParse, rpgSkillInfo: rpgSkillInfo, rpgNameKey: rpgNameKey,
+    rpgCapXp: rpgCapXp, rpgSkillRanks: rpgSkillRanks, rpgSkillRanksInput: rpgSkillRanksInput, rpgCardRanks: rpgCardRanks,
+    rpgCurveDefault: rpgCurveDefault, rpgCardCurves: rpgCardCurves, rpgCurveStatus: rpgCurveStatus,
     rpgAwardList: rpgAwardList, rpgAwardSum: rpgAwardSum, rpgAwardIn: rpgAwardIn, rpgLedger: rpgLedger,
     rpgAwardOf: rpgAwardOf, rpgAwardText: rpgAwardText,
     rpgApprovedLine: rpgApprovedLine,

@@ -43,7 +43,7 @@
     return t.charAt(0) === '{' || t.charAt(0) === '[';
   }
 
-  var VERSION = '1.48.65';
+  var VERSION = '1.48.66';
 
   var PRESETS = {
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keyRequired: true, note: 'One key, hundreds of models. Best default for phones.' },
@@ -275,6 +275,11 @@
           systemPromptAsked: '', cardAsked: null,
           loreCompat: false, loreScanTurns: 0, loreBookScan: 0, loreBookBudget: 0,
           directives: { agency: '', style: '', canon: '', progression: '', stages: '', priority: '' },
+          /* v1.48.66: a card's default RPG curves and rank names
+             (`extensions.horde_studio.level_curve` / `skill_curve` /
+             `skill_ranks`), or null. Fills each new chat's sheet; the player
+             edits them per chat, never here. */
+          rpgCurves: null,
           personaSplit: false, descText: '', persText: '',
           temperature: null, maxTokens: null,
           lorebook: [], expressionPortraits: [], vh: (global.VH ? VH.defaults() : null),
@@ -411,6 +416,16 @@
 
     /* ---------------- sessions ---------------- */
     newSession: function (charId, title) {
+      /* A card may give default curves and rank names (`extensions.horde_studio.
+         level_curve`, `skill_curve` and `skill_ranks`). A chat started from it
+         opens its RPG sheet on those defaults, with tracking still off until the
+         player saves the sheet; an edit in that sheet stays with that chat. */
+      var seed = null;
+      try {
+        var ch = (this.characters || []).find(function (c) { return c.id === charId; });
+        var cur = ch ? Store.characterRpgCurves(ch) : null;
+        seed = (cur && typeof API !== 'undefined' && API.rpgCurveStatus) ? API.rpgCurveStatus(cur) : null;
+      } catch (err) { seed = null; }
       return {
         id: UI.uid('s'), charId: charId, title: title || 'New chat',
         personaId: (this.settings && this.settings.activePersona) || '',
@@ -439,8 +454,9 @@
         /* per-chat generation overrides (temperature/maxTokens) and a style
            note, set from Chat settings; null means "like the character". */
         overrides: null,
-        /* Optional player RPG ledger, scoped to this transcript and shared across its group speakers. */
-        rpgStatus: null,
+        /* Optional player RPG ledger, scoped to this transcript and shared across its group speakers.
+           A card's default curves, when it gave any, seed the sheet (tracking off). */
+        rpgStatus: seed,
         /* Generic continuity state is opt-in and isolated to this conversation. */
         continuity: { enabled: false, stage: '', location: '', time: '', participants: [], knowledge: [], events: [] },
         /* auto-title bookkeeping: once we named it for you, a manual rename
@@ -873,6 +889,36 @@
           directives: Object.assign({}, dirs)
         }
       };
+    },
+    /* Two curves a card may give as defaults for new chats
+       (`extensions.horde_studio.level_curve` and `skill_curve`). Read once at
+       import; an absent or unreadable value is no default, and today's
+       behaviour stays. The per-chat sheet is where the player edits them. */
+    cardRpgCurves: function (data, card) {
+      if (typeof API === 'undefined' || !API || !API.rpgCardCurves) return null;
+      var cur = API.rpgCardCurves(Store.hordeBlock(data, card));
+      return (cur.level || cur.skill || cur.ranks) ? cur : null;
+    },
+    /* Curves for a character starting a new chat. A character imported before
+       the fields existed carries no `rpgCurves`, so its preserved card copy is
+       read as the fallback: the card's defaults still reach the sheet. */
+    characterRpgCurves: function (c) {
+      if (!c || typeof API === 'undefined' || !API || !API.rpgCardCurves) return null;
+      if (c.rpgCurves && typeof c.rpgCurves === 'object') {
+        var own = API.rpgCardCurves({ level_curve: c.rpgCurves.level, skill_curve: c.rpgCurves.skill, skill_ranks: c.rpgCurves.ranks });
+        if (own.level || own.skill || own.ranks) return own;
+      }
+      var s = c.cardSource;
+      if (!s || typeof s !== 'object') return null;
+      var body = (s.body && typeof s.body === 'object' && s.body.extensions && typeof s.body.extensions === 'object')
+        ? s.body.extensions : {};
+      var top = (s.top && typeof s.top === 'object' && s.top.extensions && typeof s.top.extensions === 'object')
+        ? s.top.extensions : {};
+      /* `data` wins over the top level, the same rule the importer uses. */
+      var hx = Object.assign({}, Store.hordeBlock(null, { extensions: top }),
+        Store.hordeBlock({ extensions: body }, null));
+      var cur = API.rpgCardCurves(hx);
+      return (cur.level || cur.skill || cur.ranks) ? cur : null;
     },
     /* `extensions.horde_studio` as the card wrote it, from whichever of the three
        places a card may keep its extensions. Never edited in place. */
@@ -1333,6 +1379,7 @@
           descText: String(data.description || ''), persText: String(data.personality || ''),
           personaSplit: false,
           directives: ch.directives,
+          rpgCurves: Store.cardRpgCurves(data, card),
           loreCompat: ch.compat, loreScanTurns: ch.scan,
           loreBookScan: lim.scan, loreBookBudget: lim.budget,
           tags: data.tags || [], systemPrompt: '', temperature: null, maxTokens: null,
@@ -1377,6 +1424,7 @@
         descText: String(data.description || ''), persText: String(data.personality || ''),
         personaSplit: false,
         directives: ch.directives,
+        rpgCurves: Store.cardRpgCurves(data, card),
         loreCompat: ch.compat, loreScanTurns: ch.scan,
         loreBookScan: lim.scan, loreBookBudget: lim.budget,
         tags: data.tags || [], systemPrompt: '', temperature: null, maxTokens: null,

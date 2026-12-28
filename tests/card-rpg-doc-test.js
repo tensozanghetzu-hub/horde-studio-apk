@@ -210,7 +210,7 @@ ok('the section says the transcript carries the ledger, and what that shows',
 ok('one class, and the doc says it is on purpose',
   !/tracks|multiclass/i.test(Object.keys(API.rpgStatusDefaults()).join(' ')) && /One class, on purpose/.test(section));
 same('the ledger is the documented set of keys', Object.keys(API.rpgStatusDefaults()).sort().join(' '),
-  'attributes autoApprove declined enabled inventory level notes rule skillRule skills suggestionsEnabled xp xpBank xpBase xpToNext');
+  'attributes autoApprove declined enabled inventory level notes rule skillRanks skillRule skills suggestionsEnabled xp xpBank xpBase xpToNext');
 
 console.log('\nlevel under a curve, level under manual — as the Kept-when column claims');
 var curved = API.rpgApplyUpdate({ enabled: true, xp: 0, rule: '100' }, [{ field: 'level', op: 'set', value: 'Archmage' }], { at: 3 });
@@ -221,21 +221,33 @@ same('manual keeps the string the model wrote', manual.status.level, 'Archmage')
 same('and neither one moves the target by itself', manual.status.xpToNext, null);
 
 
-console.log('\na card cannot carry a curve, and the doc says so by name');
+console.log('\nthe legacy key is still dead, and the supported curve fields are named');
 /* v1.48.11: the Solo Leveling card arrived holding `hs_rpg.level_curve`, and a comment
    in api.js implied the app read it. It does not, and a player who trusts the key ends up
    with a card that does its own arithmetic while the sheet sits at 0 XP. CARDS.md is the
-   file an author is pointed at, so the dead key has to be named there, not just ruled out. */
+   file an author is pointed at, so the dead key has to be named there, not just ruled out.
+   v1.48.66: a card may give the two default curves through `extensions.horde_studio`
+   (`level_curve`, `skill_curve`); the doc names those and says what they do. */
 var curveSec = section;
 ok('the ledger section names the key a card may already carry',
   curveSec.indexOf('hs_rpg.level_curve') !== -1, 'no hs_rpg.level_curve');
 ok('…and says plainly that nothing reads it',
   /hs_rpg\.level_curve`?[^.]{0,160}(read by nothing|does nothing|no code path)/s.test(curveSec),
   'the claim is missing');
-ok('…and tells the author where the number goes instead',
-  /creator_notes/.test(curveSec.slice(curveSec.indexOf('hs_rpg.level_curve') - 200,
-    curveSec.indexOf('hs_rpg.level_curve') + 600)),
-  'no redirect to creator_notes');
+ok('…and names the two supported default-curve fields instead',
+  curveSec.indexOf('extensions.horde_studio.level_curve') !== -1 &&
+  /extensions\.horde_studio\.level_curve`? and `skill_curve`/.test(curveSec),
+  'no redirect to the supported fields');
+ok('…and says where a new chat gets them — its sheet, where the player can edit them',
+  /new chat's sheet/.test(curveSec) && /player can edit/.test(curveSec),
+  'no sheet/editable wording');
+var cardsFlat = fs.readFileSync(path.join(ROOT, 'CARDS.md'), 'utf8').replace(/\s+/g, ' ');
+ok('the instructions section documents both fields and their 80-character bound',
+  /`level_curve` \(the \*\*Level curve\*\*\) and `skill_curve` \(the \*\*Skill curve\*\*\)/.test(cardsFlat) &&
+  /at most \*\*80 characters\*\*/.test(cardsFlat), 'the field docs are missing');
+ok('the instructions section documents the skill cap and the rank list',
+  /`skill_ranks` \(the \*\*Skill ranks\*\*\)/.test(cardsFlat) && /`cap:N`/.test(cardsFlat) &&
+  /`E,D,C,B,A,S`/.test(cardsFlat), 'cap or skill_ranks missing from the instructions');
 var relNotes = fs.readFileSync(path.join(ROOT, 'RELEASE-NOTES.md'), 'utf8');
 console.log('\nthe export path the docs name is a path the app has');
 var viewsSrc = fs.readFileSync(path.join(JS, 'views.js'), 'utf8');

@@ -1043,8 +1043,16 @@
   /* ---------------- sessions / chat ---------------- */
   App.newChat = function (charId, title) {
     var s = Store.newSession(charId, title);
-    return Store.putSession(s).then(function () {
-      return Promise.resolve(Store.getCharacter(charId));
+    return Promise.resolve(Store.getCharacter(charId)).then(function (c) {
+      /* The card's default RPG curves, read off the character itself: it may be
+         a card imported a moment ago and not yet in the memory list newSession
+         could see. The sheet opens on them; the player edits them there. */
+      if (!s.rpgStatus && c && Store.characterRpgCurves) {
+        var cur = Store.characterRpgCurves(c);
+        var seed = (cur && API.rpgCurveStatus) ? API.rpgCurveStatus(cur) : null;
+        if (seed) s.rpgStatus = seed;
+      }
+      return Store.putSession(s).then(function () { return c; });
     }).then(function (c) {
       var greeting = API.macros(c.greeting || '', c, Store.settings);
       /* v1.39.13 - multi-intro cards: every first message the card brought
@@ -2502,9 +2510,14 @@
       };
       var oldS = pickSk(before), newS = pickSk(after);
       if (!oldS && !newS) return '';
-      if (!oldS) return ' (new · Lv ' + newS.level + ' · ' + newS.xp + ' XP)';
+      var skNameOf = function (st, sk) {
+        var inf = API.rpgSkillInfo ? API.rpgSkillInfo(sk.xp, st.skillRule, st.skillRanks) : null;
+        return (inf && inf.rank) ? inf.rank : ('Lv ' + sk.level);
+      };
+      if (!oldS) return ' (new · ' + skNameOf(after, newS) + ' · ' + newS.xp + ' XP)';
       if (oldS.xp === newS.xp && oldS.level === newS.level) return '';
-      return ' (' + oldS.xp + ' → ' + newS.xp + ' XP' + (oldS.level !== newS.level ? ' · Lv ' + oldS.level + ' → Lv ' + newS.level : '') + ')';
+      var oldN = skNameOf(before, oldS), newN = skNameOf(after, newS);
+      return ' (' + oldS.xp + ' → ' + newS.xp + ' XP' + (oldN !== newN ? ' · ' + oldN + ' → ' + newN : '') + ')';
     }
     if (change.field === 'attributes') {
       var want = String(change.key || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2636,16 +2649,25 @@
     return rows.join('');
   }
 
-  /* One row per skill: its derived level, a small progress bar, its XP against
-     the next threshold, and − / + steps that move it by 10 XP. */
-  function rpgQuickSkillsHtml(entries, skillRule) {
+  /* One row per skill: its derived rank (or level when no rank list is set), a
+     small progress bar, its XP into that rank, and − / + steps of 10 XP. */
+  function rpgQuickSkillsHtml(entries, skillRule, ranks) {
     var rows = [];
     (entries || []).forEach(function (e, i) {
-      var info = API.rpgSkillInfo ? API.rpgSkillInfo(e.xp, skillRule) : { level: '1', xp: e.xp, nextAt: null, pct: 0 };
+      var info = API.rpgSkillInfo ? API.rpgSkillInfo(e.xp, skillRule, ranks) : { level: '1', xp: e.xp, nextAt: null, pct: 0 };
+      var badge, progress;
+      if (info.rank) {
+        badge = esc(info.rank);
+        progress = info.atTop ? (info.xp + '/' + info.xp)
+          : ((info.xp - Math.max(0, info.nextAt - info.cost)) + '/' + info.cost);
+      } else {
+        badge = 'Lv ' + esc(info.level);
+        progress = info.xp + '/' + (info.nextAt == null ? '\u2014' : info.nextAt);
+      }
       rows.push('<div class="rpg-quick-row rpg-skill-row"><span class="rpg-quick-name">' + esc(e.name) +
-        ' <em>Lv ' + esc(info.level) + '</em></span>' +
+        ' <em>' + badge + '</em></span>' +
         '<span class="rpg-quick-bar"><i style="width:' + info.pct + '%"></i></span>' +
-        '<b>' + info.xp + '/' + (info.nextAt == null ? '\u2014' : info.nextAt) + '</b>' +
+        '<b>' + progress + '</b>' +
         '<button type="button" class="rpg-step" data-rpg-qs="' + i + '" data-d="-1" aria-label="Lower ' + esc(e.name) + ' by 10 XP">\u2212</button>' +
         '<button type="button" class="rpg-step" data-rpg-qs="' + i + '" data-d="1" aria-label="Raise ' + esc(e.name) + ' by 10 XP">+</button></div>');
     });
@@ -2660,11 +2682,12 @@
     var taInv = body.querySelector('#rpg-inventory');
     var taSkills = body.querySelector('#rpg-skills');
     var skRuleInput = body.querySelector('#rpg-skill-rule');
+    var skRanksInput = body.querySelector('#rpg-skill-ranks');
     if (!attrsWrap && !invWrap && !skillsWrap) return null;
     function redraw() {
       if (attrsWrap) attrsWrap.innerHTML = rpgQuickAttrsHtml(parseRpgAttributes(taAttrs ? taAttrs.value : ''));
       if (invWrap) invWrap.innerHTML = rpgQuickInvHtml(rpgLines(taInv ? taInv.value : ''));
-      if (skillsWrap) skillsWrap.innerHTML = rpgQuickSkillsHtml(parseRpgSkills(taSkills ? taSkills.value : ''), skRuleInput ? skRuleInput.value : '100');
+      if (skillsWrap) skillsWrap.innerHTML = rpgQuickSkillsHtml(parseRpgSkills(taSkills ? taSkills.value : ''), skRuleInput ? skRuleInput.value : '100', skRanksInput ? skRanksInput.value : '');
       bind();
     }
     function done() {
@@ -2728,6 +2751,7 @@
     }
     bind();
     if (skRuleInput) skRuleInput.oninput = function () { redraw(); };
+    if (skRanksInput) skRanksInput.oninput = function () { redraw(); };
     return { redraw: redraw };
   }
 
@@ -2962,7 +2986,7 @@
       var progHtml = rpgProgressHtml(v);
       var quickAttrs = rpgQuickAttrsHtml(current.attributes);
       var quickInv = rpgQuickInvHtml(current.inventory);
-      var quickSkills = rpgQuickSkillsHtml(current.skills, v.skillRule);
+      var quickSkills = rpgQuickSkillsHtml(current.skills, v.skillRule, current.skillRanks);
       var hudOn = (Store.settings || {}).rpgHud !== false;
       var statusActions = [{ label: 'Cancel', cls: 'ghost', value: null }];
       if (wasEnabled) statusActions.push(
@@ -2990,7 +3014,8 @@
               ? '<div class="field"><label>Next level</label><input type="text" value="' + esc(v.limits.toNext + ' more XP (at ' + v.limits.nextAt + ' total)') + '" readonly></div>'
               : '<div class="field"><label>XP target for next level (optional)</label><input id="rpg-next" type="number" min="0" step="1" value="' + (current.xpToNext == null ? '' : current.xpToNext) + '"></div>') +
             '<div class="field"><label>Level curve <span class="hint">manual, a step like 100, a growing one like 100 x1.5, or steps like 100,150,300 — add "max:20" to cap one turn</span></label><input id="rpg-rule" type="text" maxlength="80" value="' + esc(ruleText) + '">' + ruleSay + '</div>' +
-            '<div class="field"><label>Skill curve <span class="hint">XP for one skill level, like 100 or 100 x1.5</span></label><input id="rpg-skill-rule" type="text" maxlength="80" value="' + esc(API.rpgRuleInput(v.skillRule)) + '"><div class="hint">' + esc(v.skillRule.text) + ' · every skill level and its next threshold come from this curve, not from the AI.</div></div>' +
+            '<div class="field"><label>Skill curve <span class="hint">XP for one skill rank, like 100 or 100 x1.5, or steps like 10,20,40,80,160 — add "cap:6" to stop at rank 6</span></label><input id="rpg-skill-rule" type="text" maxlength="80" value="' + esc(API.rpgRuleInput(v.skillRule)) + '"><div class="hint">' + esc(v.skillRule.text) + ' · every skill rank and its next threshold come from this curve, not from the AI.</div></div>' +
+            '<div class="field"><label>Skill ranks <span class="hint">optional comma list, like E,D,C,B,A,S — rank 1 first</span></label><input id="rpg-skill-ranks" type="text" maxlength="80" value="' + esc(API.rpgSkillRanksInput ? API.rpgSkillRanksInput(current.skillRanks) : current.skillRanks) + '"><div class="hint">Rank letters are names only; the skill curve still sets each rank and its XP. Leave empty to show levels as Lv 1, Lv 2.</div></div>' +
             refusedLine +
           '</div>' + logHtml +
           (wasEnabled ? '<div class="group"><div class="group-title">Check the sheet</div>' +
@@ -3004,7 +3029,7 @@
             '<div class="field"><label>Attributes <span class="hint">one per line, `Name: value` · up to 40 · a name matches whatever its case is</span></label>' +
               (quickAttrs ? '<div id="rpg-quick-attrs" class="rpg-quick">' + quickAttrs + '</div><div class="hint">Tap − or + to move a stat by one.</div>' : '') +
               '<textarea id="rpg-attributes" class="tall" placeholder="Strength: 8\nAgility: 6">' + esc(rpgAttributesText(current.attributes)) + '</textarea></div>' +
-            '<div class="field"><label>Skills <span class="hint">one per line, `Name: 120 XP` · up to 80 · level comes from the skill curve</span></label>' +
+            '<div class="field"><label>Skills <span class="hint">one per line, `Name: 120 XP` · up to 80 · rank comes from the skill curve</span></label>' +
               (quickSkills ? '<div id="rpg-quick-skills" class="rpg-quick">' + quickSkills + '</div><div class="hint">Tap − or + to move a skill by 10 XP.</div>' : '') +
               '<input type="search" class="rpg-search" id="rpg-search-skills" placeholder="Find in skills" aria-label="Find in skills">' +
               '<div class="hint rpg-search-out" id="rpg-search-skills-out"></div>' +
@@ -3151,6 +3176,7 @@
           xpBase: ledger.awards ? (Math.max(0, Math.floor(Number(result.xp) || 0)) - ledger.sum) : null,
           rule: result.rule,
           skillRule: result.skillRule,
+          skillRanks: result.skillRanks,
           attributes: parseRpgAttributes(result.attributes),
           skills: skillsSaved, inventory: rpgLines(result.inventory), notes: rpgLines(result.notes),
           declined: current.declined, suggestionsEnabled: !!result.suggestionsEnabled,
@@ -3178,6 +3204,7 @@
       xpBank: (body.querySelector('#rpg-bank') || {}).value,
       rule: body.querySelector('#rpg-rule').value,
       skillRule: body.querySelector('#rpg-skill-rule').value,
+      skillRanks: (body.querySelector('#rpg-skill-ranks') || {}).value,
       attributes: body.querySelector('#rpg-attributes').value,
       skills: body.querySelector('#rpg-skills').value,
       inventory: body.querySelector('#rpg-inventory').value,
@@ -3328,7 +3355,7 @@
           '<div class="hint">Nothing changes unless you choose Apply. The fictional characters will not be told about this bookkeeping unless the story establishes they know.</div>' +
           (v.curve ? '<div class="hint">Level and target come from your curve (' + esc(v.text) + (v.limits.max ? ', at most ' + v.limits.max + ' XP per turn' : '') + '), not from the model.</div>' : '') +
           ((proposal.changes || []).some(function (c) { return c && c.field === 'skill_xp'; })
-            ? '<div class="hint">Skill levels and their thresholds come from your skill curve (' + esc(API.rpgRuleText(v.skillRule)) + '), not from the model.</div>' : '') +
+            ? '<div class="hint">Skill levels and their thresholds come from your skill curve (' + esc(API.rpgRuleText(v.skillRule)) + '), not from the model.' + (v.skillRanks && v.skillRanks.length ? ' Rank letters: ' + esc(v.skillRanks.join(', ')) + '.' : '') + '</div>' : '') +
           '<div class="hint" id="rpg-review-after">' + esc(rpgReviewAfterText(after)) + '</div>' +
           '<div class="hint" id="rpg-review-log">' + (after.award ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.' : 'Nothing in this moves XP or skill XP, so there is nothing to log.') + '</div>' +
           '<div class="hint" id="rpg-review-drop">' + (after.dropped && after.dropped.length ? 'What the ledger will not take from this update: ' + esc(after.dropped.join('; ')) : '') + '</div>' +
@@ -3842,8 +3869,8 @@
       (v.limits.max ? ' \u00b7 at most ' + v.limits.max + ' XP a turn' : '') +
       (v.bank ? ' \u00b7 ' + v.bank + ' XP held by the cap, paying out on later turns' : '')];
     if (v.skills && v.skills.length) lines.push('Skills: ' + v.skills.map(function (s) {
-      return s.name + ' Lv ' + s.level + ' (' + s.xp + ' XP)';
-    }).join(', ') + ' \u00b7 skill curve ' + API.rpgRuleText(v.skillRule));
+      return s.name + ' ' + (s.rank ? s.rank : 'Lv ' + s.level) + ' (' + s.xp + ' XP)';
+    }).join(', ') + ' \u00b7 skill curve ' + API.rpgRuleText(v.skillRule) + (v.skillRanks && v.skillRanks.length ? ' \u00b7 ranks ' + v.skillRanks.join(',') : ''));
     lines.push(notes.awards + ' approved change' + (notes.awards === 1 ? '' : 's') + ' logged on replies' +
       (ledger.floor === null ? '' : ' \u00b7 your own ' + ledger.floor + ' XP, then ' +
         (ledger.sum >= 0 ? '+' : '') + ledger.sum + ' from the log') +

@@ -1,5 +1,29 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.66 — built
+
+**RPG cards give the default curves and rank names for the sheet; skill curves get a true
+top and rank labels.** A card may set `extensions.horde_studio.level_curve`,
+`skill_curve` and `skill_ranks` (for example `100 x1.5`, `10,20,40,80,160 cap:6` and
+`E,D,C,B,A,S`), each at most 80 characters. `Store.cardRpgCurves` reads them at import onto
+the character as `rpgCurves` (both branches of `cardToCharacter`); `Store.characterRpgCurves`
+also falls back to the preserved card copy, so a character imported before this release gives
+a new chat the same defaults. `API.rpgCardCurves` validates the values and `API.rpgCurveStatus`
+builds the new chat's `rpgStatus` seed (`enabled: false`, with the card's curves and
+`skillRanks`) in `Store.newSession` and `App.newChat`. The sheet opens on those values with
+tracking still off; the player edits the three fields there as usual and the edit stays with
+that chat. Absent or unreadable values keep today's defaults (`manual`; 100 XP per level; no
+rank letters), existing chats never change, and the legacy top-level `hs_rpg.level_curve` is
+still ignored. On the skill curve only, `cap:N` (`API.rpgSkillRuleParse`, `API.rpgCapXp`)
+makes rank N the top: `rpgNormalize`, `rpgApplyUpdate` and `rpgLedger` clamp skill XP to the
+top total and say what they cut. `API.rpgSkillRanks` keeps up to 12 labels of 12 characters;
+`rpgSkillInfo`/`rpgView` add `rank`, `atTop` and `topXp`, and the sheet rows, review preview,
+prompt and export show the rank letter and the XP into that rank (the model may name a shown
+rank but never set one). `CARDS.md` documents the three fields and the cap. New
+`tests/rpg-skill-ranks-test.js`; the sheet and save path are tested in
+`tests/rpg-progression-test.js`; `tests/card-rpg-curves-test.js` and
+`tests/card-rpg-doc-test.js` cover the card fields and doc claims. Full sweep green.
+
 ## v1.48.65 — built
 
 **RPG skills carry their own XP and level.** Each skill in the RPG status sheet now keeps

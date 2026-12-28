@@ -1,3 +1,16 @@
+## v1.48.66 — built
+
+**RPG cards can give the default curves, and skills can have rank labels and a true top.**
+A card may set a default Level curve, a default Skill curve and a default Skill ranks list
+for new chats. A chat started from that character opens its RPG sheet on those values,
+with tracking still off, and you can edit them in the sheet as usual — an edit stays with
+that chat. A skill curve can end in `cap:N` (for example `10,20,40,80,160 cap:6`): rank N
+is then the true top, and a skill's XP stops at the total the curve costs to reach it. A
+comma list like `E,D,C,B,A,S` shows rank letters and the XP into that rank instead of `Lv`
+numbers in the sheet, the review and the export; the model may name a rank letter the app
+shows but cannot set one. An unreadable value is ignored and the old defaults stay;
+existing chats do not change. **Settings → App updates → Check for update.**
+
 ## v1.48.65 — built
 
 **Skills in the RPG status tracker now have levels and XP.** Each skill keeps its own XP.

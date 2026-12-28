@@ -848,6 +848,101 @@ function templateSection() {
   });
 }
 
+function cardCurveSection() {
+  console.log('\ncard default curves: a new chat opens on them, and the player edits them');
+  var probe = world({});
+  var seed = probe.API.rpgCurveStatus({ level: '100 x1.5', skill: '10,20,40,80,160' });
+  ok('a chat seeded from card curves starts with tracking off',
+    seed && seed.enabled === false && seed.rule === '100 x1.5' && seed.skillRule === '10,20,40,80,160', JSON.stringify(seed));
+  var w = world({ status: seed });
+  w.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var sheet = w.seen.sheets[0];
+    var raw = sheet.opts.body;
+    ok('the sheet opens on the card\'s level curve',
+      /id="rpg-rule" type="text" maxlength="80" value="100 x1\.5"/.test(raw), find(/id="rpg-rule"[^>]*/, raw));
+    ok('and on the card\'s skill curve',
+      /id="rpg-skill-rule" type="text" maxlength="80" value="10,20,40,80,160"/.test(raw), find(/id="rpg-skill-rule"[^>]*/, raw));
+    ok('tracking is still off, so the button starts it',
+      (sheet.opts.actions || []).some(function (a) { return a.label === 'Save & start tracking'; }),
+      (sheet.opts.actions || []).map(function (a) { return a.label; }).join(', '));
+    return press(w, 0, 'Save & start tracking', {
+      'rpg-level': '1', 'rpg-xp': '0', 'rpg-rule': '100', 'rpg-skill-rule': '100',
+      'rpg-attributes': '', 'rpg-skills': '', 'rpg-inventory': '', 'rpg-notes': '', 'rpg-suggestions': { on: true }
+    });
+  }).then(function () {
+    var saved = w.seen.put[0] && w.seen.put[0].rpgStatus;
+    ok('the player\'s edit to both curves is what gets saved', saved && saved.enabled === true &&
+      saved.rule && saved.rule.curve === 'linear' && saved.rule.step === 100 &&
+      saved.skillRule && saved.skillRule.curve === 'linear' && saved.skillRule.step === 100,
+      JSON.stringify(saved && { rule: saved.rule, skillRule: saved.skillRule }));
+    var w2 = world({ status: seed });
+    w2.App.rpgStatusSheet('s1');
+    return tickAll().then(function () {
+      var raw2 = w2.seen.sheets[0].opts.body;
+      ok('a second chat from the same card still opens on the card\'s defaults',
+        /id="rpg-rule"[^>]*value="100 x1\.5"/.test(raw2) && /id="rpg-skill-rule"[^>]*value="10,20,40,80,160"/.test(raw2),
+        find(/id="rpg-rule"[^>]*/, raw2) + ' | ' + find(/id="rpg-skill-rule"[^>]*/, raw2));
+    });
+  });
+}
+
+function skillRankSection() {
+  console.log('\nskill ranks: the sheet shows a rank letter and the cap holds on save');
+  var TABLE = '10,20,40,80,160 cap:6', RANKS = 'E,D,C,B,A,S';
+  var w = world({
+    status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', skillRule: TABLE, skillRanks: RANKS,
+      attributes: {}, skills: [{ name: 'Tracking', xp: 12 }, { name: 'Climbing', xp: 500 }], inventory: [], notes: [],
+      declined: [], suggestionsEnabled: true }
+  });
+  w.App.rpgStatusSheet('s1');
+  return tickAll().then(function () {
+    var raw = w.seen.sheets[0].opts.body, body = textOf(raw);
+    ok('the sheet shows the skill curve with its cap', /id="rpg-skill-rule"[^>]*value="10,20,40,80,160 cap:6"/.test(raw),
+      find(/id="rpg-skill-rule"[^>]*/, raw));
+    ok('the sheet shows the rank list', /id="rpg-skill-ranks"[^>]*value="E,D,C,B,A,S"/.test(raw),
+      find(/id="rpg-skill-ranks"[^>]*/, raw));
+    ok('the curve hint names the top rank and its XP', /top at rank 6 \(310 XP\)/.test(body),
+      find(/steps of 10[^<]{0,80}/, body));
+    ok('each skill shows its rank letter and the XP into that rank',
+      /Tracking <em>D<\/em>/.test(raw) && /<b>2\/20<\/b>/.test(raw), find(/rpg-skill-row[\s\S]{0,220}/, raw));
+    ok('a skill at the top shows its top rank with a full bar',
+      /Climbing <em>S<\/em>/.test(raw) && /<b>310\/310<\/b>/.test(raw) && /width:100%/.test(raw),
+      find(/Climbing[\s\S]{0,160}/, raw));
+    ok('no Lv label is shown on a row while rank letters are set', !/<em>Lv /.test(raw), find(/<em>Lv [^<]*<\/em>/, raw));
+    return press(w, 0, 'Save status', {
+      'rpg-level': '1', 'rpg-xp': '0', 'rpg-next': '100', 'rpg-rule': 'manual',
+      'rpg-skill-rule': '100 cap:2', 'rpg-skill-ranks': 'Novice, Expert',
+      'rpg-attributes': '', 'rpg-skills': 'Tracking: 250 XP', 'rpg-inventory': '', 'rpg-notes': '',
+      'rpg-suggestions': { on: true }
+    });
+  }).then(function () {
+    var st = w.seen.put[w.seen.put.length - 1] && w.seen.put[w.seen.put.length - 1].rpgStatus;
+    ok('saving stores the edited rank list', st && st.skillRanks === 'Novice,Expert', JSON.stringify(st && st.skillRanks));
+    ok('saving stores the capped skill curve', st && st.skillRule && st.skillRule.cap === 2 && st.skillRule.step === 100,
+      JSON.stringify(st && st.skillRule));
+    ok('the saved skill stops at the cap total', st && st.skills[0].xp === 100 && st.skills[0].level === '2',
+      JSON.stringify(st && st.skills));
+    /* The review shows rank letters when the status carries a list. */
+    var w2 = world({
+      status: { enabled: true, level: '1', xp: 0, xpToNext: 100, rule: 'manual', skillRule: TABLE, skillRanks: RANKS,
+        attributes: {}, skills: [{ name: 'Tracking', xp: 8, xpBase: null }], inventory: [], notes: [],
+        declined: [], suggestionsEnabled: true },
+      proposal: { state: 'pending', reason: 'Practice.', changes: [
+        { field: 'skill_xp', op: 'add', key: 'Tracking', value: 4 }
+      ] }
+    });
+    w2.App.reviewRpgStatusProposal(w2.message);
+    return tickAll().then(function () {
+      var raw = w2.seen.sheets[0].opts.body, body = textOf(raw);
+      ok('the review shows the rank change, not a Lv change', /\(8 → 12 XP · E → D\)/.test(body),
+        find(/\(8 → 12[^)]*\)/, body));
+      ok('the review names the rank letters it uses', /Rank letters: E, D, C, B, A, S/.test(body),
+        find(/Skill levels[^<]{0,160}/, body));
+    });
+  });
+}
+
 function searchSection() {
   console.log('\nlist search: a find box shows the matching lines without editing the box');
   var skBox = node({ value: '' }), skOut = node();
@@ -875,7 +970,7 @@ function searchSection() {
   });
 }
 
-Promise.resolve().then(sheetSection).then(reviewSection).then(pickSection).then(quickSection).then(skillSection).then(skillReviewSection).then(undoSection).then(checkSection).then(autoSection).then(templateSection).then(searchSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
+Promise.resolve().then(sheetSection).then(reviewSection).then(pickSection).then(quickSection).then(skillSection).then(skillReviewSection).then(undoSection).then(checkSection).then(autoSection).then(templateSection).then(cardCurveSection).then(skillRankSection).then(searchSection).then(refusalSection).then(logSection).then(menuSection).then(function () {
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);
 }).catch(function (e) {

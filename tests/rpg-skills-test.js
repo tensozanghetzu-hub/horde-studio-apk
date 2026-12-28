@@ -261,6 +261,6 @@ const appSrc = fs.readFileSync(path.join(root, 'horde-studio-mobile/js/app.js'),
 assert(appSrc.includes("body.querySelector('#rpg-skill-rule')"), 'the sheet collects the skill curve');
 assert(appSrc.includes('function parseRpgSkills('), 'the sheet parses skill lines');
 assert(appSrc.includes('function rpgQuickSkillsHtml('), 'the sheet draws the skill quick rows');
-assert(appSrc.includes('rpgQuickSkillsHtml(current.skills, v.skillRule)'), 'the sheet renders the skill rows');
+assert(appSrc.includes('rpgQuickSkillsHtml(current.skills, v.skillRule, current.skillRanks)'), 'the sheet renders the skill rows');
 
 console.log('rpg-skills-test: skill data, old-chat reading, skill curve, parser, apply, labels, log line, ledger reconciliation, undo and prompt pass');
