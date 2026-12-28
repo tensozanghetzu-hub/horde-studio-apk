@@ -902,6 +902,8 @@ function skillRankSection() {
       find(/id="rpg-skill-rule"[^>]*/, raw));
     ok('the sheet shows the rank list', /id="rpg-skill-ranks"[^>]*value="E,D,C,B,A,S"/.test(raw),
       find(/id="rpg-skill-ranks"[^>]*/, raw));
+    ok('the skill curve hint says max: is ignored there', /"max:" is ignored here/.test(body),
+      find(/Skill curve <span class="hint">[^<]*/, body));
     ok('the curve hint names the top rank and its XP', /top at rank 6 \(310 XP\)/.test(body),
       find(/steps of 10[^<]{0,80}/, body));
     ok('each skill shows its rank letter and the XP into that rank',

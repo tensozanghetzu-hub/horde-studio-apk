@@ -1,3 +1,10 @@
+## v1.48.67 — built
+
+**The Skill curve hint now says what it ignores.** The hint beside the Skill curve field in
+the RPG sheet now says that `max:` is ignored on the skill curve; use `cap:N` there to set
+a top rank. The app still ignores `max:` on the skill curve and the curve gains no per-turn
+cap. **Settings → App updates → Check for update.**
+
 ## v1.48.66 — built
 
 **RPG cards can give the default curves, and skills can have rank labels and a true top.**

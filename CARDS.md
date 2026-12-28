@@ -246,8 +246,8 @@ will track for you, and what it will refuse to take from you.
 Three more optional fields in the same namespace give the **default curves** and **rank
 names** for the RPG sheet: `level_curve` (the **Level curve**) and `skill_curve` (the
 **Skill curve**), plus `skill_ranks` (the **Skill ranks**). The curves use the sheet's own grammar —
-`100`, `100 x1.5`, a table like `10,20,40,80,160`, and `max:20` on the level curve — and
-each is at most **80 characters**. A skill curve may end with `cap:N` (for example
+`100`, `100 x1.5`, a table like `10,20,40,80,160`, and `max:20` on the level curve (`max:`
+is ignored on a skill curve; use `cap:N` there instead) — and each is at most **80 characters**. A skill curve may end with `cap:N` (for example
 `10,20,40,80,160 cap:6`): rank N is then the true top of every skill, its XP stops at the
 total the curve costs to reach rank N, and no skill can pass it. `skill_ranks` is an
 optional comma list of labels from rank 1 up, like `E,D,C,B,A,S` (at most **80

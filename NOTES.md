@@ -1,5 +1,15 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.67 — built
+
+**The Skill curve hint names `max:` as ignored.** The fixer's last item for v1.48.66 asked
+to accept `max:` on the skill curve or say in the hint that it is ignored. This release
+does the second: the Skill curve field hint in the RPG sheet now ends with `"max:" is
+ignored here`, and `CARDS.md` says the same for card authors. The parser does not change:
+`max:` stays ignored on a skill curve (`API.rpgSkillRule`, tested in
+`tests/rpg-skill-ranks-test.js`), and `cap:N` stays the only top token there.
+`tests/rpg-progression-test.js` checks the new hint text.
+
 ## v1.48.66 — built
 
 **RPG cards give the default curves and rank names for the sheet; skill curves get a true
