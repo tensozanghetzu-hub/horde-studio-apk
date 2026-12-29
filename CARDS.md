@@ -260,6 +260,12 @@ unreadable value is ignored and today's default stands (`manual` for the level c
 XP per level for skills, no rank letters), and existing chats are never changed. The older
 top-level `hs_rpg.level_curve` key is still read by nothing.
 
+The same three fields work in a `.png` card, because a PNG card carries its full JSON
+inside it (in a `ccv3` or `chara` text chunk). Put them in that embedded JSON under
+`extensions.horde_studio`, the same place as in a `.json` card. The app reads them on
+import the same way. A tool that re-saves the PNG without its text chunks drops them,
+along with the rest of the card, so keep the JSON embedded.
+
 The four per-character switches next to them — placement, prompt source, compat
 mode, scan window — are not all the same kind of thing, and the app treats them
 differently on purpose. Three of them decide **how the card's own content is laid
