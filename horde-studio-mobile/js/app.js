@@ -2519,6 +2519,36 @@
       var oldN = skNameOf(before, oldS), newN = skNameOf(after, newS);
       return ' (' + oldS.xp + ' → ' + newS.xp + ' XP' + (oldN !== newN ? ' · ' + oldN + ' → ' + newN : '') + ')';
     }
+    if (change.field === 'attribute_xp') {
+      var wantAx = String(change.key || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      var pickAx = function (st) {
+        var list = (st && st.attrXp) || [];
+        for (var i = 0; i < list.length; i++) {
+          if (String(list[i].name || '').replace(/\s+/g, ' ').trim().toLowerCase() === wantAx) return list[i];
+        }
+        return null;
+      };
+      var pickAv = function (st) {
+        var keys = Object.keys((st && st.attributes) || {});
+        for (var i = 0; i < keys.length; i++) {
+          if (String(keys[i]).replace(/\s+/g, ' ').trim().toLowerCase() === wantAx) return (st.attributes)[keys[i]];
+        }
+        return '';
+      };
+      var oldAx = pickAx(before), newAx = pickAx(after);
+      if (!oldAx && !newAx) return '';
+      var wasV = String(pickAv(before) || ''), nowV = String(pickAv(after) || '');
+      var lvlAx = function (st, e) {
+        if (!e) return '';
+        return (st.attrRule && st.attrRule.curve !== 'manual' && API.rpgSkillInfo)
+          ? String(API.rpgSkillInfo(e.xp, st.attrRule, '').level) : '';
+      };
+      if (!oldAx) return ' (' + nowV + ' · ' + newAx.xp + ' XP)';
+      if (oldAx.xp === newAx.xp && wasV === nowV) return '';
+      var ol = lvlAx(before, oldAx), nl = lvlAx(after, newAx);
+      return ' (' + (wasV !== nowV ? wasV + ' → ' + nowV + ' · ' : '') + newAx.xp + ' XP' +
+        (ol !== nl ? ' · level ' + ol + ' → ' + nl : '') + ')';
+    }
     if (change.field === 'attributes') {
       var want = String(change.key || '').replace(/\s+/g, ' ').trim().toLowerCase();
       var pick = function (attrs) {
@@ -2542,6 +2572,7 @@
     if (!change) return '';
     if (change.field === 'xp') return change.op === 'add' ? 'Add XP' : 'Set XP total';
     if (change.field === 'skill_xp') return (change.op === 'add' ? 'Add skill XP: ' : 'Set skill XP: ') + (change.key || '');
+    if (change.field === 'attribute_xp') return (change.op === 'add' ? 'Add training XP: ' : 'Set training XP: ') + (change.key || '');
     if (change.field === 'level') return 'Level';
     if (change.field === 'xpToNext') return 'Next-level XP target';
     if (change.field === 'attributes') {
@@ -2561,7 +2592,7 @@
   }
 
   function rpgChangeNumeric(change) {
-    return !!(change && (change.field === 'xp' || change.field === 'skill_xp' || (change.field === 'attributes' && change.op === 'add')));
+    return !!(change && (change.field === 'xp' || change.field === 'skill_xp' || change.field === 'attribute_xp' || (change.field === 'attributes' && change.op === 'add')));
   }
 
   /* One hint per review row, and the ledger line under the list. Both are built
@@ -3016,6 +3047,7 @@
             '<div class="field"><label>Level curve <span class="hint">manual, a step like 100, a growing one like 100 x1.5, or steps like 100,150,300 — add "max:20" to cap one turn</span></label><input id="rpg-rule" type="text" maxlength="80" value="' + esc(ruleText) + '">' + ruleSay + '</div>' +
             '<div class="field"><label>Skill curve <span class="hint">XP for one skill rank, like 100 or 100 x1.5, or steps like 10,20,40,80,160 — add "cap:6" to stop at rank 6; "max:" is ignored here</span></label><input id="rpg-skill-rule" type="text" maxlength="80" value="' + esc(API.rpgRuleInput(v.skillRule)) + '"><div class="hint">' + esc(v.skillRule.text) + ' · every skill rank and its next threshold come from this curve, not from the AI.</div></div>' +
             '<div class="field"><label>Skill ranks <span class="hint">optional comma list, like E,D,C,B,A,S — rank 1 first</span></label><input id="rpg-skill-ranks" type="text" maxlength="80" value="' + esc(API.rpgSkillRanksInput ? API.rpgSkillRanksInput(current.skillRanks) : current.skillRanks) + '"><div class="hint">Rank letters are names only; the skill curve still sets each rank and its XP. Leave empty to show levels as Lv 1, Lv 2.</div></div>' +
+            '<div class="field"><label>Attribute curve <span class="hint">training XP for one attribute point, like 100 or 100 x1.5, or steps like 10,20,40,80,160 — add "cap:6" to stop at 6; "manual" turns training off</span></label><input id="rpg-attr-rule" type="text" maxlength="80" value="' + esc(API.rpgRuleInput(v.attrRule)) + '"><div class="hint">' + esc(v.attrRule.curve === 'manual' ? 'manual — attributes change only by a proposal or your own edit' : v.attrRule.text + ' · training XP raises the attribute number when it crosses the curve; the AI proposes XP, never a new value') + '</div></div>' +
             refusedLine +
           '</div>' + logHtml +
           (wasEnabled ? '<div class="group"><div class="group-title">Check the sheet</div>' +
@@ -3028,6 +3060,7 @@
           '<div class="group"><div class="group-title">Character sheet</div>' +
             '<div class="field"><label>Attributes <span class="hint">one per line, `Name: value` · up to 40 · a name matches whatever its case is</span></label>' +
               (quickAttrs ? '<div id="rpg-quick-attrs" class="rpg-quick">' + quickAttrs + '</div><div class="hint">Tap − or + to move a stat by one.</div>' : '') +
+              (v.attrXp && v.attrXp.length ? '<div class="hint">Training progress: ' + esc(v.attrXp.map(function (a) { return a.name + ' ' + a.xp + '/' + (a.nextAt == null ? '—' : a.nextAt) + ' XP'; }).join(' · ')) + '</div>' : '') +
               '<textarea id="rpg-attributes" class="tall" placeholder="Strength: 8\nAgility: 6">' + esc(rpgAttributesText(current.attributes)) + '</textarea></div>' +
             '<div class="field"><label>Skills <span class="hint">one per line, `Name: 120 XP` · up to 80 · rank comes from the skill curve</span></label>' +
               (quickSkills ? '<div id="rpg-quick-skills" class="rpg-quick">' + quickSkills + '</div><div class="hint">Tap − or + to move a skill by 10 XP.</div>' : '') +
@@ -3159,6 +3192,25 @@
         });
         var cut = rpgClipped(result.attributes, 40) + rpgClipped(result.skills, 80) +
           rpgClipped(result.inventory, 80) + rpgClipped(result.notes, 80);
+        /* Typing an attribute's value is the player speaking. Keep its training
+           XP at the same level, but move the base so the typed number stands; if
+           the value is no longer a whole number, training stops for that one. */
+        var attrTyped = parseRpgAttributes(result.attributes);
+        var attrXpSaved = (current.attrXp || []).map(function (a) {
+          var wantAx = String(a.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+          var heldAx = null;
+          Object.keys(attrTyped).forEach(function (k) {
+            if (!heldAx && String(k).replace(/\s+/g, ' ').trim().toLowerCase() === wantAx) heldAx = k;
+          });
+          if (!heldAx) return null;
+          var tv = String(attrTyped[heldAx] || '').trim();
+          if (!/^[+-]?\d+$/.test(tv)) return null;
+          var lvAx = (v.attrRule && v.attrRule.curve !== 'manual' && API.rpgSkillInfo)
+            ? (Number(API.rpgSkillInfo(a.xp, v.attrRule, '').level) || 1) : 1;
+          var curV = String((current.attributes || {})[a.name] === undefined ? '' : (current.attributes || {})[a.name]).trim();
+          var baseAx = (tv === curV) ? a.base : Math.max(-1000000, Math.min(1000000, Number(tv) - (lvAx - 1)));
+          return { name: a.name, xp: a.xp, xpBase: a.xpBase === undefined ? null : a.xpBase, base: baseAx };
+        }).filter(Boolean);
         session.rpgStatus = API.rpgNormalize({
           enabled: true,
           level: result.level, xp: result.xp,
@@ -3177,6 +3229,8 @@
           rule: result.rule,
           skillRule: result.skillRule,
           skillRanks: result.skillRanks,
+          attrRule: result.attrRule,
+          attrXp: attrXpSaved,
           attributes: parseRpgAttributes(result.attributes),
           skills: skillsSaved, inventory: rpgLines(result.inventory), notes: rpgLines(result.notes),
           declined: current.declined, suggestionsEnabled: !!result.suggestionsEnabled,
@@ -3205,6 +3259,7 @@
       rule: body.querySelector('#rpg-rule').value,
       skillRule: body.querySelector('#rpg-skill-rule').value,
       skillRanks: (body.querySelector('#rpg-skill-ranks') || {}).value,
+      attrRule: (body.querySelector('#rpg-attr-rule') || {}).value,
       attributes: body.querySelector('#rpg-attributes').value,
       skills: body.querySelector('#rpg-skills').value,
       inventory: body.querySelector('#rpg-inventory').value,
@@ -3224,6 +3279,11 @@
       if (change.op === 'set') return (change.key || 'skill') + ' XP → ' + change.value;
       var skv = Number(change.value) || 0;
       return (change.key || 'skill') + ' ' + (skv >= 0 ? '+' : '−') + Math.abs(skv) + ' XP';
+    }
+    if (change.field === 'attribute_xp') {
+      if (change.op === 'set') return (change.key || 'attribute') + ' XP → ' + change.value;
+      var atv = Number(change.value) || 0;
+      return (change.key || 'attribute') + ' ' + (atv >= 0 ? '+' : '−') + Math.abs(atv) + ' XP';
     }
     if (change.field === 'level') return 'Level → ' + change.value;
     if (change.field === 'attributes') {
@@ -3356,6 +3416,8 @@
           (v.curve ? '<div class="hint">Level and target come from your curve (' + esc(v.text) + (v.limits.max ? ', at most ' + v.limits.max + ' XP per turn' : '') + '), not from the model.</div>' : '') +
           ((proposal.changes || []).some(function (c) { return c && c.field === 'skill_xp'; })
             ? '<div class="hint">Skill levels and their thresholds come from your skill curve (' + esc(API.rpgRuleText(v.skillRule)) + '), not from the model.' + (v.skillRanks && v.skillRanks.length ? ' Rank letters: ' + esc(v.skillRanks.join(', ')) + '.' : '') + '</div>' : '') +
+          ((proposal.changes || []).some(function (c) { return c && c.field === 'attribute_xp'; })
+            ? '<div class="hint">Attribute training thresholds come from your attribute curve (' + esc(API.rpgRuleText(v.attrRule)) + '), not from the model: the app raises the attribute number when its training XP crosses the curve.</div>' : '') +
           '<div class="hint" id="rpg-review-after">' + esc(rpgReviewAfterText(after)) + '</div>' +
           '<div class="hint" id="rpg-review-log">' + (after.award ? 'This is logged on the reply that earned it: reroll it, swipe past it or delete it and the change comes back off.' : 'Nothing in this moves XP or skill XP, so there is nothing to log.') + '</div>' +
           '<div class="hint" id="rpg-review-drop">' + (after.dropped && after.dropped.length ? 'What the ledger will not take from this update: ' + esc(after.dropped.join('; ')) : '') + '</div>' +
@@ -3470,6 +3532,9 @@
       if (removed) goneBits.push((removed >= 0 ? '+' : '') + removed + ' XP');
       (award && award.skills ? award.skills : []).forEach(function (sk) {
         goneBits.push(sk.name + ' ' + (sk.xp >= 0 ? '+' : '') + sk.xp + ' XP');
+      });
+      (award && award.attrs ? award.attrs : []).forEach(function (at) {
+        goneBits.push(at.name + ' ' + (at.xp >= 0 ? '+' : '') + at.xp + ' XP');
       });
       var goneText = goneBits.join(', ');
       var proposal = message.rpgStatusProposal || null;

@@ -1,5 +1,22 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.68 — built
+
+**Attributes can carry training XP, and cards can give the default Attribute curve.** A
+chat's RPG sheet has a new **Attribute curve** field (default `manual`, meaning no attribute
+training). A card may set `extensions.horde_studio.attribute_curve` (same grammar as the
+skill curve, including `cap:N`, at most 80 characters); each chat started from that
+character opens on it, with tracking still off, and an edit in the sheet stays with that
+chat. With a curve set, an AI proposal can move one attribute's training XP through the
+new `attribute_xp` field (add/set, key and integer value). The app computes the attribute's
+level from that XP and the curve, exactly as it does for skills, and raises the attribute's
+whole number when the level crosses a threshold; the model proposes the training XP, never
+a new attribute value. A word value, a missing attribute, or a chat with no attribute curve
+is refused where the player can read it. Training XP is logged on the reply that earned
+it, reconciled when a reply is deleted, and reversed by Undo. `CARDS.md` documents the new
+field and proposal row. New `tests/rpg-attributes-test.js`; `tests/card-rpg-doc-test.js`
+and `tests/card-rpg-curves-test.js` cover the doc and card field. Full sweep green.
+
 ## v1.48.67 — built
 
 **The Skill curve hint names `max:` as ignored.** The fixer's last item for v1.48.66 asked

@@ -243,24 +243,29 @@ not set them. A card with ranks, thresholds or a skill tree should reach for
 before it writes a number anywhere else: that section is the whole list of what the app
 will track for you, and what it will refuse to take from you.
 
-Three more optional fields in the same namespace give the **default curves** and **rank
-names** for the RPG sheet: `level_curve` (the **Level curve**) and `skill_curve` (the
-**Skill curve**), plus `skill_ranks` (the **Skill ranks**). The curves use the sheet's own grammar —
+Four optional fields in the same namespace give the **default curves** and **rank
+names** for the RPG sheet: `level_curve` (the **Level curve**), `skill_curve` (the
+**Skill curve**) and `attribute_curve` (the **Attribute curve**), plus `skill_ranks`
+(the **Skill ranks**). The curves use the sheet's own grammar —
 `100`, `100 x1.5`, a table like `10,20,40,80,160`, and `max:20` on the level curve (`max:`
 is ignored on a skill curve; use `cap:N` there instead) — and each is at most **80 characters**. A skill curve may end with `cap:N` (for example
 `10,20,40,80,160 cap:6`): rank N is then the true top of every skill, its XP stops at the
 total the curve costs to reach rank N, and no skill can pass it. `skill_ranks` is an
 optional comma list of labels from rank 1 up, like `E,D,C,B,A,S` (at most **80
 characters**), so the sheet shows `D` and the XP into that rank instead of `Lv 2`. The list
-names the ranks and never changes the arithmetic. At import the app keeps all three on the
+names the ranks and never changes the arithmetic. `attribute_curve` uses the same grammar
+as a skill curve and takes the same `cap:N` (an optional top rank for one attribute); it
+turns on **attribute training** for a new chat, described below. At import the app keeps
+all four on the
 character; every chat started from that character opens its RPG sheet on those curves and
-ranks (tracking stays off until the player saves the sheet). The player can edit all three
+ranks (tracking stays off until the player saves the sheet). The player can edit all four
 fields in the sheet like any other value, and an edit stays with that chat. An absent or
-unreadable value is ignored and today's default stands (`manual` for the level curve, 100
+unreadable value is ignored and today's default stands (`manual` for the level curve,
+`manual` for the attribute curve — no attribute training, 100
 XP per level for skills, no rank letters), and existing chats are never changed. The older
 top-level `hs_rpg.level_curve` key is still read by nothing.
 
-The same three fields work in a `.png` card, because a PNG card carries its full JSON
+The same fields work in a `.png` card, because a PNG card carries its full JSON
 inside it (in a `ccv3` or `chara` text chunk). Put them in that embedded JSON under
 `extensions.horde_studio`, the same place as in a `.json` card. The app reads them on
 import the same way. A tool that re-saves the PNG without its text chunks drops them,
@@ -285,8 +290,9 @@ curve, an attribute map, three lists, and a history of what was approved. A card
 seed it, or edit it — no card field is read into a running chat, and a card that wants levels has to
 earn them through replies the player approves. The one thing a card may set is the pair of default
 curves and rank names described under [Instructions a card leaves for this app](#instructions-a-card-leaves-for-this-app)
-(`extensions.horde_studio.level_curve` and `skill_curve`, plus `skill_ranks` for rank
-letters): they fill a new chat's sheet, and the player can edit all of them there. A skill
+(`extensions.horde_studio.level_curve`, `skill_curve` and `attribute_curve`, plus
+`skill_ranks` for rank letters): they fill a new chat's sheet, and the player can edit all
+of them there. A skill
 curve may carry `cap:N` to make rank N the true top; rank letters are labels only. Keys
 that only look official are still unread: a card carrying the older
 top-level `hs_rpg.level_curve` finds it read by nothing, so the curve written there does nothing
@@ -399,6 +405,7 @@ second time — nothing your instructions can outvote.
 | `attributes` | `set` · `add` · `remove` | `key` ≤ 48 chars, `value` ≤ 160 chars | always; `remove` needs only the key, and an over-long key or value is cut rather than dropped. `add` is the one op the app *arithmetic* for you: the value must be a whole number, and it is added to what the ledger holds under that name (11 with `add` 2 is `13`), written back to the name **as the ledger spells it**, because `attributes` names match on case and spacing alone since v1.48.30. Refused in the sheet, never guessed: no stat of that name held, a held value that is not a whole number, a change of zero, or a total past ±1000000 (which is applied as far as it fits and says so) |
 | `skills` | `add` · `remove` | string ≤ 240 chars | always; a name is held **once**, matched on case and spacing alone (v1.48.30), so `add` of a skill already counted is refused where the player can read it rather than swallowed, and `remove` of a name the list does not hold says so too. A new skill starts at 0 XP and level 1; its own progress is the `skill_xp` row below. ≤ 80 entries |
 | `skill_xp` | `add` · `set` | `key` (skill name) ≤ 240 chars, `value` integer, magnitude ≤ 1000000; `set` ≥ 0 | always; one skill's own XP, matched on case and spacing alone. `add` moves it (negative lowers it; the total never goes below 0), `set` writes the total. An `add` or `set` on a name not yet listed creates the skill there; a negative `add` on a skill nothing holds is refused where the player can read why. The app computes the skill's level and next threshold from this XP and the chat's **skill curve** (`skillRule`, 100 XP per level by default), so a skill level is never proposed. Logged on the reply that earned it and reversible with Undo |
+| `attribute_xp` | `add` · `set` | `key` (attribute name) ≤ 48 chars, `value` integer, magnitude ≤ 1000000; `set` ≥ 0 | only when the chat has an **attribute curve** set (otherwise refused) and the attribute holds a whole number; the ledger must already hold that attribute. One attribute's training XP, matched on case and spacing alone. `add` moves it (negative lowers it; the total never goes below 0; a negative `add` with no training XP held is refused), `set` writes the total. The app computes the attribute's level from this XP and the chat's attribute curve and writes the number as the base it had at 0 XP plus the level minus one, so a training XP change is how an attribute rises. Rejected in the sheet, never guessed: no attribute of that name, a word value, no training XP to lower, or a total past `cap:N`. Logged on the reply that earned it and reversible with Undo |
 | `inventory` | `add` · `remove` | string ≤ 240 chars, and it **counts**: a trailing `×N` (also `xN`, `*N`) is the quantity, a bare name is one | `add` raises the stack held under that name, `remove` spends N from it and clears the line at zero; a name the ledger does not hold is refused where the player can see it, and `×0` neither adds nor spends — it is refused, not rounded to one. The review sheet shows the remainder of every bag row before you tap (`→ 1 left in the bag`), because a bare name spending one of a stack has to be visible at the moment of the choice. ≤ 80 **lines**, whatever they count |
 | `notes` | `add` · `remove` | string ≤ 240 chars | string compared **exactly**, case and all, because a note is the player's own sentence and the app will not decide two spellings are one meaning; `add` of the same string twice is a no-op with no refusal, `remove` of a string not held likewise. ≤ 80 entries. The player sees this list as *Player notes* |
 | `level` | `set` | string ≤ 40 chars | parsed always, **applied only while the chat's curve is `manual`**; under a curve the review shows it as refused |
@@ -470,6 +477,22 @@ or rerolling the reply takes the skill XP back with it, and Undo in the progress
 The sheet writes each skill as `Name: 120 XP` and offers − / + steps of 10 XP; a chat or backup from before this
 change holds plain names, and each of those reads as a skill at 0 XP, level 1.
 
+**Attributes can carry training XP too (v1.48.68).** A card with only an attribute
+progression system gives the chat its default curve through
+`extensions.horde_studio.attribute_curve` (for example `100 x1.5`, or `10,20,40,80,160
+cap:6`). With a curve set, an `attribute_xp` line moves one attribute's training XP, the
+same way `skill_xp` moves a skill's, and the app computes the attribute's level from that
+XP and the curve. When the level rises, the attribute's whole number rises with it: the
+app stores the number the attribute had at 0 XP and writes `base + level - 1`, so the
+model proposes the training XP and never a new attribute value. A card whose rules say
+training raises a stat should state the amount of training XP in its own rules; the model
+proposes `attribute_xp` for it, the player approves, and the app works out the rise.
+Training needs the attribute to exist and to hold a whole number; a word value, a missing
+attribute, or a chat with no attribute curve is refused where the player can read it.
+The sheet writes the curve as **Attribute curve** and shows each trained attribute's XP
+against its next threshold; leave it on `manual` (the default, and what every older chat
+has) for no attribute training.
+
 **Names, and what the app does with them (v1.48.30).** `attributes` and `skills` match a name the way the bag
 does: case and spacing aside, `Strength` and `strength` are one stat and `Devour` twice is one skill, and a
 `remove` finds the entry it means whatever the capitalisation in the reply was. What still splits an entry is a
@@ -496,7 +519,7 @@ what not to do, each of which has been seen in a real card:
 
 * **do not set the curve, the cap or the level in prose** — `progression` describes what a level *means*; the numbers
   come from the player's sheet and are re-read every turn. A card may give the default curves through
-  `extensions.horde_studio.level_curve` and `skill_curve`; `hs_rpg.level_curve` and any key like it is still read
+  `extensions.horde_studio.level_curve`, `skill_curve` and `attribute_curve`; `hs_rpg.level_curve` and any key like it is still read
   by nothing.
 * **do not write an example block** into `post_history_instructions`: the app appends the one worked example
   that matches its own reader, and a second in a different shape is a second authority.

@@ -1514,6 +1514,12 @@
         if (skKey && isFinite(sn) && Math.floor(sn) === sn && Math.abs(sn) <= 1000000 && (op !== 'set' || sn >= 0)) {
           changes.push({ field: field, op: op, key: skKey, value: sn });
         }
+      } else if (field === 'attribute_xp' && (op === 'add' || op === 'set')) {
+        var atKey = String(c.key || '').trim().slice(0, 48);
+        var an = Number(value);
+        if (atKey && isFinite(an) && Math.floor(an) === an && Math.abs(an) <= 1000000 && (op !== 'set' || an >= 0)) {
+          changes.push({ field: field, op: op, key: atKey, value: an });
+        }
       } else if (['skills', 'inventory', 'notes'].indexOf(field) !== -1 && (op === 'add' || op === 'remove') && typeof value === 'string') {
         var item = value.trim().slice(0, 240);
         if (item) changes.push({ field: field, op: op, value: item });
@@ -1899,6 +1905,21 @@
     return r;
   }
 
+  /* v1.48.68: the attribute curve. Attributes are optional: `manual` (the
+     default) means no training progression and the sheet keeps the plain
+     `Name: value` rule. A curve turns on attribute training XP, in the same
+     grammar as the skill curve, including `cap:N`. An unreadable value is
+     `manual`, so a broken curve never invents attribute levels. */
+  function rpgAttrRule(raw) {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      var r = rpgSkillRuleParse(raw);
+      return r || rpgRule('manual');
+    }
+    var text = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!text || /^(manual|off|none)$/i.test(text)) return rpgRule('manual');
+    return rpgSkillRuleParse(text) || rpgRule('manual');
+  }
+
   /* A card may give the default curves for a new chat: `level_curve` for the main
      Level curve and `skill_curve` for the Skill curve, in the same grammar as the
      two sheet fields and under the same 80-character limit as their inputs. Only
@@ -1935,6 +1956,8 @@
   function rpgCardCurves(raw) {
     var o = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     var out = { level: rpgCurveDefault(o.level_curve, false), skill: rpgCurveDefault(o.skill_curve, true) };
+    var attr = rpgCurveDefault(o.attribute_curve, true);
+    if (attr) out.attr = attr;
     var ranks = rpgCardRanks(o.skill_ranks);
     if (ranks) out.ranks = ranks;
     return out;
@@ -1947,9 +1970,11 @@
     var c = (curves && typeof curves === 'object') ? curves : {};
     var level = rpgCurveDefault(c.level, false);
     var skill = rpgCurveDefault(c.skill, true);
+    var attr = rpgCurveDefault(c.attr, true);
     var ranks = rpgCardRanks(c.ranks);
-    if (!level && !skill && !ranks) return null;
+    if (!level && !skill && !attr && !ranks) return null;
     var out = { enabled: false, rule: level || 'manual', skillRule: skill || '100' };
+    if (attr) out.attrRule = attr;
     if (ranks) out.skillRanks = ranks;
     return out;
   }
@@ -2069,10 +2094,18 @@
       if (!nm || !isFinite(dx) || !dx) return;
       skills.push({ name: nm, xp: Math.max(-1000000, Math.min(1000000, dx)), from: Math.max(0, Math.floor(Number(s.from) || 0)) });
     });
+    var attrsA = [];
+    (Array.isArray(e.attrs) ? e.attrs : []).slice(0, 12).forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      var nm = String(s.name === undefined || s.name === null ? '' : s.name).replace(/\s+/g, ' ').trim().slice(0, 48);
+      var dx = Math.floor(Number(s.xp));
+      if (!nm || !isFinite(dx) || !dx) return;
+      attrsA.push({ name: nm, xp: Math.max(-1000000, Math.min(1000000, dx)), from: Math.max(0, Math.floor(Number(s.from) || 0)) });
+    });
     /* A row that carries nothing an award means — no XP, no recorded refusal, no
        reason, no skill XP — is a scratch field, not history: drop it rather than
        let it be counted and listed. */
-    if (!xp && !cut.length && !reason && !skills.length) return null;
+    if (!xp && !cut.length && !reason && !skills.length && !attrsA.length) return null;
     var out = {
       xp: Math.max(-1000000, Math.min(1000000, xp)),
       from: Math.max(0, Math.floor(Number(e.from) || 0)),
@@ -2083,6 +2116,7 @@
     };
     if (cut.length) out.cut = cut;
     if (skills.length) out.skills = skills;
+    if (attrsA.length) out.attrs = attrsA;
     return out;
   }
 
@@ -2151,10 +2185,36 @@
       skillNote += (skillNote ? '; ' : '') + sk.name + ': the log says ' + want + ' XP, the ledger said ' + sk.xp;
       return Object.assign({}, sk, { xp: want });
     });
-    if (!xpChanged && !skillsChanged) return out;
+    /* Attribute training XP is reconciled the same way, and the attribute's number
+       follows from its base plus the level the curve gives the reconciled XP. */
+    var atSum = {}, atFirst = {};
+    entries.forEach(function (e) {
+      (e.attrs || []).forEach(function (a) {
+        var k = rpgNameKey(a.name);
+        atSum[k] = (atSum[k] || 0) + a.xp;
+        if (atFirst[k] === undefined) atFirst[k] = a.from;
+      });
+    });
+    var attrsChanged = false;
+    var attrNote = '';
+    var attrTop = rpgCapXp(rpgAttrRule(status.attrRule));
+    var nextAttrXp = (status.attrXp || []).map(function (a) {
+      var k = rpgNameKey(a.name);
+      if (atSum[k] === undefined) return a;
+      var afloor = (a.xpBase === null || a.xpBase === undefined) ? atFirst[k] : a.xpBase;
+      if (afloor === null || afloor === undefined) return a;
+      var want = Math.max(0, afloor + atSum[k]);
+      if (attrTop !== null && want > attrTop) want = attrTop;
+      if (want === a.xp) return a;
+      attrsChanged = true;
+      attrNote += (attrNote ? '; ' : '') + a.name + ': the log says ' + want + ' XP, the ledger said ' + a.xp;
+      return Object.assign({}, a, { xp: want });
+    });
+    if (!xpChanged && !skillsChanged && !attrsChanged) return out;
     out.changed = true;
-    out.status = rpgNormalize(Object.assign({}, status, { xp: expected, skills: nextSkills }));
+    out.status = rpgNormalize(Object.assign({}, status, { xp: expected, skills: nextSkills, attrXp: nextAttrXp }));
     if (skillNote) out.note = (out.note ? out.note + '; ' : '') + skillNote;
+    if (attrNote) out.note = (out.note ? out.note + '; ' : '') + attrNote;
     return out;
   }
 
@@ -2175,7 +2235,16 @@
       var now = Math.max(0, Math.floor(Number(s.xp) || 0));
       if (now !== was) skAwards.push({ name: s.name, xp: now - was, from: was });
     });
-    if (to === from && !skAwards.length && !dropped.length && !o.reason) return null;
+    var atAwards = [];
+    ((after && after.attrXp) || []).forEach(function (a) {
+      var k = rpgNameKey(a.name);
+      var old = null;
+      ((before && before.attrXp) || []).forEach(function (b) { if (!old && rpgNameKey(b.name) === k) old = b; });
+      var was = old ? Math.max(0, Math.floor(Number(old.xp) || 0)) : 0;
+      var now = Math.max(0, Math.floor(Number(a.xp) || 0));
+      if (now !== was) atAwards.push({ name: a.name, xp: now - was, from: was });
+    });
+    if (to === from && !skAwards.length && !atAwards.length && !dropped.length && !o.reason) return null;
     var award = { xp: to - from, from: from, at: Math.max(0, Math.floor(Number(o.at) || 0)) };
     if (o.speaker) award.speaker = String(o.speaker).replace(/\s+/g, ' ').trim().slice(0, 40);
     var label = rpgDeclinedLabel(changes);
@@ -2183,6 +2252,7 @@
     if (o.reason) award.reason = String(o.reason).replace(/\s+/g, ' ').trim().slice(0, 200);
     if (dropped.length) award.cut = dropped.slice(0, 3).map(function (x) { return String(x).slice(0, 200); });
     if (skAwards.length) award.skills = skAwards;
+    if (atAwards.length) award.attrs = atAwards;
     return award;
   }
 
@@ -2195,8 +2265,12 @@
       return s && s.name ? s.name + ' ' + (s.xp >= 0 ? '+' : '') + s.xp + ' XP' : '';
     }).filter(Boolean);
     var bits = [];
-    if (e.xp || !skBits.length) bits.push((e.xp >= 0 ? '+' : '') + (Number(e.xp) || 0) + ' XP');
+    var atBits = (Array.isArray(e.attrs) ? e.attrs : []).map(function (s) {
+      return s && s.name ? s.name + ' ' + (s.xp >= 0 ? '+' : '') + s.xp + ' XP' : '';
+    }).filter(Boolean);
+    if (e.xp || (!skBits.length && !atBits.length)) bits.push((e.xp >= 0 ? '+' : '') + (Number(e.xp) || 0) + ' XP');
     skBits.forEach(function (b) { bits.push(b); });
+    atBits.forEach(function (b) { bits.push(b); });
     /* The label leads with its own "+20 XP", so "print the label only when it does not
        mention XP" meant that as soon as an award carried XP, every OTHER change it made
        vanished from the line. Most awards carry XP. A player reading their own export
@@ -2234,10 +2308,17 @@
       return { name: sk.name, rank: si.rank, level: si.level, xp: sk.xp, nextAt: si.nextAt, toNext: si.toNext,
         cost: si.cost, pct: si.pct, atTop: si.atTop, topXp: si.topXp };
     });
+    var arule = rpgAttrRule(status.attrRule);
+    var attrView = arule.curve === 'manual' ? [] : (status.attrXp || []).map(function (a) {
+      var ai = rpgSkillInfo(a.xp, arule, '');
+      return { name: a.name, level: ai.level, xp: a.xp, nextAt: ai.nextAt, toNext: ai.toNext,
+        pct: ai.pct, atTop: ai.atTop, topXp: ai.topXp };
+    });
     var view = { status: status, rule: rule, standing: standing, limits: lim,
       curve: rule.curve !== 'manual', level: status.level, xp: status.xp, bank: status.xpBank || 0,
       toNext: lim.toNext, nextAt: lim.nextAt, refused: status.declined || [],
-      text: rpgRuleText(rule), skillRule: srule, skillRanks: rankList, skills: skillView };
+      text: rpgRuleText(rule), skillRule: srule, skillRanks: rankList, skills: skillView,
+      attrRule: arule, attrXp: attrView };
     return view;
   }
 
@@ -2259,7 +2340,7 @@
      and two chats with the same character can run on different systems. */
   function rpgStatusDefaults() {
     return { enabled: true, level: '1', xp: 0, xpBase: null, xpToNext: null, xpBank: 0, rule: 'manual',
-      skillRule: '100', skillRanks: '', declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
+      skillRule: '100', skillRanks: '', attrRule: 'manual', attrXp: [], declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
       autoApprove: false };
   }
 
@@ -2287,6 +2368,8 @@
     var srule = rpgSkillRule(out.skillRule);
     out.skillRule = srule;
     out.skillRanks = rpgSkillRanksInput(out.skillRanks);
+    var arule = rpgAttrRule(out.attrRule);
+    out.attrRule = arule;
     /* manual-with-no-cap is the plain string, so an untouched ledger stays small
        and an old backup reads the same as it wrote; manual-WITH-a-cap has to keep
        the object, or the one rule the player asked for would be deleted on save. */
@@ -2325,6 +2408,39 @@
       attrSeen[nk] = true;
       attrs[k] = value;
     });
+    /* Attribute training XP (v1.48.68): each attribute may carry its own training
+       XP and the whole-number value it had at 0 XP (`base`). With a curve set,
+       the app derives the attribute's level from that XP — the same rule skills
+       use — and writes the stat as base + (level - 1). A word-valued attribute,
+       or an entry whose attribute is gone, is dropped rather than guessed at. */
+    var topAttr = rpgCapXp(arule);
+    var attrXpSeen = {};
+    out.attrXp = (Array.isArray(out.attrXp) ? out.attrXp : []).map(function (x) {
+      if (!x || typeof x !== 'object') return null;
+      var name = String(x.name === undefined || x.name === null ? '' : x.name).trim().slice(0, 48);
+      if (!name) return null;
+      var nk = rpgNameKey(name);
+      if (attrXpSeen[nk]) return null;
+      var heldKey = null;
+      Object.keys(attrs).forEach(function (k) { if (!heldKey && rpgNameKey(k) === nk) heldKey = k; });
+      if (!heldKey) return null;
+      var heldVal = String(attrs[heldKey] || '').trim();
+      if (!/^[+-]?\d+$/.test(heldVal)) return null;
+      attrXpSeen[nk] = true;
+      var ax = Math.floor(Number(x.xp));
+      ax = isFinite(ax) ? Math.max(0, Math.min(topAttr === null ? 1000000000 : topAttr, ax)) : 0;
+      var b = Number(x.base);
+      var abase = (x.base === '' || x.base === undefined || x.base === null || !isFinite(b)) ? Math.round(Number(heldVal)) : Math.round(b);
+      abase = Math.max(-1000000, Math.min(1000000, abase));
+      var xb = Number(x.xpBase);
+      var xbase = (x.xpBase === '' || x.xpBase === undefined || x.xpBase === null || !isFinite(xb)) ? null
+        : Math.max(-1000000000, Math.min(1000000000, Math.floor(xb)));
+      if (arule.curve !== 'manual') {
+        var alv = Number(rpgSkillInfo(ax, arule, '').level) || 1;
+        attrs[heldKey] = String(Math.max(-1000000, Math.min(1000000, abase + alv - 1)));
+      }
+      return { name: heldKey, xp: ax, xpBase: xbase, base: abase };
+    }).filter(Boolean).slice(0, 40);
     out.attributes = attrs;
     ['inventory', 'notes'].forEach(function (key) {
       out[key] = Array.isArray(out[key]) ? out[key].map(function (x) { return String(x === undefined || x === null ? '' : x).trim().slice(0, 240); }).filter(Boolean).slice(0, 80) : [];
@@ -2403,6 +2519,11 @@
       if (c.op === 'set') return (c.key || 'skill') + ' XP → ' + c.value;
       var sv = Number(c.value) || 0;
       return (c.key || 'skill') + ' ' + (sv >= 0 ? '+' : '−') + Math.abs(sv) + ' XP';
+    }
+    if (c.field === 'attribute_xp') {
+      if (c.op === 'set') return (c.key || 'attribute') + ' XP → ' + c.value;
+      var av = Number(c.value) || 0;
+      return (c.key || 'attribute') + ' ' + (av >= 0 ? '+' : '−') + Math.abs(av) + ' XP';
     }
     var base = c.field + (c.key ? ' ' + c.key : '');
     /* A remove names the thing it removes and nothing else, so an attribute
@@ -2510,6 +2631,8 @@
     var lim = rpgLimits(rule0, rule0.curve === 'manual' ? 0
       : (rpgStanding(Math.max(0, Math.floor(Number(before.xp) || 0)), rule0).cost || 0));
     var skillTopA = rpgCapXp(rpgSkillRule(before.skillRule));
+    var arule = rpgAttrRule(before.attrRule);
+    var attrTopA = rpgCapXp(arule);
     /* A refusal writes nothing but the record of itself. The label is built from
        the very changes the player said no to, so what the model is told not to
        offer again is exactly what was offered — and so is `o.reason`, the deed the
@@ -2561,6 +2684,72 @@
           attrs[heldKey || c.key] = c.value;
         }
         next.attributes = attrs;
+        /* An attribute that carries training XP keeps the stat tied to its base:
+           rebase to the value this change just wrote, or drop the XP track when
+           the value is no longer a whole number or the attribute is removed. */
+        var axlA = Array.isArray(next.attrXp) ? next.attrXp.slice() : [];
+        var wantAx = rpgNameKey(heldKey || c.key);
+        var axAt = -1;
+        for (var axi = 0; axi < axlA.length; axi++) {
+          if (rpgNameKey(axlA[axi].name) === wantAx) { axAt = axi; break; }
+        }
+        if (c.op === 'remove') {
+          if (axAt !== -1) axlA.splice(axAt, 1);
+        } else if (axAt !== -1) {
+          var finalA = heldKey || c.key;
+          var finalVal = String(attrs[finalA] || '').trim();
+          if (!/^[+-]?\d+$/.test(finalVal)) axlA.splice(axAt, 1);
+          else {
+            var lvNow = arule.curve === 'manual' ? 1 : (Number(rpgSkillInfo(axlA[axAt].xp, arule, '').level) || 1);
+            var newBase = Math.max(-1000000, Math.min(1000000, Number(finalVal) - (lvNow - 1)));
+            axlA[axAt] = Object.assign({}, axlA[axAt], { name: finalA, base: newBase });
+          }
+        }
+        next.attrXp = axlA;
+      } else if (c.field === 'attribute_xp') {
+        /* One attribute's training XP, in the same shape as skill_xp. Only a
+           numeric attribute can be trained, the chat needs an attribute curve,
+           and the app computes the new value from the curve. */
+        var axlB = Array.isArray(next.attrXp) ? next.attrXp.slice() : [];
+        var attrsB = Object.assign({}, next.attributes || {});
+        var wantAxB = rpgNameKey(c.key);
+        var heldAx = null;
+        Object.keys(attrsB).forEach(function (k) { if (!heldAx && rpgNameKey(k) === wantAxB) heldAx = k; });
+        var axIdx = -1;
+        for (var aj = 0; aj < axlB.length; aj++) {
+          if (rpgNameKey(axlB[aj].name) === wantAxB) { axIdx = aj; break; }
+        }
+        var avA = Math.floor(Number(c.value) || 0);
+        if (arule.curve === 'manual') {
+          dropped.push(rpgChangeLabel(c) + ' — no attribute curve is set in this chat, so no training XP was applied');
+        } else if (!heldAx) {
+          dropped.push(rpgChangeLabel(c) + ' — the ledger holds no ' + c.key + ' to train, so nothing changed; set it first');
+        } else if (!/^\s*[+-]?\d+\s*$/.test(String(attrsB[heldAx] || ''))) {
+          dropped.push(rpgChangeLabel(c) + ' — ' + heldAx + ' is “' + attrsB[heldAx] + '”, which is not a whole number to raise, so nothing changed');
+        } else {
+          var oldA = axIdx === -1 ? 0 : Math.max(0, Math.floor(Number(axlB[axIdx].xp) || 0));
+          if (c.op === 'add' && avA < 0 && axIdx === -1) {
+            dropped.push(rpgChangeLabel(c) + ' — the ledger holds no training progress for ' + heldAx + ', so nothing was lowered');
+          } else {
+            var newA = c.op === 'add' ? Math.max(0, oldA + avA) : Math.max(0, avA);
+            if (attrTopA !== null && newA > attrTopA) {
+              dropped.push(rpgChangeLabel(c) + ' — ' + heldAx + ' stops at the top of the attribute curve (' + attrTopA + ' XP), so ' + (newA - attrTopA) + ' XP was not applied');
+              newA = attrTopA;
+            }
+            var baseNum = axIdx === -1 ? NaN : Number(axlB[axIdx].base);
+            var baseA = isFinite(baseNum) ? Math.round(baseNum) : Math.round(Number(String(attrsB[heldAx]).trim()));
+            if (axIdx === -1) {
+              axlB.push({ name: heldAx, xp: newA, xpBase: 0, base: baseA });
+            } else {
+              var patA = Object.assign({}, axlB[axIdx], { xp: newA });
+              if (newA !== oldA && (axlB[axIdx].xpBase === null || axlB[axIdx].xpBase === undefined)) patA.xpBase = oldA;
+              axlB[axIdx] = patA;
+            }
+            /* rpgNormalize derives the attribute's number from the training XP and
+               the curve, the same way it derives a skill's level. */
+            next.attrXp = axlB;
+          }
+        }
       } else if (c.field === 'level' || c.field === 'xpToNext') {
         if (lim.curve) dropped.push(rpgChangeLabel(c) + ' — the app computes ' + (c.field === 'level' ? 'the level' : 'the target') + ' from the curve');
         else if (c.field === 'level') next.level = c.value;
@@ -2750,7 +2939,7 @@
     var before = rpgNormalize(raw || {});
     var attrs = {};
     (changes || []).forEach(function (c) {
-      if (!c || c.field !== 'attributes') return;
+      if (!c || (c.field !== 'attributes' && c.field !== 'attribute_xp')) return;
       var want = rpgNameKey(c.key);
       var heldKey = null;
       Object.keys(before.attributes || {}).forEach(function (k) {
@@ -2759,6 +2948,15 @@
       var slot = heldKey || String(c.key || '').trim();
       if (!slot || Object.prototype.hasOwnProperty.call(attrs, slot)) return;
       attrs[slot] = heldKey ? before.attributes[heldKey] : null;
+    });
+    var axSnap = {};
+    (changes || []).forEach(function (c) {
+      if (!c || c.field !== 'attribute_xp') return;
+      var wantA = rpgNameKey(c.key);
+      if (!wantA || Object.prototype.hasOwnProperty.call(axSnap, wantA)) return;
+      var heldA = null;
+      (before.attrXp || []).forEach(function (a) { if (!heldA && rpgNameKey(a.name) === wantA) heldA = a; });
+      axSnap[wantA] = heldA ? { name: heldA.name, xp: heldA.xp, xpBase: heldA.xpBase === undefined ? null : heldA.xpBase, base: heldA.base } : null;
     });
     var skSnap = {};
     (changes || []).forEach(function (c) {
@@ -2772,6 +2970,7 @@
     });
     return {
       attributes: attrs,
+      attrXp: axSnap,
       skills: skSnap,
       level: before.level,
       xpToNext: before.xpToNext,
@@ -2834,6 +3033,20 @@
     next.inventory = bag.map(function (e) { return rpgStackEntry(e.name, e.count); });
     next.skills = skills;
     next.notes = notes;
+    if (s.attrXp && typeof s.attrXp === 'object') {
+      var axl = Array.isArray(next.attrXp) ? next.attrXp.slice() : [];
+      Object.keys(s.attrXp).forEach(function (key) {
+        var old = s.attrXp[key];
+        var pos = -1;
+        for (var ai = 0; ai < axl.length; ai++) {
+          if (rpgNameKey(axl[ai].name) === key) { pos = ai; break; }
+        }
+        if (old === null || old === undefined) { if (pos !== -1) axl.splice(pos, 1); }
+        else if (pos === -1) axl.push({ name: old.name, xp: old.xp, xpBase: old.xpBase, base: old.base });
+        else axl[pos] = { name: old.name, xp: old.xp, xpBase: old.xpBase, base: old.base };
+      });
+      next.attrXp = axl;
+    }
     if (s.attributes && typeof s.attributes === 'object') {
       var attrs = Object.assign({}, next.attributes || {});
       Object.keys(s.attributes).forEach(function (key) {
@@ -3270,6 +3483,20 @@
     var approved = rpgApprovedLine(rows);
     if (approved) lines.push(approved);
     if (st.attributes && Object.keys(st.attributes).length) lines.push('Attributes: ' + JSON.stringify(st.attributes));
+    var aruleP = v.attrRule;
+    if (aruleP && aruleP.curve !== 'manual') {
+      var attrCurveLine = 'Attribute curve: ' + rpgRuleText(aruleP);
+      if (v.attrXp && v.attrXp.length) {
+        lines.push('Attribute training: ' + JSON.stringify(v.attrXp.map(function (a) {
+          return { name: a.name, level: a.level, xp: a.xp, nextAt: a.nextAt, toNext: a.toNext };
+        })) + '. ' + attrCurveLine + '; the app works out each attribute\'s next training threshold from its XP and raises the stat itself when the XP crosses the curve, so never state an attribute level or set a training value yourself.');
+      } else if (st.suggestionsEnabled !== false) {
+        lines.push(attrCurveLine + ' — an attribute fills only from a change the player approves. When the card\'s rules make training or practice raise an attribute by a stated amount, propose attribute_xp for that attribute.');
+      }
+      if (st.suggestionsEnabled !== false) {
+        lines.push('Allowed attribute training change: attribute_xp add/set with key (the attribute name) and an integer value. The app computes the attribute\'s next threshold from the attribute curve and raises the number itself, so never propose a raised attribute value for training, and the attribute has to be a whole number the ledger already holds.');
+      }
+    }
     var rankWords = (v.skillRanks && v.skillRanks.length) ? true : false;
     var skillShown = function (s) {
       var o = { name: s.name };
@@ -6638,6 +6865,7 @@
     rpgRule: rpgRule, rpgRuleText: rpgRuleText, rpgCost: rpgCost, rpgStanding: rpgStanding,
     rpgLimits: rpgLimits, rpgView: rpgView, rpgProgress: rpgProgress, rpgNormalize: rpgNormalize, rpgRuleInput: rpgRuleInput,
     rpgSkillRule: rpgSkillRule, rpgSkillRuleParse: rpgSkillRuleParse, rpgSkillInfo: rpgSkillInfo, rpgNameKey: rpgNameKey,
+    rpgAttrRule: rpgAttrRule,
     rpgCapXp: rpgCapXp, rpgSkillRanks: rpgSkillRanks, rpgSkillRanksInput: rpgSkillRanksInput, rpgCardRanks: rpgCardRanks,
     rpgCurveDefault: rpgCurveDefault, rpgCardCurves: rpgCardCurves, rpgCurveStatus: rpgCurveStatus,
     rpgAwardList: rpgAwardList, rpgAwardSum: rpgAwardSum, rpgAwardIn: rpgAwardIn, rpgLedger: rpgLedger,

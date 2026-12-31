@@ -1,3 +1,15 @@
+## v1.48.68 — built
+
+**Attributes can carry training XP, for cards with an attribute progression system.** The
+RPG sheet has a new **Attribute curve** field. A card may give a default through
+`extensions.horde_studio.attribute_curve`; new chats from that character open on it. With
+a curve set, a training scene can earn an attribute's training XP through an approval
+proposal (`attribute_xp`), the same way skill XP works. The app works out the attribute's
+level from that XP and the curve and raises the attribute's number when it crosses a
+threshold — the AI proposes the training XP, never a new value. Leaving the curve on
+`manual` keeps today's behaviour; existing chats do not change. **Settings → App updates
+→ Check for update.**
+
 ## v1.48.67 — built
 
 **The Skill curve hint now says what it ignores.** The hint beside the Skill curve field in

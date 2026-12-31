@@ -43,7 +43,7 @@
     return t.charAt(0) === '{' || t.charAt(0) === '[';
   }
 
-  var VERSION = '1.48.67';
+  var VERSION = '1.48.68';
 
   var PRESETS = {
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keyRequired: true, note: 'One key, hundreds of models. Best default for phones.' },
@@ -277,8 +277,8 @@
           directives: { agency: '', style: '', canon: '', progression: '', stages: '', priority: '' },
           /* v1.48.66: a card's default RPG curves and rank names
              (`extensions.horde_studio.level_curve` / `skill_curve` /
-             `skill_ranks`), or null. Fills each new chat's sheet; the player
-             edits them per chat, never here. */
+             `attribute_curve` / `skill_ranks`), or null. Fills each new chat's
+             sheet; the player edits them per chat, never here. */
           rpgCurves: null,
           personaSplit: false, descText: '', persText: '',
           temperature: null, maxTokens: null,
@@ -897,7 +897,7 @@
     cardRpgCurves: function (data, card) {
       if (typeof API === 'undefined' || !API || !API.rpgCardCurves) return null;
       var cur = API.rpgCardCurves(Store.hordeBlock(data, card));
-      return (cur.level || cur.skill || cur.ranks) ? cur : null;
+      return (cur.level || cur.skill || cur.attr || cur.ranks) ? cur : null;
     },
     /* Curves for a character starting a new chat. A character imported before
        the fields existed carries no `rpgCurves`, so its preserved card copy is
@@ -905,8 +905,8 @@
     characterRpgCurves: function (c) {
       if (!c || typeof API === 'undefined' || !API || !API.rpgCardCurves) return null;
       if (c.rpgCurves && typeof c.rpgCurves === 'object') {
-        var own = API.rpgCardCurves({ level_curve: c.rpgCurves.level, skill_curve: c.rpgCurves.skill, skill_ranks: c.rpgCurves.ranks });
-        if (own.level || own.skill || own.ranks) return own;
+        var own = API.rpgCardCurves({ level_curve: c.rpgCurves.level, skill_curve: c.rpgCurves.skill, attribute_curve: c.rpgCurves.attr, skill_ranks: c.rpgCurves.ranks });
+        if (own.level || own.skill || own.attr || own.ranks) return own;
       }
       var s = c.cardSource;
       if (!s || typeof s !== 'object') return null;
@@ -918,7 +918,7 @@
       var hx = Object.assign({}, Store.hordeBlock(null, { extensions: top }),
         Store.hordeBlock({ extensions: body }, null));
       var cur = API.rpgCardCurves(hx);
-      return (cur.level || cur.skill || cur.ranks) ? cur : null;
+      return (cur.level || cur.skill || cur.attr || cur.ranks) ? cur : null;
     },
     /* `extensions.horde_studio` as the card wrote it, from whichever of the three
        places a card may keep its extensions. Never edited in place. */

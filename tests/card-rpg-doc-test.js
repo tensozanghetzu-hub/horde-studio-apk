@@ -66,6 +66,7 @@ function probe(field, op) {
   else if (field === 'level' || field === 'xpToNext') c.value = 7;
   else if (field === 'attributes') { c.key = 'Strength'; c.value = '8'; }
   else if (field === 'skill_xp') { c.key = 'Tracking'; c.value = op === 'add' ? 10 : 50; }
+  else if (field === 'attribute_xp') { c.key = 'Strength'; c.value = op === 'add' ? 10 : 50; }
   else c.value = 'a brass key';
   var parsed = API.parseRpgUpdate('<rpg_update>' + JSON.stringify({ reason: 'probe', changes: [c] }) + '</rpg_update>');
   return !!(parsed && parsed.changes.length);
@@ -210,7 +211,7 @@ ok('the section says the transcript carries the ledger, and what that shows',
 ok('one class, and the doc says it is on purpose',
   !/tracks|multiclass/i.test(Object.keys(API.rpgStatusDefaults()).join(' ')) && /One class, on purpose/.test(section));
 same('the ledger is the documented set of keys', Object.keys(API.rpgStatusDefaults()).sort().join(' '),
-  'attributes autoApprove declined enabled inventory level notes rule skillRanks skillRule skills suggestionsEnabled xp xpBank xpBase xpToNext');
+  'attrRule attrXp attributes autoApprove declined enabled inventory level notes rule skillRanks skillRule skills suggestionsEnabled xp xpBank xpBase xpToNext');
 
 console.log('\nlevel under a curve, level under manual — as the Kept-when column claims');
 var curved = API.rpgApplyUpdate({ enabled: true, xp: 0, rule: '100' }, [{ field: 'level', op: 'set', value: 'Archmage' }], { at: 3 });
@@ -234,20 +235,23 @@ ok('the ledger section names the key a card may already carry',
 ok('…and says plainly that nothing reads it',
   /hs_rpg\.level_curve`?[^.]{0,160}(read by nothing|does nothing|no code path)/s.test(curveSec),
   'the claim is missing');
-ok('…and names the two supported default-curve fields instead',
+ok('…and names the supported default-curve fields instead',
   curveSec.indexOf('extensions.horde_studio.level_curve') !== -1 &&
-  /extensions\.horde_studio\.level_curve`? and `skill_curve`/.test(curveSec),
+  /extensions\.horde_studio\.level_curve`?[^.]{0,80}`skill_curve`/.test(curveSec),
   'no redirect to the supported fields');
 ok('…and says where a new chat gets them — its sheet, where the player can edit them',
   /new chat's sheet/.test(curveSec) && /player can edit/.test(curveSec),
   'no sheet/editable wording');
 var cardsFlat = fs.readFileSync(path.join(ROOT, 'CARDS.md'), 'utf8').replace(/\s+/g, ' ');
-ok('the instructions section documents both fields and their 80-character bound',
-  /`level_curve` \(the \*\*Level curve\*\*\) and `skill_curve` \(the \*\*Skill curve\*\*\)/.test(cardsFlat) &&
+ok('the instructions section documents the curve fields and their 80-character bound',
+  /`level_curve` \(the \*\*Level curve\*\*\), `skill_curve` \(the\s+\*\*Skill curve\*\*\)/.test(cardsFlat) &&
   /at most \*\*80 characters\*\*/.test(cardsFlat), 'the field docs are missing');
 ok('the instructions section documents the skill cap and the rank list',
   /`skill_ranks` \(the \*\*Skill ranks\*\*\)/.test(cardsFlat) && /`cap:N`/.test(cardsFlat) &&
   /`E,D,C,B,A,S`/.test(cardsFlat), 'cap or skill_ranks missing from the instructions');
+ok('the instructions section documents the attribute curve and attribute training',
+  /`attribute_curve` \(the \*\*Attribute curve\*\*\)/.test(cardsFlat) &&
+  /`attribute_xp`/.test(cardsFlat) && /Attribute curve/.test(section), 'attribute_curve missing from the docs');
 var relNotes = fs.readFileSync(path.join(ROOT, 'RELEASE-NOTES.md'), 'utf8');
 console.log('\nthe export path the docs name is a path the app has');
 var viewsSrc = fs.readFileSync(path.join(JS, 'views.js'), 'utf8');

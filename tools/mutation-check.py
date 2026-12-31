@@ -1022,7 +1022,7 @@ MUTATIONS = [
      ['rpg-log-test.js']),
     ("an approval that moved nothing is logged anyway",
      'api.js',
-     "if (to === from && !skAwards.length && !dropped.length && !o.reason) return null;",
+     "if (to === from && !skAwards.length && !atAwards.length && !dropped.length && !o.reason) return null;",
      "if (false) return null;",
      ['rpg-log-test.js']),
 
@@ -1040,7 +1040,7 @@ MUTATIONS = [
 
     ("a stored blank award is not clamped away",
      'api.js',
-     "if (!xp && !cut.length && !reason && !skills.length) return null;",
+     "if (!xp && !cut.length && !reason && !skills.length && !attrsA.length) return null;",
      "if (false) return null;",
      ['rpg-log-test.js']),
 
@@ -1894,6 +1894,32 @@ MUTATIONS = [
      "      box.oninput = run;",
      "      box.oninput = null;",
      ['rpg-progression-test.js']),
+    # ---- v1.48.68: attribute training XP and the attribute curve ----
+    ("v1.48.68: `attribute_xp` drops out of the parser, and the doc promises a line that does nothing",
+     'api.js',
+     "field === 'attribute_xp' && (op === 'add' || op === 'set')",
+     "field === 'attribute_xp' && false",
+     ['card-rpg-doc-test.js', 'rpg-attributes-test.js']),
+    ("v1.48.68: the attribute level stops being derived from training XP at normalize",
+     'api.js',
+     "var alv = Number(rpgSkillInfo(ax, arule, '').level) || 1;",
+     "var alv = 1;",
+     ['rpg-attributes-test.js']),
+    ("v1.48.68: the prompt stops naming attribute_xp as the training change",
+     'api.js',
+     "Allowed attribute training change: attribute_xp add/set with key (the attribute name)",
+     "Allowed attribute training change: nothing",
+     ['rpg-attributes-test.js']),
+    ("v1.48.68: the card attribute_curve field is ignored at import",
+     'api.js',
+     "var attr = rpgCurveDefault(o.attribute_curve, true);",
+     "var attr = '';",
+     ['rpg-attributes-test.js']),
+    ("v1.48.68: the ledger stops reconciling attribute training XP from the replies",
+     'api.js',
+     "if (atSum[k] === undefined) return a;",
+     "if (true) return a;",
+     ['rpg-attributes-test.js']),
 ]
 
 TIMEOUT = 240
