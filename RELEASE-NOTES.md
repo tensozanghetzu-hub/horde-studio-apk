@@ -1,3 +1,15 @@
+## v1.50.0 — built
+
+**Card generators and chat variables work without card-specific code.** A card can
+carry `[Create ...]` randomizers, `[[set: ...]]` lines and `{{getvar::...}}` reads.
+The app now reads AICC-format cards and rolls their generators once per chat: at
+the opening, and when a reply calls a generator the card marks as model-triggerable.
+A roll can use weighted options, ranges, pinned fields, repeats and a named variable.
+Hidden `[h]...[/h]` results reach the prompt but stay out of the chat bubble. The
+markers and variables also work when the card carries no generator definitions: the
+missing tag is hidden, the set lines still run, and the variables resolve in the
+prompt. **Settings → App updates → Check for update.**
+
 ## v1.49.0 — built
 
 **Rin Chat choice lines work as buttons, and a card can use its own system prompt

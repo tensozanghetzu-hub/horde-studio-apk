@@ -141,6 +141,34 @@ prompt twice — the reference is satisfied by the copy already in front of the
 card's text. An empty or missing `system_prompt` always falls back to the global
 prompt, whatever the mode says.
 
+## Generator tags and chat variables
+
+Some cards carry randomizers and small variables. The definitions sit in an
+AICC-format card under `data.generators`; a V3 card may also keep the same list
+under `extensions.generators`. A `.st.png` export does not carry the definitions,
+so the markers alone remain.
+
+| The card or reply writes | What the app does |
+|---|---|
+| `[Create Name]` | rolls the generator called `Name` and puts its result in place of the tag |
+| `[Create Name as=var]` | rolls it, stores the result under `var` and in `var.Field` names, and puts the result in place of the tag |
+| `[Create Name quiet]` | rolls and stores it without printing anything |
+| `[Create Name x2]` | rolls it twice; with `as=var`, stores `var.count` and `var.1.Field`, `var.2.Field` |
+| `[Create Name Field=value]` | pins one field to `value` and rolls only the other fields |
+| `[[set: var = value]]` | sets a chat variable; `+=` adds a number or appends to a list, `-=` subtracts |
+| `{{getvar::var}}` or `{{getvar::var.Field}}` | reads a chat variable in any macros field and in the prompt |
+| `[h]...[/h]` | hidden in the chat view; the prompt keeps the text without the tags |
+
+A generator template wraps its hidden result in `[h]...[/h]`, so the roll feeds the
+model but does not clutter the bubble. A `modelTriggerable` generator also rolls
+when the model writes its tag in a reply; a generator without that flag never runs
+from a reply. A tag whose definition is missing is hidden in the chat, so the
+card's own fallback text shows instead. Rolls happen once, when a greeting is
+opened or a reply is saved, and each greeting swipe keeps its own values. Editing,
+swiping or deleting a message recomputes the chat variables from the transcript.
+The stored text is not rewritten; the chat view, the prompt and the exported
+reply each apply the markers as described here.
+
 ## Choice lines for Rin Chat cards
 
 A card written for Rin Chat can ask the model to end each reply with lines like

@@ -110,7 +110,7 @@
   }
   function postHistoryText(char, s, session) {
     var raw = String((char && char.postHistory) || '').trim();
-    return raw ? rpgMacros(macros(plainText(raw), char, s), session) : '';
+    return raw ? rpgMacros(macros(plainText(raw), char, s, session), session) : '';
   }
 
   /* v1.48.20: the one way a card can show a live number without the model having to
@@ -141,7 +141,7 @@
     return t.replace(/\{\{\s*rpg\.([A-Za-z]+)\s*\}\}/g, function (all, key) { return fill(key.toLowerCase()); });
   }
 
-  function macros(text, char, s) {
+  function macros(text, char, s, session) {
     if (!text) return '';
     var name = (char && char.name) || 'Assistant';
     var user = (s && s.userName) || 'You';
@@ -172,6 +172,9 @@
          player currently has, and cards imported before this fix work too.
          A function replacer, so a $ in the prompt is not read as a pattern. */
       .replace(/\{\{\s*original\s*\}\}/gi, function () { return (s && s.systemPrompt) || ''; });
+    if (typeof Generators !== 'undefined' && Generators && Generators.replaceVars) {
+      out = Generators.replaceVars(out, session && session.vars);
+    }
     return out;
   }
 
@@ -1363,9 +1366,9 @@
   function charSheet(char, s, session, recent, assistantTurns, opts, stats) {
     var lo = opts || loreOpts(char);
     var head = [], parts = [];
-    var persona = macros(plainText(char.persona), char, s);
+    var persona = macros(plainText(char.persona), char, s, session);
     if (persona) parts.push(persona);
-    var scenario = macros(plainText(char.scenario), char, s);
+    var scenario = macros(plainText(char.scenario), char, s, session);
     if (scenario) parts.push('Current situation: ' + scenario);
     if (s.userPersona) parts.push('About {{user}}: '.replace('{{user}}', s.userName) + s.userPersona);
     var state = statePrompt(char);
@@ -1375,7 +1378,7 @@
       var frequency = parseInt(session.sceneNoteFrequency, 10);
       if (!(frequency > 0)) frequency = 1;
       if ((assistantTurns || 0) % frequency === 0) {
-        sceneNote = macros(plainText(session.sceneNote), char, s);
+        sceneNote = macros(plainText(session.sceneNote), char, s, session);
       }
     }
     var scenePlacement = session && session.sceneNotePlacement || 'end';
@@ -1412,12 +1415,12 @@
     lore = groups.middle;
     if (groups.before.length) {
       head.push('World facts (before the character):\n' + groups.before.map(function (e) {
-        return '- ' + macros(plainText(e.content), char, s);
+        return '- ' + macros(plainText(e.content), char, s, session);
       }).join('\n'));
     }
     if (lore.length) {
       parts.push('Relevant world facts:\n' + lore.map(function (e) {
-        return '- ' + macros(plainText(e.content), char, s);
+        return '- ' + macros(plainText(e.content), char, s, session);
       }).join('\n'));
     }
     /* Chat lore supplements the character's baseline world facts but only
@@ -1427,7 +1430,7 @@
       ? loreHits(session.chatLorebook, recent, LORE_CHAT_LIMIT, LORE_CHAT_BUDGET, activeStage) : [];
     if (chatLore.length) {
       parts.push('Relevant chat-only facts:\n' + chatLore.map(function (e) {
-        return '- ' + macros(plainText(e.content), char, s);
+        return '- ' + macros(plainText(e.content), char, s, session);
       }).join('\n'));
     }
     if (session && (session.summary || (session.facts && session.facts.length))) {
@@ -1463,7 +1466,7 @@
     if (sceneNote && scenePlacement !== 'character' && scenePlacement !== 'memory') parts.push('Scene note: ' + sceneNote);
     if (groups.after.length) {
       parts.push('World facts (after the character):\n' + groups.after.map(function (e) {
-        return '- ' + macros(plainText(e.content), char, s);
+        return '- ' + macros(plainText(e.content), char, s, session);
       }).join('\n'));
     }
     var dirs = directiveBlock(char, s, session);
@@ -4065,7 +4068,7 @@
     var assistantTurns = history.filter(function (m) { return m.role === 'assistant'; }).length;
     /* A world run (and any caller that knows better) supplies character.systemPrompt
        with the narrator rules plus live state. Fall back to the global prompt. */
-    var system = macros(systemTextOf(character, s), character, s);
+    var system = macros(systemTextOf(character, s), character, s, session);
     system += '\n' + macros(OOC_RULE, character, s);
     var sheet = charSheet(character, s, session, recent, assistantTurns, loreOpts(character, s), stats);
     if (sheet) system += '\n\n' + sheet;
@@ -4132,7 +4135,11 @@
            multi-speaker affordance, so it stays one. */
         if (castNow.length < 2 && sp.name === fallbackName(character)) content = sp.text;
       }
-      return { role: m.role === 'user' ? 'user' : 'assistant', content: content + rpgReattachBlock(m) };
+      content = content + rpgReattachBlock(m);
+      if (typeof Generators !== 'undefined' && Generators && Generators.forPrompt) {
+        content = Generators.forPrompt(content);
+      }
+      return { role: m.role === 'user' ? 'user' : 'assistant', content: content };
     }).filter(function (m) { return m.content.trim(); });
 
     var histBudget = historyBudgetTokens(s,
@@ -4318,7 +4325,7 @@
     var recent = loreWindow(character, history, win);
     var assistantTurns = history.filter(function (m) { return m.role === 'assistant'; }).length;
     var stats = {};
-    var head = macros(systemTextOf(character, s), character, s) +
+    var head = macros(systemTextOf(character, s), character, s, session) +
       '\n\n' + charSheet(character, s, session, recent, assistantTurns, loreOpts(character, s), stats);
     var rpg = rpgStatusPrompt(session, history);
     if (rpg) head += '\n\n' + rpg;
@@ -4335,10 +4342,13 @@
       if (m.role === 'user') {
         var mine = repairMojibake(m.text || '');
         if (m.imageCaption) mine += '\n[photo: ' + m.imageCaption + ']';
+        if (typeof Generators !== 'undefined' && Generators && Generators.forPrompt) mine = Generators.forPrompt(mine);
         return s.userName + ': ' + mine;
       }
       var sp = splitSpeaker(character, session, rpgEchoMask(repairMojibake(m.text || ''), session));
-      return sp.name + ': ' + sp.text + rpgReattachBlock(m);
+      var lineOut = sp.name + ': ' + sp.text + rpgReattachBlock(m);
+      if (typeof Generators !== 'undefined' && Generators && Generators.forPrompt) lineOut = Generators.forPrompt(lineOut);
+      return lineOut;
     });
     /* computed before the joiner so both shapes read the same block: recall is a
        property of the conversation, not of the transport. */

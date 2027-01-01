@@ -3923,8 +3923,11 @@
      the styling is bearable; losing the text is not. */
   function shownText(body, s) {
     try {
-      return (typeof API !== 'undefined' && API && API.applyDisplayScripts)
+      var out = (typeof API !== 'undefined' && API && API.applyDisplayScripts)
         ? API.applyDisplayScripts(body, s) : body;
+      /* v1.50.0: card generator tags and hidden blocks never reach the screen. */
+      if (typeof Generators !== 'undefined' && Generators && Generators.forDisplay) out = Generators.forDisplay(out);
+      return out;
     } catch (e) { return body; }
   }
 

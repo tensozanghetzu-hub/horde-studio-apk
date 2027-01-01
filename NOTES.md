@@ -1,5 +1,41 @@
 # Horde Studio Mobile — release notes
 
+## v1.50.0 — built
+
+**Card generators and chat variables, with no card names in the code.** Cards in
+AICC format can carry `data.generators`; the app now reads them, rolls them once
+per chat and keeps their values for the prompt.
+
+1. `js/generators.js` is the whole engine: `normalize`, `fromCard`, `find`, `roll`,
+   `parseTag`, `rollTag`, `applySets`, `expandGreeting`, `expandText`,
+   `expandReply`, `forDisplay`, `forPrompt`, `replaceVars`, `getVar` and
+   `varsFromMessages`. Options are weighted (a zero weight never rolls), ranges
+   follow their step and unit, a tag may pin a field, repeat with `xN` and store
+   with `as=var`; `quiet` stores without printing. `[h]...[/h]` is hidden in the
+   chat view and unwrapped in the prompt. A missing definition hides its tag, so
+   the card's fallback text remains.
+2. `store.js` reads AICC cards (`spec: "aicc_card"`) into a character: description,
+   persona parts, scenario, greetings, dialogue examples, prompts, lorebook and
+   generators. V3 `extensions.generators` is read too. `blankCharacter` keeps an
+   empty `generators` list and `newSession` starts with `vars: {}`.
+3. `app.js` expands the greeting and every alternate greeting when a chat opens,
+   and saves each take's rolled values (`genVars`, `altVars`). A reply expands its
+   model-triggerable tags before it is saved. `App.syncGenVars` rebuilds
+   `session.vars` from the messages after open, save, edit, delete and swipe, so
+   `[[set: ...]]` lines follow the transcript. The import review shows how many
+   generators the card carries, and the import note says when marker text exists
+   but no definitions came with the card.
+4. `api.js` resolves `{{getvar::...}}` in every macro call and prompt path, passes
+   the session through, and replaces tags with their values without the hidden
+   markers in the prompt. `views.js` cleans the displayed text in `shownText`, so
+   the stream and the saved bubble both hide markers and `[h]` blocks. `index.html`
+   and `sw.js` include the new module.
+
+Tests: `tests/generators-test.js` has 41 checks (markers without definitions,
+weights, ranges, pinned fields, repeats, `as=`, `quiet`, model triggers, AICC
+import, chat rendering and prompt integration). Eight mutation entries were added.
+The version is 1.50.0 / apkCode 275.
+
 ## v1.49.0 — built
 
 **Rin Chat choice lines and a one-tap card prompt.** A real card posted for Rin Chat

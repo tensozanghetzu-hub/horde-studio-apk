@@ -43,7 +43,7 @@
     return t.charAt(0) === '{' || t.charAt(0) === '[';
   }
 
-  var VERSION = '1.49.0';
+  var VERSION = '1.50.0';
 
   var PRESETS = {
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keyRequired: true, note: 'One key, hundreds of models. Best default for phones.' },
@@ -282,7 +282,7 @@
           rpgCurves: null,
           personaSplit: false, descText: '', persText: '',
           temperature: null, maxTokens: null,
-          lorebook: [], expressionPortraits: [], vh: (global.VH ? VH.defaults() : null),
+          lorebook: [], expressionPortraits: [], generators: [], vh: (global.VH ? VH.defaults() : null),
           /* v1.13.0: internal state — off by default, so existing and new
              chats behave exactly as before until it is switched on. */
           stateTracking: false, state: { mood: '', intent: '', flags: '' },
@@ -447,6 +447,8 @@
         /* v1.39.112: one-shot flag so the style-lock toast fires once per chat. */
         styleLockNotified: false,
         timeline: 'main', pending: null,
+        /* Per-chat variables from generator rolls and `[[set: ...]]` lines. */
+        vars: {},
         /* v1.39.0 chatwork: pin & archive live on the session, the layer the
            list sorts and hides by. Old sessions arrive without them and
            read as false. */
@@ -1018,6 +1020,84 @@
       }).filter(function (e) { return e.src && (e.label || e.keys.length); }).slice(0, 12);
     },
 
+    /* Generator definitions a card carries. AICC keeps them in
+       `data.generators`; a SillyTavern export drops them. Normalizing here
+       means a hand-edited definition cannot put a bad shape into a chat. */
+    generatorsFromCard: function (data, card) {
+      if (typeof Generators !== 'undefined' && Generators && Generators.fromCard) {
+        return Generators.fromCard(data, card);
+      }
+      return [];
+    },
+
+    /* AICC-format cards: one structured object under `data`, not the flat
+       SillyTavern boxes. Read the parts this app models and keep the
+       generator definitions beside them. */
+    aiccToCharacter: function (card) {
+      var d = (card && card.data && typeof card.data === 'object') ? card.data : card;
+      var meta = d.metadata || {};
+      var dial = d.dialogue || {};
+      var per = d.personality || {};
+      var pr = d.prompts || {};
+      var world = d.world || {};
+      function textOf(v) {
+        if (v == null) return '';
+        if (typeof v === 'string') return v;
+        if (Array.isArray(v)) return v.map(textOf).filter(Boolean).join('\n');
+        if (typeof v === 'object') {
+          return Object.keys(v).map(function (k) {
+            var val = v[k];
+            if (val == null || val === '') return '';
+            return k.replace(/_/g, ' ') + ': ' + textOf(val);
+          }).filter(Boolean).join('\n');
+        }
+        return String(v);
+      }
+      var rules = Array.isArray(per.behavior_rules) ? per.behavior_rules.map(textOf).filter(Boolean) : [];
+      var personaParts = [
+        textOf(d.general_description),
+        d.appearance ? 'Appearance: ' + textOf(d.appearance) : '',
+        per.core ? 'Personality: ' + textOf(per.core) : '',
+        rules.length ? 'Behavior rules:\n' + rules.map(function (r) { return '- ' + r; }).join('\n') : '',
+        per.speech_style ? 'Speech style: ' + textOf(per.speech_style) : '',
+        d.background_history ? 'Background: ' + textOf(d.background_history) : ''
+      ].filter(Boolean);
+      var greetings = Array.isArray(dial.greetings) ? dial.greetings.filter(function (g) { return typeof g === 'string' && String(g).trim(); }) : [];
+      var examples = Array.isArray(dial.dialogue_examples)
+        ? dial.dialogue_examples.filter(function (x) { return typeof x === 'string'; }).join('\n<START>\n')
+        : textOf(dial.dialogue_examples);
+      var book = { entries: Array.isArray(world.worldbook_entries) ? world.worldbook_entries : [] };
+      var lore = Store.bookFromCard({ character_book: book }, { character_book: book });
+      var tags = Array.isArray(meta.tags) ? meta.tags : (Array.isArray(d.tags) ? d.tags : []);
+      var withBook = Object.assign({}, d, { character_book: book });
+      return {
+        id: UI.uid('c'), name: d.name || meta.char_ui_name || 'Imported character',
+        tagline: tags.slice(0, 3).join(', '), avatar: Store.cardAvatar(d.char_x || (card && card.char_x)),
+        images: Store.cardImages(d, Store.cardAvatar(d.char_x || (card && card.char_x))),
+        persona: personaParts.join('\n\n'),
+        scenario: textOf(d.world_setting_context),
+        scenarioList: [],
+        greeting: greetings[0] || '',
+        examples: examples,
+        postHistory: String(pr.post_history_instructions || ''),
+        cardSystemPrompt: String(pr.system_prompt || ''),
+        postHistoryPlacement: 'sheet', systemPromptAsked: '', systemPromptSource: '', cardAsked: null,
+        descText: textOf(d.general_description),
+        persText: [textOf(per.core)].concat(rules).filter(Boolean).join('\n'),
+        personaSplit: false,
+        directives: { agency: '', style: '', canon: '', progression: '', stages: '', priority: '' },
+        rpgCurves: Store.cardRpgCurves(d, card),
+        loreCompat: false, loreScanTurns: 0, loreBookScan: 0, loreBookBudget: 0,
+        tags: tags, systemPrompt: '', temperature: null, maxTokens: null,
+        lorebook: lore,
+        cardSource: Store.cardSourceFor(card, withBook, lore),
+        expressionPortraits: Store.expressionPortraitsFromCard(d, card),
+        alternateGreetings: Store.altGreetingsFromCard({ first_mes: greetings[0] || '' }, { first_mes: greetings[0] || '', alternate_greetings: greetings.slice(1) }),
+        generators: Store.generatorsFromCard(d, card),
+        createdAt: Date.now(), updatedAt: Date.now()
+      };
+    },
+
     /* A card's fields, top level and `data` merged with `data` winning.
        The card object itself must not survive in the result: `card.data`
        would come along as a `data` property and the image scanner would walk
@@ -1329,6 +1409,7 @@
     },
 
     cardToCharacter: function (card) {
+      if (card && card.spec === 'aicc_card' && card.data) return Store.aiccToCharacter(card);
       var data = card;
       /* v1.39.16: a V2 card MAY keep its fields only under data (the spec
          asks for both top level and data; plenty of tools write just data).
@@ -1398,6 +1479,7 @@
              without them — a round trip through the app deleted them. */
           expressionPortraits: Store.expressionPortraitsFromCard(data, card),
           alternateGreetings: Store.altGreetingsFromCard(card, data),
+          generators: Store.generatorsFromCard(data, card),
           createdAt: Date.now(), updatedAt: Date.now()
         };
       }
@@ -1441,6 +1523,7 @@
         cardSource: Store.cardSourceFor(card, data, v12book),
         expressionPortraits: Store.expressionPortraitsFromCard(data, card),
         alternateGreetings: Store.altGreetingsFromCard(card, data),
+        generators: Store.generatorsFromCard(data, card),
         createdAt: Date.now(), updatedAt: Date.now()
       };
     },

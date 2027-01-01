@@ -630,6 +630,41 @@
         'Horde instructions). The character here is shortened; the card keeps its full text, and an ' +
         'export returns it unchanged.');
     }
+    /* Generator tags in a card. The `.st.png` export drops the definitions
+       and leaves only `[Create ...]`, so say what will happen: with the
+       definitions they roll at chat start; without them the tag is hidden
+       and the card's own fallback text applies. */
+    var tagCount = 0, tagSeen = {};
+    (function walk(v, key) {
+      if (key === 'generators') return;
+      if (typeof v === 'string') {
+        var mm = v.match(/\[\s*Create\s+[^\]]+\]/gi);
+        if (mm) mm.forEach(function (t) {
+          var k = t.replace(/\s+/g, ' ').toLowerCase();
+          if (!tagSeen[k]) { tagSeen[k] = 1; tagCount++; }
+        });
+        return;
+      }
+      if (Array.isArray(v)) { v.forEach(function (x) { walk(x, ''); }); return; }
+      if (v && typeof v === 'object') {
+        Object.keys(v).forEach(function (k) { walk(v[k], k); });
+      }
+    })(card, '');
+    var genDefs = (typeof Store !== 'undefined' && Store && Store.generatorsFromCard)
+      ? Store.generatorsFromCard(data, card) : [];
+    if (tagCount) {
+      if (genDefs.length) {
+        notes.push('This card carries ' + genDefs.length + ' generator' + (genDefs.length === 1 ? '' : 's') +
+          ' with its own fields and odds. Its `[Create ...]` tags roll once when a chat starts; a tag the ' +
+          'model is allowed to call rolls when a reply contains it. Results are kept with the chat, so a ' +
+          'new chat can roll a different one.');
+      } else {
+        notes.push('This card calls ' + tagCount + ' generator' + (tagCount === 1 ? '' : 's') +
+          ' with `[Create ...]` tags, but this file does not include their definitions. The tags are hidden ' +
+          'and the card\u2019s own fallback text applies. The AICC (Rin Chat) file of the same card carries ' +
+          'the definitions; import that file to roll the generators.');
+      }
+    }
     var found = Object.keys(names).sort().slice(0, 8);
     if (found.length) {
       notes.push('This card asks for macros this app does not implement: ' +
@@ -794,6 +829,9 @@
              alternates become swipes on the opening message */
           (c.alternateGreetings && c.alternateGreetings.length
             ? '<div class="hint">It also brings <b>' + (c.alternateGreetings.length + 1) + ' intros</b> — swipe the first message to step into another one.</div>'
+            : '') +
+          (c.generators && c.generators.length
+            ? '<div class="hint">It carries <b>' + c.generators.length + ' generator' + (c.generators.length === 1 ? '' : 's') + '</b> — tags in the opening roll once per chat.</div>'
             : '') +
           /* v1.49.0: a card that carries its own system prompt gets a one-tap
              choice here, so a narrator card can work without a trip to the
@@ -1062,6 +1100,22 @@
   };
 
   /* ---------------- sessions / chat ---------------- */
+  /* Rebuild the chat's variable record from its messages and save it when it
+     changed. Rolls keep their own values (`genVars`) and `[[set: ...]]` lines
+     are read again, so an edit, swipe or delete moves the record with the text. */
+  App.syncGenVars = function (session, messages) {
+    if (!session || typeof Generators === 'undefined' || !Generators || !Generators.varsFromMessages) {
+      return Promise.resolve(false);
+    }
+    var vars = Generators.varsFromMessages(messages);
+    if (JSON.stringify(vars) === JSON.stringify(session.vars || {})) {
+      session.vars = vars;
+      return Promise.resolve(false);
+    }
+    session.vars = vars;
+    return Store.putSession(session).then(function () { return true; }, function () { return false; });
+  };
+
   App.newChat = function (charId, title) {
     var s = Store.newSession(charId, title);
     return Promise.resolve(Store.getCharacter(charId)).then(function (c) {
@@ -1075,23 +1129,41 @@
       }
       return Store.putSession(s).then(function () { return c; });
     }).then(function (c) {
-      var greeting = API.macros(c.greeting || '', c, Store.settings);
+      /* Card markers in a greeting: run `[[set: ...]]`, roll a `[Create ...]`
+         whose definition is present, and hide a missing one so the card's own
+         fallback applies. Each intro rolls on its own. */
+      var prep = function (raw) {
+        var text = API.macros(String(raw || ''), c, Store.settings);
+        if (typeof Generators !== 'undefined' && Generators && Generators.expandGreeting) {
+          var ex = Generators.expandGreeting(text, c);
+          return { text: ex.text, vars: ex.vars || {} };
+        }
+        return { text: String(text || '').trim(), vars: {} };
+      };
+      var mainG = prep(c.greeting || '');
+      var greeting = mainG.text;
       /* v1.39.13 - multi-intro cards: every first message the card brought
          becomes a swipe on the opening bubble (1/10 arrows), so picking an
          intro is a flick instead of a re-import */
-      var alts = [];
-      if (greeting) alts.push(greeting);
+      var alts = [], altVars = [];
+      if (greeting) { alts.push(greeting); altVars.push(mainG.vars); }
       (c.alternateGreetings || []).forEach(function (g) {
-        var alt = API.macros(String(g || ''), c, Store.settings).trim();
-        if (alt && alts.indexOf(alt) === -1) alts.push(alt);
+        var ag = prep(g);
+        var alt = ag.text;
+        if (alt && alts.indexOf(alt) === -1) { alts.push(alt); altVars.push(ag.vars); }
       });
       var first = greeting
         /* the flag the bubble footer reads to keep from diagnosing a stop that
            never happened: this text came out of the card, not out of a model.
            Only the write side knows that, so it says so here. */
-        ? Store.addMessage({ sessionId: s.id, role: 'assistant', text: greeting, alts: alts, altIdx: 0, fromGreeting: true })
+        ? Store.addMessage({ sessionId: s.id, role: 'assistant', text: greeting, genVars: mainG.vars, altVars: altVars, alts: alts, altIdx: 0, fromGreeting: true })
         : Promise.resolve(null);
-      return first.then(function () { App.openSession(s.id); });
+      return first.then(function (m) {
+        if (m && typeof Generators !== 'undefined' && Generators && Generators.varsFromMessages) {
+          s.vars = Generators.varsFromMessages([m]);
+          return Store.putSession(s);
+        }
+      }).then(function () { App.openSession(s.id); });
     });
   };
 
@@ -1116,6 +1188,16 @@
             if (c && c.vh && (c.vh.unread > 0 || c.vh.unreadAt)) { VH.read(c); App.persistVH(c); }
             App.state.groupCharacters = members.length > 1 ? members : [];
             App.state.messages = msgs;
+            /* Keep the chat's variable record in step with the transcript. */
+            if (typeof Generators !== 'undefined' && Generators && Generators.varsFromMessages) {
+              var gv = Generators.varsFromMessages(msgs);
+              if (JSON.stringify(gv) !== JSON.stringify(s.vars || {})) {
+                s.vars = gv;
+                Store.putSession(s);
+              } else {
+                s.vars = gv;
+              }
+            }
             App.state.screen = null;
             App.go('chat');
             Views.thread(c, s, msgs, null, true);
@@ -4610,6 +4692,11 @@
           Store.putSession(session);
           if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
         }
+        if (result.saved) {
+          var varm = (App.state.session && App.state.session.id === session.id)
+            ? App.state.messages : generationMessages.concat([msg]);
+          App.syncGenVars(session, varm);
+        }
         if (result.saved && el && el.querySelector) {
           var actions = el.querySelector('.msg-actions');
           if (actions && msg.rpgStatusProposal && msg.rpgStatusProposal.state === 'pending' && !actions.querySelector('[data-act="rpg-review"]')) {
@@ -4710,6 +4797,7 @@
         var mt = el.querySelector('.mtext');
         var visibleStream = API.hideRpgUpdate ? API.hideRpgUpdate(msg._stream) : msg._stream;
         visibleStream = API.hideContinuityUpdate ? API.hideContinuityUpdate(visibleStream) : visibleStream;
+        if (typeof Generators !== 'undefined' && Generators && Generators.forDisplay) visibleStream = Generators.forDisplay(visibleStream);
         if (mt) mt.innerHTML = UI.md(visibleStream);
         Views.stickToBottom($('#thread'));
       },
@@ -4798,6 +4886,16 @@
       var rpgUnread = API.rpgUpdateUnread ? API.rpgUpdateUnread(text) : false;
       text = API.stripRpgUpdate ? API.stripRpgUpdate(text) : text;
       text = API.stripContinuityUpdate ? API.stripContinuityUpdate(text) : text;
+      /* A reply may call a generator the card lets the model trigger. Roll it
+         once here, in place, and keep the values for `{{getvar::...}}`. */
+      if (!opts.continueFor && typeof Generators !== 'undefined' && Generators && Generators.expandReply) {
+        var replyGen = Generators.expandReply(text, char);
+        if (replyGen.changed) {
+          text = replyGen.text;
+          if (replyGen.vars && Object.keys(replyGen.vars).length) msg.genVars = replyGen.vars;
+          else delete msg.genVars;
+        }
+      }
       if (opts.rerollFor || opts.replaceBubble) {
         delete msg.rpgStatusProposal; delete msg.continuityProposal;
         delete msg.rpgUpdateUnread;
@@ -4928,6 +5026,12 @@
         msg.text = text;
         msg.alts = [text];
         msg.altIdx = 0;
+      }
+      /* Keep each take's rolled values aligned with its own text. */
+      if (Array.isArray(msg.alts)) {
+        msg.altVars = msg.alts.map(function (t, ix) {
+          return ix === (msg.altIdx || 0) ? (msg.genVars || {}) : ((msg.altVars && msg.altVars[ix]) || {});
+        });
       }
       /* v1.43.0: every character the reader sees has been through
          stripThinking and cleanReply. Keep the model's own text alongside it —
@@ -7918,6 +8022,7 @@
           msg.text = v;
           delete msg.rpgStatusProposal;
           delete msg.continuityProposal;
+          delete msg.genVars;
           /* An award logged on this reply was earned by words that are gone now —
              including when the player edits the reply by hand. */
           delete msg.rpgAward;
@@ -7926,6 +8031,7 @@
           Store.updateMessage(msg).then(function () {
             if (App.state.session) return Store.recountSession(App.state.session.id);
           }).then(function () {
+            App.syncGenVars(App.state.session, App.state.messages);
             Views.thread(App.state.char, App.state.session, App.state.messages, null, false, editAnchor);
           });
         });
@@ -7949,6 +8055,7 @@
           if (msg.alts && msg.alts.length) msg.alts[msg.altIdx || 0] = keep;
           delete msg.raw; delete msg.rawKept; delete msg.rawDropped; delete msg.rawEarlyEnd;
           Store.updateMessage(msg).then(function () {
+            App.syncGenVars(App.state.session, App.state.messages);
             Views.thread(App.state.char, App.state.session, App.state.messages);
           }).catch(function () { UI.toast('Kept for this session only — the save failed'); });
         });
@@ -7957,6 +8064,7 @@
           if (!ok) return;
           Store.removeMessages([msg]).then(function () {
             App.state.messages = App.state.messages.filter(function (m) { return m.id !== msg.id; });
+            App.syncGenVars(App.state.session, App.state.messages);
             Views.thread(App.state.char, App.state.session, App.state.messages);
           });
         });
@@ -8003,6 +8111,8 @@
         var n = msg.alts.length;
         msg.altIdx = ((msg.altIdx || 0) + dir + n) % n;
         msg.text = msg.alts[msg.altIdx];
+        if (msg.altVars && msg.altVars[msg.altIdx]) msg.genVars = msg.altVars[msg.altIdx];
+        else delete msg.genVars;
         delete msg.rpgStatusProposal;
         delete msg.continuityProposal;
         /* Swiping to another take changes what the reply says, and the log reads
@@ -8011,7 +8121,10 @@
         syncRpgLedger(App.state.session, App.state.messages);
         Store.updateMessage(msg).then(function () {
           if (App.state.session) return Store.recountSession(App.state.session.id);
-        }).then(function () { Views.thread(App.state.char, App.state.session, App.state.messages); });
+        }).then(function () {
+          App.syncGenVars(App.state.session, App.state.messages);
+          Views.thread(App.state.char, App.state.session, App.state.messages);
+        });
       }
     });
 
