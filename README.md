@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.68
+# Horde Studio — Mobile (Android) · v1.48.69
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks, RPG ledgers, virtual humans and
@@ -6,7 +6,7 @@ AI-generated images. It is built for a 6-inch screen and packaged as an installa
 
 ## Download
 
-**Releases → [Horde Studio v1.48.68](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.48.69](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up.
 
 Tap this on your phone to download the newest APK directly:
@@ -150,7 +150,9 @@ To make Horde faster:
   before → after values, and a level-up toast appears when you apply a level gain.
   Declined deeds stay declined for the chat.
 - **Virtual humans** — own clock, routine, places, needs, mood and relationships,
-  unprompted messages and photos, a diary, a feed and forked timelines. See below.
+  unprompted messages and photos, a diary, a feed and forked timelines. They leave
+  in time for a diary event and stay while it runs. Photo prompts name the place and
+  the camera view the caption asks for (selfie, mirror selfie, timer photo). See below.
 - **Personas** — separate identities, each with its own chats, relationships and
   optional photo. See below.
 - **Authored worlds** — import `.horde_world` files, or install the bundled sample world

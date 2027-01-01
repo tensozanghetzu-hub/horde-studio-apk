@@ -1920,6 +1920,27 @@ MUTATIONS = [
      "if (atSum[k] === undefined) return a;",
      "if (true) return a;",
      ['rpg-attributes-test.js']),
+    # ---- v1.48.69: diary trips and photo camera views (from upstream 20.0.2) ----
+    ("v1.48.69: travel time always looks like zero minutes",
+     'vhuman.js',
+     "      return 45;",
+     "      return 0;",
+     ['vhuman-test.js']),
+    ("v1.48.69: an upcoming diary event no longer makes them leave early",
+     'vhuman.js',
+     "        if (ev && ev.placeId && due !== null && due <= lead) {",
+     "        if (ev && ev.placeId && due !== null && due <= 0) {",
+     ['vhuman-test.js']),
+    ("v1.48.69: they wander off while an event is about to start",
+     'vhuman.js',
+     "        } else if (ev && ev.placeId && due !== null && due <= lead + 45) {",
+     "        } else if (false) {",
+     ['vhuman-test.js']),
+    ("v1.48.69: a mirror selfie is invented at an outdoor place",
+     'vhuman.js',
+     "      if (/\\b(mirror|reflection|outfit check)\\b/.test(lower) && indoor) {",
+     "      if (/\\b(mirror|reflection|outfit check)\\b/.test(lower)) {",
+     ['vhuman-test.js']),
 ]
 
 TIMEOUT = 240

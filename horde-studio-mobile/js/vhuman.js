@@ -252,6 +252,19 @@
       };
     },
 
+    /** Minutes to allow for a trip there. Uses the world pack route when one
+     *  is loaded; otherwise the longest plain walk `depart` can pick. */
+    travelMinutes: function (vh, placeId) {
+      if (vh.worldId && global.Worlds) {
+        var wp = global.Worlds.cached(vh.worldId);
+        if (wp) {
+          var r = global.Worlds.route(wp, vh.place, placeId);
+          if (r && r.minutes) return r.minutes;
+        }
+      }
+      return 45;
+    },
+
     /** Put them on their way somewhere. Minutes is the journey length. */
     depart: function (vh, placeId, minutes, now) {
       now = now || Date.now();
@@ -580,12 +593,17 @@
           beats.push('travelling to ' + VH.placeName(vh, vh.travel.to));
         }
       } else if (!asleep && VH.perm(vh, 'travel') && simHours >= 0.5) {
-        /* the diary wins: if something is about to start elsewhere, head there */
+        /* The diary wins. Leave early enough for the walk there, stay at the
+           place while the event runs, and do not wander off just before it. */
         var ev = VH.eventNow(vh, now) || VH.nextEvent(vh, now);
         var due = ev && parseT(ev.t, -1) - mins(new Date(now));
+        var lead = ev && ev.placeId ? VH.travelMinutes(vh, ev.placeId) + 5 : 0;
         var goto = null;
-        if (ev && ev.placeId && ev.placeId !== vh.place && due !== null && due <= 60) goto = ev.placeId;
-        else {
+        if (ev && ev.placeId && due !== null && due <= lead) {
+          if (ev.placeId !== vh.place) goto = ev.placeId;
+        } else if (ev && ev.placeId && due !== null && due <= lead + 45) {
+          /* hold here: the event is close enough that a trip could miss it */
+        } else {
           var chance = (WANDER[vh.autonomy] || 0) * simHours;
           if (Math.random() < chance) {
             var dest = VH.pickDestination(vh, now);
@@ -734,6 +752,30 @@
         ' (affinity ' + b.affinity.toFixed(2) + ', trust ' + b.trust.toFixed(2) +
         ', tension ' + b.tension.toFixed(2) + ', ' + (b.exchanges || 0) + ' exchanges).';
       return line;
+    },
+
+    /** Image prompt for a photo they send. Names the place and activity, and
+     *  makes the camera view match what the caption asks for. */
+    photoPrompt: function (char, vh, caption, when) {
+      vh = vh || VH.ensure(char);
+      var scene = String(caption || '').trim();
+      var lower = scene.toLowerCase();
+      var place = VH.place(vh, vh.place);
+      var indoor = !!place && place.kind !== 'outdoor';
+      var framing;
+      if (/\b(mirror|reflection|outfit check)\b/.test(lower) && indoor) {
+        framing = 'mirror selfie: the phone is visible in a real mirror and held by the subject, believable reflection';
+      } else if (/\b(self[- ]?timer|timer shot|tripod|propped)\b/.test(lower)) {
+        framing = 'timer or propped-phone photo: fixed camera on a stable surface, no photographer in frame';
+      } else if (/\b(selfie|front[- ]?camera|arm'?s[- ]length|mirror|reflection|outfit check)\b/.test(lower)) {
+        framing = 'front-camera selfie: phone held at arm\u2019s length, close selfie view';
+      } else {
+        framing = 'personal photograph from a natural viewpoint; keep the camera and photographer out of frame';
+      }
+      var activity = VH.activity(vh, when);
+      return [char.name, (char.persona || '').slice(0, 120),
+        place ? 'at ' + place.name : '', activity ? 'currently ' + activity : '', scene, framing]
+        .filter(Boolean).join(', ');
     },
 
     /** Prompt for an unprompted message / photo caption they send you. */

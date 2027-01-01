@@ -1,3 +1,15 @@
+## v1.48.69 — built
+
+**Virtual humans keep their diary and ask for the right camera view.** Two fixes from
+upstream Horde Studio 20.0.2 are now in the phone app. First, a virtual human leaves
+early enough to reach a diary event such as a shift, stays at that place while the
+event runs, and does not wander off just before it starts. Second, a photo they send
+now names their current place and activity, and the prompt matches the view the caption
+asks for: a mirror selfie, a front-camera selfie, a timer or propped-phone photo, or a
+plain personal photo. No mirror selfie is invented at an outdoor place. The rest of
+upstream 20 is a desktop rewrite (new Worlds engine, TinyBrain, local speech and guided
+setup) and is not part of this app. **Settings → App updates → Check for update.**
+
 ## v1.48.68 — built
 
 **Attributes can carry training XP, for cards with an attribute progression system.** The

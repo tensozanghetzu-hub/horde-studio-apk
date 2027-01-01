@@ -164,5 +164,52 @@ var c10 = life({});
 var r10 = tick(c10);
 ok('a life with no people ticks without trouble', Array.isArray(r10.beats));
 
+console.log('\ndiary events shape the day');
+
+var c11 = life({
+  autonomy: 'high', perms: { message: true, photo: true, post: true, travel: true }, sleep: AWAKE,
+  calendar: [{ id: 'e1', label: 'Shift', t: '10:30', day: null, placeId: 'work' }]
+}, 1);
+var r11 = tick(c11, 0.99);
+ok('leaves early enough for a shift', !!c11.vh.travel && c11.vh.travel.to === 'work',
+  JSON.stringify(c11.vh.travel));
+ok('the day records the trip', r11.beats.some(function (b) { return b.text === 'left for Work'; }),
+  JSON.stringify(r11.beats.map(function (b) { return b.text; })));
+
+var c12 = life({
+  autonomy: 'high', perms: { message: true, photo: true, post: true, travel: true }, sleep: AWAKE,
+  calendar: [{ id: 'e1', label: 'Shift', t: '11:30', day: null, placeId: 'work' }]
+}, 1);
+tick(c12, 0);
+eq('does not wander off just before an event', c12.vh.travel, null);
+
+var c13 = life({
+  autonomy: 'high', perms: { message: true, photo: true, post: true, travel: true }, sleep: AWAKE,
+  place: 'work',
+  calendar: [{ id: 'e1', label: 'Shift', t: '10:00', day: null, placeId: 'work' }]
+}, 1);
+tick(c13, 0);
+eq('stays at the place while the event runs', c13.vh.travel, null);
+
+eq('route time falls back to the longest plain walk', VH.travelMinutes(c13.vh, 'work'), 45);
+
+console.log('\nphoto prompts match the view asked for');
+
+var pChar = { name: 'Mira', persona: 'A photographer.', vh: { place: 'home', places: [
+  { id: 'home', name: 'Home', kind: 'home' },
+  { id: 'park', name: 'Riverside Park', kind: 'outdoor' }
+] } };
+VH.ensure(pChar);
+var pMirror = VH.photoPrompt(pChar, pChar.vh, 'mirror selfie before I go');
+ok('a mirror selfie at home is a mirror selfie', /mirror selfie/.test(pMirror), pMirror);
+ok('the prompt names the place', /at Home/.test(pMirror), pMirror);
+pChar.vh.place = 'park';
+var pOut = VH.photoPrompt(pChar, pChar.vh, 'mirror selfie');
+ok('no mirror is invented outdoors', /front-camera selfie/.test(pOut) && !/mirror selfie:/.test(pOut), pOut);
+var pSelfie = VH.photoPrompt(pChar, pChar.vh, 'send a selfie');
+ok('a selfie asks for the front camera', /front-camera selfie/.test(pSelfie), pSelfie);
+var pPlain = VH.photoPrompt(pChar, pChar.vh, 'look at this view');
+ok('plain photos keep a natural viewpoint', /personal photograph/.test(pPlain), pPlain);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

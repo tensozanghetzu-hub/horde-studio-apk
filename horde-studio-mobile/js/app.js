@@ -6528,7 +6528,8 @@
     var s = Store.settings;
     var vh = VH.ensure(char);
     if (!opts.manual && !VH.perm(vh, 'photo')) return App.saveAutonomous(char, session, caption, opts);
-    var prompt = [char.name, (char.persona || '').slice(0, 120), VH.activity(vh), caption].filter(Boolean).join(', ');
+    var prompt = VH.photoPrompt ? VH.photoPrompt(char, vh, caption) :
+      [char.name, (char.persona || '').slice(0, 120), VH.activity(vh), caption].filter(Boolean).join(', ');
     var provider = s.imageProvider || 'horde';
     return App.generateImageResult(provider, {
       prompt: prompt, model: s.hordeModel, width: 512, height: 512,

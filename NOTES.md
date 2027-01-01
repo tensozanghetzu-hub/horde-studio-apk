@@ -1,5 +1,33 @@
 # Horde Studio Mobile — release notes
 
+## v1.48.69 — built
+
+**Upstream review: Horde Studio 20.0.2 (published 2026-12-31).** Upstream shipped
+18.3.7, 18.3.8, 20.0.0, 20.0.1 and 20.0.2 since the last port (18.3.6, v1.23.0).
+20 replaces the application tree with a modular desktop rewrite: new Worlds engine
+(room plans, live maps, NPC plans, TinyBrain 3), local Kokoro/Ming speech, guided
+setup, themes, and bundled human Ren. Those need a host process or are desktop-scale,
+so they are not ported. Two phone-sized fixes map onto `vhuman.js`:
+
+1. **Diary events shape the day.** `VH.travelMinutes` uses the world-pack route when
+   loaded and otherwise 45 minutes (the longest plain walk `depart` can pick). `tick`
+   now leaves for an event place when `due <= travel + 5`, stays there while the event
+   runs, and holds instead of wandering when an event is within `lead + 45` minutes.
+   Before, the fixed 60-minute window could ignore a long route, and a random wander
+   could start just before an event.
+2. **Photo prompts match the view asked for.** `VH.photoPrompt` adds the current place
+   and activity, and chooses a framing line from the caption: mirror selfie (indoor
+   places only), timer/propped phone, front-camera selfie, or a plain personal photo.
+   `App.vhPhoto` uses it. This is the mobile form of upstream's 20.0.0 camera-perspective
+   fix and 20.0.1 mirror-reference fix; the phone app has no reference images or
+   wardrobe sheets.
+
+Not applicable to the phone app: Worlds inspection persistence and dice previews
+(20.0.2), world timeline files, local TTS, Ren, TinyBrain, vehicle travel and the
+Guided setup/menu/theme work. Chat already keeps memory per session and persona, so
+the upstream memory-isolation change needs no port. `tests/vhuman-test.js` gained 10
+checks; full sweep green.
+
 ## v1.48.68 — built
 
 **Attributes can carry training XP, and cards can give the default Attribute curve.** A
