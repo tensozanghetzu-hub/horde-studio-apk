@@ -39,7 +39,7 @@ it can still be acted on.
 | `alternate_greetings` | applied | the extra intros, swipeable in the chat (a greeting that repeats `first_mes` is not carried twice) |
 | `mes_example` | applied | example dialogue, labelled as a sample and kept out of the transcript |
 | `post_history_instructions` | applied, position is a choice | see [placement](#where-post_history_instructions-goes) |
-| `system_prompt` | kept, shown, applied only when a person says so | see [the system prompt](#the-cards-own-system_prompt) |
+| `system_prompt` | kept, shown, applied only when a person says so | see [the system prompt](#the-cards-own-system_prompt), with a one-tap option on the import review and in the editor |
 | `character_book` | applied | the lorebook: see [matching](#lorebook-matching) |
 | `name`, `tags`, `creatorcomment` | applied to the character record | `tags` fill the character's tagline; none of the three is sent to the model |
 | `creator_notes`, `creator`, `character_version` | preserved | not sent to the model, per the spec's own instruction |
@@ -101,6 +101,15 @@ is imported, displayed, and one tap away; `Both` is the middle that lets an auth
 add without letting a card take away. This divergence is a product decision, not a
 claim of compliance.
 
+There are two one-tap ways to pick **The card's** without opening Settings. On the
+**import review**, a toggle named **Use the card's own system prompt** appears when
+the card carries a prompt; it is off by default, and pressing Import applies it
+before saving. In the character's **System prompt** section, the chip
+**Use the card’s own prompt** shows while the card's prompt is not in use; tapping
+it picks the card's mode and hides the chip. The character's mode, the import
+toggle and the Settings switch all set the same three-way choice. Nothing else
+about the card changes when the toggle is used.
+
 **A request in the card is a request, not a grant.** `extensions.horde_studio.system_prompt_source`
 is this app's own key, so a card can carry it — and importing a card that says
 `"card"` or `"combine"` does **not** set the mode. The ask is recorded on the
@@ -131,6 +140,47 @@ every mode. In `Both` it resolves to nothing rather than repeating the global
 prompt twice — the reference is satisfied by the copy already in front of the
 card's text. An empty or missing `system_prompt` always falls back to the global
 prompt, whatever the mode says.
+
+## Choice lines for Rin Chat cards
+
+A card written for Rin Chat can ask the model to end each reply with lines like
+`[[choice: short action]]`, each on its own line. Rin Chat turns those lines into
+tappable choices. This app now does the same in the chat, at display time.
+
+What the app does with a reply from the model:
+
+| The model writes | What the player sees |
+|---|---|
+| one or more complete `[[choice: text]]` lines at the end of a reply, with optional blank lines between them | the raw lines are hidden and each text becomes a button under the reply, in the card's order |
+| a trailing `[[choice: ...` line that has no closing `]]` yet (still being streamed) | hidden until it closes; no button yet |
+| a `[[choice: ...]]` line in the middle of a reply, with prose after it | left as plain prose, exactly as written |
+| an empty `[[choice: ]]` line | hidden; no button is made |
+| anything in the player's own message | untouched; the player's text stays as typed |
+
+Tapping a button fills the message box with that text for editing. It does **not**
+send the message; the player can change the words first. The stored reply, its
+alternate replies, the prompt and the exported card keep the raw `[[choice: ...]]`
+lines. Only the bubble on screen splits them. The marker is read whatever its case
+and spacing (`[[Choice: ...]]`, `[[ choice : ... ]]`), and the text is escaped
+before it reaches the button.
+
+**For a card author or a fixer.** This app adds no marker of its own and reads no
+card field for choices; it reads the model's reply. To make buttons appear:
+
+* keep the `[[choice: ...]]` lines in `system_prompt` (and in example or greeting
+text if the card shows them) exactly in that bracket shape, each on its own line,
+and ask the model to put them at the **end** of the reply;
+* turn the card's own prompt on with the one-tap option described under
+[the card's own `system_prompt`](#the-cards-own-system_prompt), or use `Both` if
+the card only adds the rule;
+* if the rule lives only in `depth_prompt` or in a greeting this app does not
+apply, copy the rule into `system_prompt` or an authoring field. Do not rely on
+those fields being sent.
+* do not reword the marker, wrap it in another tag, or move it into the middle of
+the prose. The app will then show it as ordinary text.
+
+A card does not need this app's namespace to work, and choosing the card's prompt
+does not change the stored message, the alternate greetings or the export.
 
 ## Lorebook matching
 

@@ -43,7 +43,7 @@
     return t.charAt(0) === '{' || t.charAt(0) === '[';
   }
 
-  var VERSION = '1.48.69';
+  var VERSION = '1.49.0';
 
   var PRESETS = {
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keyRequired: true, note: 'One key, hundreds of models. Best default for phones.' },
@@ -762,6 +762,14 @@
     cardSystemPromptOf: function (data) {
       var sp = data && data.system_prompt;
       return (sp == null ? '' : String(sp)).trim().slice(0, Store.CARRY_CAP);
+    },
+    /* v1.49.0: one tap on the import review sets the same decision the editor's
+       "System prompt" segment offers: use the card's own text for this
+       character. With no card prompt there is nothing to choose, so the
+       character is left as it was. */
+    applyCardPromptChoice: function (c, on) {
+      if (on === true && c && c.cardSystemPrompt) c.systemPromptSource = 'card';
+      return c;
     },
     bookLimitsOf: function (card, data) {
       var book = (data && data.character_book) || (card && card.data && card.data.character_book) ||

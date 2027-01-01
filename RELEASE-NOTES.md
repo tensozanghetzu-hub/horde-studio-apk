@@ -1,3 +1,14 @@
+## v1.49.0 — built
+
+**Rin Chat choice lines work as buttons, and a card can use its own system prompt
+in one tap.** A card written for Rin Chat can end a reply with lines like
+`[[choice: short action]]`. The app now hides those lines at the end of a message
+and shows each one as a button under the reply. Tap a button and its text goes
+into the message box, ready to edit or send. The stored message does not change.
+On the import review and in the character's **System prompt** setting, a card
+that carries its own prompt now has a one-tap option to use it. It stays off by
+default. **Settings → App updates → Check for update.**
+
 ## v1.48.69 — built
 
 **Virtual humans keep their diary and ask for the right camera view.** Two fixes from

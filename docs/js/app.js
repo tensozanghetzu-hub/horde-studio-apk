@@ -795,6 +795,15 @@
           (c.alternateGreetings && c.alternateGreetings.length
             ? '<div class="hint">It also brings <b>' + (c.alternateGreetings.length + 1) + ' intros</b> — swipe the first message to step into another one.</div>'
             : '') +
+          /* v1.49.0: a card that carries its own system prompt gets a one-tap
+             choice here, so a narrator card can work without a trip to the
+             character's prompt setting. Off by default: the app's own prompt
+             keeps its rules unless the player says otherwise. */
+          (c.cardSystemPrompt
+            ? '<div class="field compact" style="margin-top:10px"><label for="imp-use-card">Use the card’s own system prompt</label>' +
+              '<div class="toggle" id="imp-use-card" role="switch" aria-checked="false"></div></div>' +
+              '<div class="hint">On, this character uses the text written into the card instead of the app’s system prompt. Off, it uses the app’s prompt and the card’s text stays unused.</div>'
+            : '') +
           (c.importNotes && c.importNotes.length
             ? '<div class="hint" style="margin-top:8px"><b>Not carried over:</b></div>' +
               c.importNotes.map(function (n) {
@@ -803,8 +812,20 @@
             : ''),
         actions: [
           { label: 'Cancel', cls: 'ghost', value: null },
-          { label: 'Import', cls: 'primary', onClick: function () { return c; } }
-        ]
+          { label: 'Import', cls: 'primary', onClick: function (b) {
+            var t = b && b.querySelector('#imp-use-card');
+            Store.applyCardPromptChoice(c, !!(t && t.classList.contains('on')));
+            return c;
+          } }
+        ],
+        onMount: function (b) {
+          var t = b && b.querySelector('#imp-use-card');
+          if (!t) return;
+          t.onclick = function () {
+            t.classList.toggle('on');
+            t.setAttribute('aria-checked', t.classList.contains('on') ? 'true' : 'false');
+          };
+        }
       }).then(function (res) {
         if (!res) return;
         return Store.putCharacter(res).then(function () {
@@ -7944,6 +7965,16 @@
         UI.toast('Copied');
       } else if (act === 'download-image') {
         App.downloadChatImage(msg);
+      } else if (act === 'choice') {
+        /* v1.49.0: a Rin Chat choice button fills the message box for editing.
+           It does not send: the player can change the words first. */
+        var pick = btn.getAttribute('data-choice') || '';
+        var box = $('#input');
+        if (!pick || !box) return;
+        box.value = pick;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        box.focus();
+        try { if (box.setSelectionRange) box.setSelectionRange(pick.length, pick.length); } catch (e2) {}
       } else if (act === 'rpg-review') {
         App.reviewRpgStatusProposal(msg);
       } else if (act === 'continuity-review') {

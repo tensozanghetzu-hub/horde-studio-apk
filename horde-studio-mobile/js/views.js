@@ -2731,6 +2731,9 @@
               ((Store.settings && Store.settings.honorCardSystemPrompt) ? '' : ' Or switch on “Cards may choose their prompt” in Settings → System prompt to grant it for every card you import.') +
               '</div>'
             : '') +
+          (cardPrompt && sysSrcOn !== 'card'
+            ? '<button class="chip" data-act="sys-use-prompt" id="e-sys-use-card" style="margin-top:8px">Use the card’s own prompt</button>'
+            : '') +
           (cardPrompt
             ? '<details style="margin-top:8px"><summary class="hint" style="margin:0">Read the card’s prompt</summary>' +
                 '<div class="hint" style="white-space:pre-wrap;margin-top:6px;max-height:14em;overflow:auto">' + esc(cardPrompt) + '</div>' +
@@ -3112,6 +3115,17 @@
       box.value = (cur ? cur + '\n\n' : '') + cardPrompt;
       box.dispatchEvent(new Event('input', { bubbles: true }));
       UI.toast('Card prompt added to your override');
+    };
+    var usePrompt = body.querySelector('[data-act=sys-use-prompt]');
+    if (usePrompt) usePrompt.onclick = function () {
+      /* v1.49.0: one tap sets the same choice the segment above offers. */
+      sysSrcOn = 'card';
+      var seg = $('#e-sys-src', body);
+      if (seg) seg.querySelectorAll('button').forEach(function (b) {
+        b.classList.toggle('on', b.getAttribute('data-a') === 'card');
+      });
+      usePrompt.style.display = 'none';
+      UI.toast('This character will use the card’s own prompt');
     };
     (API.CARD_DIRECTIVES || []).forEach(function (pair) {
       var el = $('#e-dir-' + pair[0], body), n = $('#e-dir-' + pair[0] + '-n', body);
@@ -3914,6 +3928,36 @@
     } catch (e) { return body; }
   }
 
+  /* v1.49.0: Rin Chat choice lines. A card in that format can ask the model
+     to end a reply with lines like `[[choice: short action]]`, each on its own
+     line. Rin Chat shows them as buttons; other apps show the raw text. This
+     reads only the lines at the END of a message: complete lines become
+     buttons, and a trailing line that is still being typed (`[[choice: ...`
+     with no closing brackets yet) is hidden until it finishes. The stored
+     message is never changed - this runs on the text shown on screen. */
+  Views.splitChoices = function (text) {
+    var s = String(text == null ? '' : text);
+    var lines = s.split('\n');
+    var choices = [];
+    var dropped = false;
+    var i = lines.length - 1;
+    while (i >= 0) {
+      var line = lines[i];
+      if (!line.trim()) { i--; continue; }
+      var m = /^\s*\[\[\s*choice\s*:\s*(.*?)\s*\]\]\s*$/i.exec(line);
+      if (m) {
+        if (m[1]) choices.unshift(m[1]);
+        dropped = true;
+        i--;
+        continue;
+      }
+      if (/^\s*\[\[\s*choice\b/i.test(line)) { dropped = true; i--; continue; }
+      break;
+    }
+    if (!dropped) return { body: s, choices: [] };
+    return { body: lines.slice(0, i + 1).join('\n').replace(/\s+$/, ''), choices: choices };
+  };
+
   function messageHtml(m, char, s) {
     var isMe = m.role === 'user';
     var who = isMe ? s.userName : (m.speakerName || char.name);
@@ -3927,6 +3971,7 @@
        truth. */
     var body = (m._stream !== undefined && m._stream !== null && m._stream !== '')
       ? m._stream : text;
+    var split = isMe ? null : Views.splitChoices(shownText(body, s));
     return '<div class="msg' + (isMe ? ' me' : '') + (m.autonomous ? ' auto' : '') + '" data-mid="' + m.id + '">' +
       /* v1.31.0: the player's own bubble shows the active persona's photo
          when the persona has one, initials otherwise. */
@@ -3940,7 +3985,12 @@
              message, the prompt, the export and the `raw` copy all keep the
              model's own words. The reply footer below still counts `body`,
              because it describes the reply the model sent, not this render. */
-          '<div class="mtext">' + md(shownText(body, s)) + '</div>' +
+          '<div class="mtext">' + (isMe ? md(shownText(body, s)) : md(split.body)) + '</div>' +
+          (!isMe && split.choices.length
+            ? '<div class="choices">' + split.choices.map(function (c) {
+                return '<button class="chip" data-act="choice" data-choice="' + esc(c) + '">' + esc(c) + '</button>';
+              }).join('') + '</div>'
+            : '') +
           (m.continuationOf ? '<div class="mcont">↳ continued from the reply above</div>' : '') +
           (!isMe && body.trim() ? '<div class="mstat" style="margin-top:6px;font-size:11px;opacity:.55;letter-spacing:.02em">' +
             replyFooter(body, m, s) + '</div>' : '') +

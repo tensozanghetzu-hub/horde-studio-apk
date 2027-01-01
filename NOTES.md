@@ -1,5 +1,56 @@
 # Horde Studio Mobile — release notes
 
+## v1.49.0 — built
+
+**Rin Chat choice lines and a one-tap card prompt.** A real card posted for Rin Chat
+(V3, 46 lorebook entries) imported cleanly but showed `[[choice: ...]]` lines as raw
+text: its system prompt asks the model to close a reply with two or three such lines,
+and Rin Chat turns them into buttons. The app now does the same at display time.
+
+1. `Views.splitChoices` reads complete `[[choice: ...]]` lines at the end of a message
+   (any case, spacing around the colon, blank lines between them). It returns the
+   prose without those lines and the choice texts in order. A trailing line still
+   being streamed (`[[choice: ...` with no closing brackets) is hidden until it
+   closes. A choice line anywhere else in the reply stays prose. `messageHtml` shows
+   the choices as chips (`data-act="choice"`) under the reply; the app's thread click
+   handler fills `#input` with the text, fires `input` so the box resizes, and focuses
+   it. It does not send. Stored text, alts, prompt and export are untouched. Own
+   bubbles are left alone. 26 checks in `tests/choices-test.js`.
+2. `Store.applyCardPromptChoice(c, on)` sets `systemPromptSource = 'card'` only when
+   the switch is on and the card has a prompt. The import review shows a toggle
+   (`#imp-use-card`) when the card carries a system prompt, off by default; Import
+   applies it before saving. The editor's **System prompt** group shows a
+   `Use the card’s own prompt` chip (`data-act="sys-use-prompt"`) while the card
+   prompt is not in use; tapping sets the segment to the card's and hides the chip.
+   Editor smoke test gained 3 checks. Four mutation entries added.
+
+**What the fixer can use from this.** The card was not broken and needed no edit.
+Its own `system_prompt` already asks for the choice lines, and the importer kept
+every field: nothing was lost (including `extensions.depth_prompt` and the
+greetings, which this app keeps but does not apply). The two things that were
+missing were on the app side: it showed the marker text raw, and the card's prompt
+needed a settings trip to switch on. Both have a one-step path now.
+
+* To get the buttons: keep the `[[choice: ...]]` lines in the card and in its
+  prompt; do not rewrite them as bullets or plain text. Each line must be on its
+  own line at the **end** of the reply, with both closing brackets `]]`. A line in
+  the middle of a reply stays prose on purpose, and a half-streamed line shows no
+  button until it closes.
+* To turn the card's prompt on: use the **Use the card's own system prompt**
+  switch on the import review (off by default), or the `Use the card’s own prompt`
+  chip in the character's **System prompt** section. `Both` is still there for a
+  card that adds to the global prompt without replacing it.
+* If a card keeps its choice rule only in `depth_prompt` (or in a greeting that
+  is group-only), this app does not apply that text. Move the rule into
+  `system_prompt`, or into an authoring field, and say so in the import note.
+* The stored reply, alt intros, exported card and prompt are never changed: the
+  split happens when the bubble is drawn. Tapping a button fills `#input` for
+  editing and does not send the message.
+
+`CARDS.md` has a new section, **Choice lines for Rin Chat cards**, with the same
+rules for card authors and fixers, and `tests/choices-test.js` now also reads the
+doc to keep the guide from drifting away from the code.
+
 ## v1.48.69 — built
 
 **Upstream review: Horde Studio 20.0.2 (published 2026-12-31).** Upstream shipped

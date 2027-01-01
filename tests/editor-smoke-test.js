@@ -377,5 +377,20 @@ setTimeout(function () {
     saved.length === before && JSON.stringify(halved) === store,
     JSON.stringify({ saved: saved.length - before }));
 
+  /* v1.49.0: one tap on the card prompt, same decision as the segment above */
+  console.log('\nv1.49.0: the one-tap card prompt option');
+  var bUse = render(c);
+  has2(bUse, 'the editor offers a one-tap option to use the card’s prompt', 'data-act="sys-use-prompt"');
+  fire('[data-act=sys-use-prompt]', 'click');
+  saved.length = 0;
+  fire('[data-act=save]', 'click');
+  var cardPick = saved[0] || {};
+  note('tapping it and saving stores the card’s prompt as the source',
+    cardPick.systemPromptSource === 'card', JSON.stringify(cardPick.systemPromptSource));
+  var inUse = JSON.parse(JSON.stringify(c));
+  inUse.systemPromptSource = 'card';
+  var bInUse = render(inUse);
+  has2(bInUse, 'the one-tap option hides while the card prompt is already in use', 'data-act="sys-use-prompt"', false);
+
   console.log('\n' + (fail ? 'FAILED' : 'ok') + ' — ' + pass + ' passed, ' + fail + ' failed');
 }, 30);

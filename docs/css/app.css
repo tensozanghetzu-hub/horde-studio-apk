@@ -326,6 +326,10 @@ pre,code{overflow-wrap:anywhere;word-break:break-word;max-width:100%}
 .swipe{display:flex;align-items:center;gap:6px;margin-top:5px;color:var(--dim);font-size:11.5px}
 .swipe button{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:4px}
 .swipe svg{width:16px;height:16px}
+/* v1.49.0: Rin Chat choice lines become buttons under the reply */
+.choices{display:flex;flex-direction:column;gap:6px;margin-top:9px}
+.choices .chip{justify-content:flex-start;text-align:left;white-space:normal;line-height:1.35;border-radius:12px;padding:7px 11px;font-size:12.5px;color:var(--accent-tint);border-color:color-mix(in srgb, var(--accent) 32%, transparent);background:var(--accent-soft)}
+.choices .chip:active{background:var(--surface-2)}
 
 .streaming .bubble::after{content:"";display:inline-block;width:7px;height:14px;margin-left:2px;
   background:var(--accent-2);vertical-align:-2px;animation:blink .9s steps(2,start) infinite;border-radius:1px}

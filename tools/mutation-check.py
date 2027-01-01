@@ -1941,6 +1941,27 @@ MUTATIONS = [
      "      if (/\\b(mirror|reflection|outfit check)\\b/.test(lower) && indoor) {",
      "      if (/\\b(mirror|reflection|outfit check)\\b/.test(lower)) {",
      ['vhuman-test.js']),
+    # ---- v1.49.0: Rin Chat choice lines and the one-tap card prompt ----
+    ("v1.49.0: choice lines at the end of a reply stay on screen",
+     'views.js',
+     "      var m = /^\\s*\\[\\[\\s*choice\\s*:\\s*(.*?)\\s*\\]\\]\\s*$/i.exec(line);",
+     "      var m = null;",
+     ['choices-test.js']),
+    ("v1.49.0: the choice lines are hidden but their buttons never appear",
+     'views.js',
+     "          (!isMe && split.choices.length",
+     "          (false",
+     ['choices-test.js']),
+    ("v1.49.0: the import review's card-prompt switch does nothing",
+     'store.js',
+     "      if (on === true && c && c.cardSystemPrompt) c.systemPromptSource = 'card';",
+     "      if (false) c.systemPromptSource = 'card';",
+     ['choices-test.js']),
+    ("v1.49.0: the editor's one-tap card prompt leaves the saved source alone",
+     'views.js',
+     "    if (usePrompt) usePrompt.onclick = function () {\n      /* v1.49.0: one tap sets the same choice the segment above offers. */\n      sysSrcOn = 'card';",
+     "    if (usePrompt) usePrompt.onclick = function () {\n      /* v1.49.0: one tap sets the same choice the segment above offers. */\n      sysSrcOn = 'app';",
+     ['editor-smoke-test.js']),
 ]
 
 TIMEOUT = 240

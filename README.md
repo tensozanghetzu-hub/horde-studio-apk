@@ -1,4 +1,4 @@
-# Horde Studio — Mobile (Android) · v1.48.69
+# Horde Studio — Mobile (Android) · v1.49.0
 
 A phone-native build of the Horde Studio idea: a local-first AI roleplay studio with
 characters, persistent chats, story memory, lorebooks, RPG ledgers, virtual humans and
@@ -6,7 +6,7 @@ AI-generated images. It is built for a 6-inch screen and packaged as an installa
 
 ## Download
 
-**Releases → [Horde Studio v1.48.69](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
+**Releases → [Horde Studio v1.49.0](https://github.com/tensozanghetzu-hub/horde-studio-apk/releases/latest)**
 — signed APK for Android 7.0 (API 24) and up.
 
 Tap this on your phone to download the newest APK directly:
@@ -109,7 +109,9 @@ To make Horde faster:
 
 - **Chats** — one character, many sessions. Streaming replies, Reroll, Continue, swipe
   between replies, edit and resend your own messages, delete messages, export
-  transcripts, pins, search, archive and chat health.
+  transcripts, pins, search, archive and chat health. **Choice buttons** — a reply
+  that ends with `[[choice: ...]]` lines (Rin Chat cards) hides those lines and
+  shows each one as a button; tap it to fill the message box for editing.
 - **Cards** — import SillyTavern cards (`.json` or `.png` with `chara` / `ccv3` data),
   import from a URL, and import several card files in one batch. Card avatars, scenario
   lists, lorebooks, extra images and unknown fields are kept and round-trip on export.
