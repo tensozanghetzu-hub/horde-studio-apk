@@ -343,6 +343,22 @@ unreadable value is ignored and today's default stands (`manual` for the level c
 XP per level for skills, no rank letters), and existing chats are never changed. The older
 top-level `hs_rpg.level_curve` key is still read by nothing.
 
+The status card is read under `extensions.horde_studio.status_card`. It holds four optional
+fields, each with a safe default, and every one fills a new chat's ledger the same way the
+curves do (tracking stays off until the player saves the sheet, and an edit stays with that chat):
+
+| Field | Values | Default | What it does |
+|---|---|---|---|
+| `effect_limit` | whole number **1 to 12** | **6** | the most status effects a chat ledger keeps |
+| `style` | `dark`, `dusk` or `compact` | `dark` | which of the app's fixed card styles the status card uses |
+| `rank_source` | `level`, `level_table` or `none` | `level` | where the rank badge in the card head comes from: the chat's skill rank letters at the level, the `ranks` table, or no badge |
+| `ranks` | list of `{ "minLevel": 3, "label": "Adept" }` rows, up to 24 | empty | rank labels by level for `level_table`: the row with the highest `minLevel` at or below the level wins. `minLevel` is a whole number from 1 to 9999; a label is cut at 40 characters |
+
+A missing or invalid value uses the default. **The app draws the status card itself.** A card
+may pick one of the three style names, never its own HTML, colours or layout. The player can
+change all four values in the RPG status sheet, and can turn the card above the chat on or off
+there (off by default).
+
 The same fields work in a `.png` card, because a PNG card carries its full JSON
 inside it (in a `ccv3` or `chara` text chunk). Put them in that embedded JSON under
 `extensions.horde_studio`, the same place as in a `.json` card. The app reads them on
@@ -381,6 +397,20 @@ field a fixer rewrote is not.
 Everything below is the whole interface between a card and that
 ledger: one tag in a reply, one authoring field, and a set of bounds the app enforces by truncating
 or refusing rather than by trusting.
+
+**Status effects** live in the chat ledger, not in the card. The ledger stores a short list of
+`{ "name": "Bleeding", "turns": 2 }` entries. A name is trimmed, matched without case, and cut at
+**40 characters**. `turns` is optional and must be a whole number from **1 to 999**; no `turns` means
+the effect lasts until removed. A timed effect counts down by one each player turn after the turn
+that set it, and ends when no turns are left. The count is read off the transcript each time, so
+the ledger never counts a turn twice, and undoing the approval that set the effect takes it back
+out. Duplicates fold to the first entry, and the list is capped by the
+chat's `effect_limit` (default 6, maximum 12). Change effects through `<rpg_update>` with
+`{"field":"effect","op":"add|set|remove","key":"Bleeding","value":2}`. `add` updates `turns` only
+when a value is given and keeps an existing effect otherwise; `set` adds or replaces the effect and
+clears `turns` when no value is given; `remove` needs only `key`. The player approves or refuses every
+effect change like any other ledger proposal. If the list is already at its limit, a new `add` or
+`set` is dropped and the refusal is shown.
 
 **Say the economy in `progression`, not the arithmetic.** `extensions.horde_studio.progression`
 (heading: `Story progression`, ≤ **600 characters** into the prompt, 4000 stored) is where a card
@@ -484,6 +514,7 @@ second time — nothing your instructions can outvote.
 | `skills` | `add` · `remove` | string ≤ 240 chars | always; a name is held **once**, matched on case and spacing alone (v1.48.30), so `add` of a skill already counted is refused where the player can read it rather than swallowed, and `remove` of a name the list does not hold says so too. A new skill starts at 0 XP and level 1; its own progress is the `skill_xp` row below. ≤ 80 entries |
 | `skill_xp` | `add` · `set` | `key` (skill name) ≤ 240 chars, `value` integer, magnitude ≤ 1000000; `set` ≥ 0 | always; one skill's own XP, matched on case and spacing alone. `add` moves it (negative lowers it; the total never goes below 0), `set` writes the total. An `add` or `set` on a name not yet listed creates the skill there; a negative `add` on a skill nothing holds is refused where the player can read why. The app computes the skill's level and next threshold from this XP and the chat's **skill curve** (`skillRule`, 100 XP per level by default), so a skill level is never proposed. Logged on the reply that earned it and reversible with Undo |
 | `attribute_xp` | `add` · `set` | `key` (attribute name) ≤ 48 chars, `value` integer, magnitude ≤ 1000000; `set` ≥ 0 | only when the chat has an **attribute curve** set (otherwise refused) and the attribute holds a whole number; the ledger must already hold that attribute. One attribute's training XP, matched on case and spacing alone. `add` moves it (negative lowers it; the total never goes below 0; a negative `add` with no training XP held is refused), `set` writes the total. The app computes the attribute's level from this XP and the chat's attribute curve and writes the number as the base it had at 0 XP plus the level minus one, so a training XP change is how an attribute rises. Rejected in the sheet, never guessed: no attribute of that name, a word value, no training XP to lower, or a total past `cap:N`. Logged on the reply that earned it and reversible with Undo |
+| `effect` | `add` · `set` · `remove` | `key` (effect name) ≤ 40 chars, optional `value` whole number 1 to 999 as turns | names match on case and spacing alone, and the chat keeps at most its `effectLimit` (default 6, maximum 12). `add` creates the effect or updates `turns` when a value is given and keeps an existing effect without a value; `set` adds or replaces it and clears `turns` when no value is given; `remove` needs only `key`. A new effect past the limit, or a remove of one not held, is refused where the player can read it. Logged on the reply that earned it and reversible with Undo |
 | `inventory` | `add` · `remove` | string ≤ 240 chars, and it **counts**: a trailing `×N` (also `xN`, `*N`) is the quantity, a bare name is one | `add` raises the stack held under that name, `remove` spends N from it and clears the line at zero; a name the ledger does not hold is refused where the player can see it, and `×0` neither adds nor spends — it is refused, not rounded to one. The review sheet shows the remainder of every bag row before you tap (`→ 1 left in the bag`), because a bare name spending one of a stack has to be visible at the moment of the choice. ≤ 80 **lines**, whatever they count |
 | `notes` | `add` · `remove` | string ≤ 240 chars | string compared **exactly**, case and all, because a note is the player's own sentence and the app will not decide two spellings are one meaning; `add` of the same string twice is a no-op with no refusal, `remove` of a string not held likewise. ≤ 80 entries. The player sees this list as *Player notes* |
 | `level` | `set` | string ≤ 40 chars | parsed always, **applied only while the chat's curve is `manual`**; under a curve the review shows it as refused |

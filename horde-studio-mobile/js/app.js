@@ -2665,6 +2665,22 @@
       if (String(was) === String(now)) return '';
       return ' (' + (was === '' ? 'not set' : was) + ' → ' + (now === '' ? 'removed' : now) + ')';
     }
+    if (change.field === 'effect') {
+      var wantEf = String(change.key || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      var pickEf = function (st) {
+        var list = (st && st.effects) || [];
+        for (var i = 0; i < list.length; i++) {
+          if (String(list[i].name || '').replace(/\s+/g, ' ').trim().toLowerCase() === wantEf) return list[i];
+        }
+        return null;
+      };
+      var oldEf = pickEf(before), newEf = pickEf(after);
+      var sayEf = function (e) { return e ? (e.name + (e.turns ? ' (' + e.turns + ' turns)' : ' (no turn limit)')) : 'removed'; };
+      if (!oldEf && !newEf) return '';
+      if (!oldEf) return ' (new · ' + sayEf(newEf) + ')';
+      if (!newEf) return ' (' + oldEf.name + ' → removed)';
+      return ' (' + sayEf(oldEf) + ' → ' + sayEf(newEf) + ')';
+    }
     return '';
   }
 
@@ -2686,16 +2702,20 @@
       }
       return (change.key || '') + ' →';
     }
+    if (change.field === 'effect') {
+      if (change.op === 'remove') return 'Remove effect: ' + (change.key || '');
+      return (change.op === 'set' ? 'Set effect: ' : 'Add effect: ') + (change.key || '');
+    }
     var label = change.field === 'inventory' ? 'item' : (change.field === 'skills' ? 'skill' : 'note');
     return change.op === 'add' ? 'Add ' + label : 'Remove ' + label;
   }
 
   function rpgChangeEditable(change) {
-    return !!(change && !(change.field === 'attributes' && change.op === 'remove'));
+    return !!(change && !(change.field === 'attributes' && change.op === 'remove') && !(change.field === 'effect' && change.op === 'remove'));
   }
 
   function rpgChangeNumeric(change) {
-    return !!(change && (change.field === 'xp' || change.field === 'skill_xp' || change.field === 'attribute_xp' || (change.field === 'attributes' && change.op === 'add')));
+    return !!(change && (change.field === 'xp' || change.field === 'skill_xp' || change.field === 'attribute_xp' || (change.field === 'effect' && change.op !== 'remove') || (change.field === 'attributes' && change.op === 'add')));
   }
 
   /* One hint per review row, and the ledger line under the list. Both are built
@@ -2735,7 +2755,22 @@
       if (box && box.checked === false) return;
       var copy = {};
       Object.keys(change).forEach(function (k) { copy[k] = change[k]; });
-      if (rpgChangeEditable(change)) {
+      if (change.field === 'effect') {
+        var inputEf = body.querySelector('#rpg-val-' + i);
+        var rawEf = inputEf && typeof inputEf.value === 'string' ? inputEf.value.trim() : '';
+        if (change.op !== 'remove') {
+          if (rawEf === '') {
+            delete copy.value;
+          } else {
+            var efN = Number(rawEf);
+            if (!isFinite(efN) || Math.floor(efN) !== efN || efN < 1 || efN > 999) {
+              problem = '“' + rawEf + '” is not a whole number of turns from 1 to 999';
+              return;
+            }
+            copy.value = efN;
+          }
+        }
+      } else if (rpgChangeEditable(change)) {
         var input = body.querySelector('#rpg-val-' + i);
         var raw = input && typeof input.value === 'string' ? input.value.trim() : '';
         if (raw !== '') {
@@ -3097,7 +3132,7 @@
       /* One view of the ledger for the whole sheet: the level, the threshold and
          the cap shown here are the ones API.rpgStatusPrompt tells the model and
          the ones rpgApplyUpdate enforces, read off the same object. */
-      var v = API.rpgView(session.rpgStatus || {});
+      var v = API.rpgView(session.rpgStatus || {}, API.rpgTurnCount ? API.rpgTurnCount(rows) : undefined);
       var ruleText = API.rpgRuleInput(v.rule);
       var ruleSay = v.curve || (v.rule && v.rule.max)
         ? '<div class="hint">' + esc(v.curve ? v.text : 'no curve') + (v.limits.max ? ' · at most ' + v.limits.max + ' XP a turn' : '') +
@@ -3115,13 +3150,14 @@
           (ledger.awards > 8 ? '<div class="hint">…and ' + (ledger.awards - 8) + ' older, folded into the total</div>' : '') +
           '<div class="hint">' + (ledger.floor === null ? '' : 'Your own ' + ledger.floor + ' XP, then ') +
           (ledger.sum >= 0 ? '+' : '') + ledger.sum + ' from the log. An award belongs to the reply that earned it: reroll it, swipe past it or delete it and the total comes back down. Undo on a line takes that change back off and keeps the reply.' +
-          (ledger.changed ? ' The ledger said ' + ledger.xp + ', so it now says ' + ledger.expected + '.' : '') + '</div></div>'
+          (ledger.changed && ledger.xp !== ledger.expected ? ' The ledger said ' + ledger.xp + ', so it now says ' + ledger.expected + '.' : '') + '</div></div>'
         : (ledger.changed ? '<div class="hint">Nothing is logged yet.</div>' : '');
       var progHtml = rpgProgressHtml(v);
       var quickAttrs = rpgQuickAttrsHtml(current.attributes);
       var quickInv = rpgQuickInvHtml(current.inventory);
       var quickSkills = rpgQuickSkillsHtml(current.skills, v.skillRule, current.skillRanks);
       var hudOn = (Store.settings || {}).rpgHud !== false;
+      var cardOn = (Store.settings || {}).rpgCard === true;
       var statusActions = [{ label: 'Cancel', cls: 'ghost', value: null }];
       if (wasEnabled) statusActions.push(
         { label: 'Stop tracking', cls: 'ghost', value: 'stop' },
@@ -3182,7 +3218,24 @@
           '</div>' +
           '<div class="field compact"><label>Let the AI suggest status changes</label><div class="toggle' + (current.suggestionsEnabled ? ' on' : '') + '" id="rpg-suggestions"></div><div class="hint">You review and approve every proposed XP, level, attribute, skill, inventory, or note change.</div></div>' +
           '<div class="field compact"><label>Auto-approve status changes</label><div class="toggle' + (current.autoApprove ? ' on' : '') + '" id="rpg-auto-approve"></div><div class="hint">While on, each new AI suggestion applies at once with the same rules, cap and log as Apply, and every line still has Undo. Turn it off to review the next ones. A suggestion already waiting is not applied.</div></div>' +
-          '<div class="field compact"><label>Show progress bar above chats</label><div class="toggle' + (hudOn ? ' on' : '') + '" id="rpg-hud-toggle"></div><div class="hint">A slim level and XP bar above the chat. Tap it to open this sheet; tap × on it to hide it again.</div></div>',
+          '<div class="group"><div class="group-title">Status card</div>' +
+            '<div class="field"><label>Card style <span class="hint">the app draws the card itself; a card can pick a style, never the HTML</span></label>' +
+              '<div class="rpg-tpl" id="rpg-card-style">' +
+                [['dark', 'Dark'], ['dusk', 'Dusk'], ['compact', 'Compact']].map(function (o) {
+                  return '<button type="button" class="chip' + (current.statusStyle === o[0] ? ' on' : '') + '" data-card-style="' + o[0] + '">' + o[1] + '</button>';
+                }).join('') +
+              '</div></div>' +
+            '<div class="field"><label>Rank badge <span class="hint">where the badge in the card head comes from</span></label>' +
+              '<div class="rpg-tpl" id="rpg-rank-source">' +
+                [['level', 'Skill ranks'], ['level_table', 'Level table'], ['none', 'None']].map(function (o) {
+                  return '<button type="button" class="chip' + (current.rankSource === o[0] ? ' on' : '') + '" data-rank-source="' + o[0] + '">' + o[1] + '</button>';
+                }).join('') +
+              '</div></div>' +
+            '<div class="field"><label>Rank table <span class="hint">used when Rank badge is Level table · one per line, `minLevel: Label`</span></label>' +
+              '<textarea id="rpg-rank-rows" class="tall" placeholder="1: Novice\n3: Adept">' + esc(API.rpgRankRowsInput ? API.rpgRankRowsInput(current.rankRows) : '') + '</textarea></div>' +
+          '</div>' +
+          '<div class="field compact"><label>Show progress bar above chats</label><div class="toggle' + (hudOn ? ' on' : '') + '" id="rpg-hud-toggle"></div><div class="hint">A slim level and XP bar above the chat. Tap it to open this sheet; tap × on it to hide it again.</div></div>' +
+          '<div class="field compact"><label>Show status card above chats</label><div class="toggle' + (cardOn ? ' on' : '') + '" id="rpg-card-toggle"></div><div class="hint">A full status card above the chat, drawn by the app in the style above. Tap × on the card to hide it again.</div></div>',
         actions: statusActions,
         onMount: function (b) {
           var toggle = b.querySelector('#rpg-suggestions');
@@ -3197,6 +3250,28 @@
             hudToggle.classList.toggle('on', on);
             if (Views.rpgHud) Views.rpgHud(session, App.state && App.state.messages);
           };
+          var cardToggle = b.querySelector('#rpg-card-toggle');
+          if (cardToggle) cardToggle.onclick = function () {
+            var on = (Store.settings || {}).rpgCard !== true;
+            if (Store.saveSettings) Store.saveSettings({ rpgCard: on });
+            else if (Store.settings) Store.settings.rpgCard = on;
+            cardToggle.classList.toggle('on', on);
+            if (Views.rpgCard) Views.rpgCard(session, App.state && App.state.messages);
+          };
+          var styleWrap = b.querySelector('#rpg-card-style');
+          if (styleWrap) styleWrap.querySelectorAll('[data-card-style]').forEach(function (btn) {
+            btn.onclick = function () {
+              current.statusStyle = btn.getAttribute('data-card-style');
+              styleWrap.querySelectorAll('[data-card-style]').forEach(function (x) { x.classList.toggle('on', x === btn); });
+            };
+          });
+          var rankWrap = b.querySelector('#rpg-rank-source');
+          if (rankWrap) rankWrap.querySelectorAll('[data-rank-source]').forEach(function (btn) {
+            btn.onclick = function () {
+              current.rankSource = btn.getAttribute('data-rank-source');
+              rankWrap.querySelectorAll('[data-rank-source]').forEach(function (x) { x.classList.toggle('on', x === btn); });
+            };
+          });
           if (wasEnabled) {
             var checkBtn = b.querySelector('#rpg-check');
             if (checkBtn) checkBtn.onclick = function () { App.checkRpgSheet(sessionId); };
@@ -3336,6 +3411,8 @@
           attrXp: attrXpSaved,
           attributes: parseRpgAttributes(result.attributes),
           skills: skillsSaved, inventory: rpgLines(result.inventory), notes: rpgLines(result.notes),
+          effects: current.effects, effectLimit: current.effectLimit,
+          statusStyle: result.statusStyle, rankSource: result.rankSource, rankRows: result.rankRows,
           declined: current.declined, suggestionsEnabled: !!result.suggestionsEnabled,
           autoApprove: !!result.autoApprove
         });
@@ -3367,6 +3444,9 @@
       skills: body.querySelector('#rpg-skills').value,
       inventory: body.querySelector('#rpg-inventory').value,
       notes: body.querySelector('#rpg-notes').value,
+      statusStyle: (function () { var x = body.querySelector('#rpg-card-style .chip.on'); return (x && x.getAttribute && x.getAttribute('data-card-style')) || 'dark'; })(),
+      rankSource: (function () { var x = body.querySelector('#rpg-rank-source .chip.on'); return (x && x.getAttribute && x.getAttribute('data-rank-source')) || 'level'; })(),
+      rankRows: (body.querySelector('#rpg-rank-rows') || {}).value,
       suggestionsEnabled: body.querySelector('#rpg-suggestions').classList.contains('on'),
       autoApprove: (function () {
         var t = body.querySelector('#rpg-auto-approve');
@@ -3389,6 +3469,11 @@
       return (change.key || 'attribute') + ' ' + (atv >= 0 ? '+' : '−') + Math.abs(atv) + ' XP';
     }
     if (change.field === 'level') return 'Level → ' + change.value;
+    if (change.field === 'effect') {
+      if (change.op === 'remove') return 'Remove effect: ' + change.key;
+      var eTurns = change.value !== undefined && change.value !== null && change.value !== '';
+      return (change.op === 'set' ? 'Set effect: ' : 'Add effect: ') + change.key + (eTurns ? ' · ' + change.value + ' turns' : ' · no turn limit');
+    }
     if (change.field === 'attributes') {
       if (change.op === 'remove') return 'Remove attribute: ' + change.key;
       if (change.op === 'add') {
@@ -3422,6 +3507,9 @@
   function applyRpgProposal(status, proposal, notes, row, changes) {
     var res = API.rpgApplyUpdate(status, changes || proposal.changes, {
       at: (App.state.session && App.state.session.messageCount) || 0,
+      /* The player-turn index the transcript is at now: a timed effect approved
+         here is anchored to it so the ledger can count it down. */
+      turn: API.rpgTurnCount ? API.rpgTurnCount((App.state && App.state.messages) || []) : 0,
       reason: proposal.reason, speaker: row && row.speakerName
     });
     if (notes) { notes.dropped = res.dropped; notes.label = res.label; notes.award = res.award; }
@@ -3486,7 +3574,7 @@
         var diff = rpgReviewDiff(beforeStatus, after.status, change);
         var box = rpgChangeEditable(change)
           ? '<input class="rpg-val" id="rpg-val-' + i + '" type="' + (rpgChangeNumeric(change) ? 'number' : 'text') + '"' +
-            (rpgChangeNumeric(change) ? ' step="1"' : '') + ' value="' + esc(String(change.value)) + '" aria-label="' + esc(line) + '">'
+            (rpgChangeNumeric(change) ? ' step="1"' : '') + ' value="' + esc(change.value === undefined || change.value === null ? '' : String(change.value)) + '" aria-label="' + esc(line) + '">'
           : '';
         return '<div class="rpg-row" data-rpg-row="' + i + '">' +
           '<label class="rpg-keep"><input type="checkbox" id="rpg-pick-' + i + '" checked><span>' + esc(line) + '</span></label>' +

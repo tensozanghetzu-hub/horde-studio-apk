@@ -4140,7 +4140,64 @@
      ledger the sheet and the prompt read, and it never writes prompt text or a
      chat row, so the model never sees it. Hidden when tracking is off, when the
      player turned it off in Settings, or when the chat has no ledger. */
+  /* Full status card above the chat, when the player turns it on in the RPG
+     status sheet. The app draws every element from `API.rpgStatusCard`, in one
+     of the fixed styles (`dark`, `dusk`, `compact`), and escapes every string.
+     A card or a model can choose the style name, never the HTML, and nothing
+     here is stored or emitted to the model. */
+  Views.rpgCard = function (session, messages) {
+    var el = $('#rpg-card');
+    if (!el) return;
+    var sSet = Store.settings || {};
+    var raw = session && session.rpgStatus;
+    if (!raw || raw.enabled !== true || sSet.rpgCard !== true || typeof API === 'undefined' || !API.rpgStatusCard) {
+      el.hidden = true; el.innerHTML = ''; return;
+    }
+    var st = API.rpgLedger(raw, messages || []).status;
+    var v = API.rpgView(st, API.rpgTurnCount ? API.rpgTurnCount(messages || []) : undefined);
+    var ch = (Store.characters || []).find(function (c) { return c.id === session.charId; });
+    var card = API.rpgStatusCard(v, ch ? ch.name : (session.title || ''));
+    if (!card) { el.hidden = true; el.innerHTML = ''; return; }
+    var pct = card.pct === null ? null : Math.max(0, Math.min(100, Math.round(Number(card.pct) || 0)));
+    var attrs = (card.attributes || []).map(function (a) {
+      return '<span class="rc-stat"><span>' + esc(a.name) + '</span><b>' + esc(a.value) + '</b></span>';
+    }).join('');
+    var skills = (card.skills || []).map(function (sk) {
+      var sp = Math.max(0, Math.min(100, Math.round(Number(sk.pct) || 0)));
+      return '<div class="rc-skill"><span class="rc-sname">' + esc(sk.name) + ' <b>' + esc(sk.label) + '</b></span>' +
+        '<span class="rc-sbar"><i style="width:' + sp + '%"></i></span>' +
+        '<span class="rc-sxp">' + esc(sk.nextAt === null ? sk.xp + ' XP' : sk.xp + '/' + sk.nextAt) + '</span></div>';
+    }).join('');
+    var fx = (card.effects || []).map(function (e) {
+      return '<span class="rc-fx-item"><i class="rc-dot"></i>' + esc(e.name) +
+        (e.turns ? '<span class="rc-turns">' + esc(e.turns + (e.turns === 1 ? ' turn' : ' turns')) + '</span>' : '') + '</span>';
+    }).join('');
+    if (!fx) fx = '<span class="rc-fx-none">None</span>';
+    el.className = 'rpg-card s-' + card.style;
+    el.hidden = false;
+    el.innerHTML =
+      '<div class="rc-head"><span class="rc-name">' + esc(card.name || 'Status') + '</span>' +
+        (card.rank ? '<span class="rc-rank">' + esc(card.rank) + '</span>' : '') +
+        '<button type="button" class="rc-hide" data-rpg-card-hide="1" aria-label="Hide status card" title="Hide status card">\u00d7</button></div>' +
+      '<div class="rc-lv"><span class="rc-lvnum"><small>Lv</small>' + esc(card.level) + '</span>' +
+        '<span class="rc-xpnum">' + esc(card.xp + (card.nextAt === null ? ' XP' : ' / ' + card.nextAt + ' XP')) + '</span></div>' +
+      (pct === null ? '' : '<div class="rc-bar"><i style="width:' + pct + '%"></i></div>') +
+      (card.toNext ? '<div class="rc-sub">' + esc(card.toNext + ' XP to next level') + '</div>' : '') +
+      (attrs ? '<div class="rc-sec">Attributes</div><div class="rc-stats">' + attrs + '</div>' : '') +
+      (skills ? '<div class="rc-sec">Skills</div><div class="rc-skills">' + skills + '</div>' : '') +
+      '<div class="rc-sec">Status effects</div><div class="rc-fx">' + fx + '</div>';
+    var hide = el.querySelector('[data-rpg-card-hide]');
+    if (hide) hide.onclick = function () {
+      if (Store.saveSettings) Store.saveSettings({ rpgCard: false });
+      else if (Store.settings) Store.settings.rpgCard = false;
+      Views.rpgCard(session, messages);
+      if (Views.rpgHud) Views.rpgHud(session, messages);
+      UI.toast('Status card hidden — turn it back on in RPG status', 2600);
+    };
+  };
+
   Views.rpgHud = function (session, messages) {
+    if (Views.rpgCard) Views.rpgCard(session, messages);
     var el = $('#rpg-hud');
     if (!el) return;
     var raw = session && session.rpgStatus;
@@ -4149,7 +4206,7 @@
       el.hidden = true; el.innerHTML = ''; return;
     }
     var st = API.rpgLedger(raw, messages || []).status;
-    var v = API.rpgView(st);
+    var v = API.rpgView(st, API.rpgTurnCount ? API.rpgTurnCount(messages || []) : undefined);
     var p = API.rpgProgress ? API.rpgProgress(v) : null;
     el.hidden = false;
     el.innerHTML =

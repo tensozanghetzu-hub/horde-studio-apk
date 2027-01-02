@@ -43,7 +43,7 @@
     return t.charAt(0) === '{' || t.charAt(0) === '[';
   }
 
-  var VERSION = '1.50.0';
+  var VERSION = '1.51.0';
 
   var PRESETS = {
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keyRequired: true, note: 'One key, hundreds of models. Best default for phones.' },
@@ -132,6 +132,9 @@
     /* Show the slim RPG level/XP bar above a chat. Display only; the × on the
        bar switches it off, and the RPG status sheet switches it back on. */
     rpgHud: true,
+    /* Show the full status card above a chat. Off by default; the × on the card
+       switches it off, and the RPG status sheet switches it back on. */
+    rpgCard: false,
     updateUrl: '',
     autoFinish: true,       /* keep going when a reply comes back cut off */
     hordeKey: '',
@@ -907,7 +910,8 @@
     cardRpgCurves: function (data, card) {
       if (typeof API === 'undefined' || !API || !API.rpgCardCurves) return null;
       var cur = API.rpgCardCurves(Store.hordeBlock(data, card));
-      return (cur.level || cur.skill || cur.attr || cur.ranks) ? cur : null;
+      return (cur.level || cur.skill || cur.attr || cur.ranks || cur.effectLimit ||
+        cur.statusStyle || cur.rankSource || (cur.rankRows && cur.rankRows.length)) ? cur : null;
     },
     /* Curves for a character starting a new chat. A character imported before
        the fields existed carries no `rpgCurves`, so its preserved card copy is
@@ -915,8 +919,16 @@
     characterRpgCurves: function (c) {
       if (!c || typeof API === 'undefined' || !API || !API.rpgCardCurves) return null;
       if (c.rpgCurves && typeof c.rpgCurves === 'object') {
-        var own = API.rpgCardCurves({ level_curve: c.rpgCurves.level, skill_curve: c.rpgCurves.skill, attribute_curve: c.rpgCurves.attr, skill_ranks: c.rpgCurves.ranks });
-        if (own.level || own.skill || own.attr || own.ranks) return own;
+        var ownInput = { level_curve: c.rpgCurves.level, skill_curve: c.rpgCurves.skill, attribute_curve: c.rpgCurves.attr, skill_ranks: c.rpgCurves.ranks };
+        var scIn = {};
+        if (c.rpgCurves.effectLimit) scIn.effect_limit = c.rpgCurves.effectLimit;
+        if (c.rpgCurves.statusStyle) scIn.style = c.rpgCurves.statusStyle;
+        if (c.rpgCurves.rankSource) scIn.rank_source = c.rpgCurves.rankSource;
+        if (c.rpgCurves.rankRows && c.rpgCurves.rankRows.length) scIn.ranks = c.rpgCurves.rankRows;
+        if (Object.keys(scIn).length) ownInput.status_card = scIn;
+        var own = API.rpgCardCurves(ownInput);
+        if (own.level || own.skill || own.attr || own.ranks || own.effectLimit ||
+          own.statusStyle || own.rankSource || (own.rankRows && own.rankRows.length)) return own;
       }
       var s = c.cardSource;
       if (!s || typeof s !== 'object') return null;
@@ -928,7 +940,8 @@
       var hx = Object.assign({}, Store.hordeBlock(null, { extensions: top }),
         Store.hordeBlock({ extensions: body }, null));
       var cur = API.rpgCardCurves(hx);
-      return (cur.level || cur.skill || cur.attr || cur.ranks) ? cur : null;
+      return (cur.level || cur.skill || cur.attr || cur.ranks || cur.effectLimit ||
+        cur.statusStyle || cur.rankSource || (cur.rankRows && cur.rankRows.length)) ? cur : null;
     },
     /* `extensions.horde_studio` as the card wrote it, from whichever of the three
        places a card may keep its extensions. Never edited in place. */

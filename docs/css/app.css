@@ -684,6 +684,86 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .rpg-hud-xp{flex:0 0 auto;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .rpg-hud-hide{flex:0 0 auto;border:0;background:none;color:var(--dim);font-size:16px;line-height:1;padding:5px 10px 7px;cursor:pointer}
 .rpg-hud-hide:active{color:var(--text)}
+/* status card above the chat: the app draws it from the ledger in one of three
+   fixed styles (dark, dusk, compact). Every string is escaped in views.js. */
+.rpg-card{display:flex;flex-direction:column;margin:6px 12px 0;padding:14px 16px;border-radius:16px;border:1px solid;font-size:12px;line-height:1.35;max-height:46vh;overflow-y:auto}
+.rpg-card[hidden]{display:none}
+.rpg-card .rc-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.rpg-card .rc-name{flex:1;min-width:0;font-size:14px;font-weight:650;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpg-card .rc-rank{flex:0 0 auto;font-size:11px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
+.rpg-card .rc-hide{flex:0 0 auto;border:0;background:none;color:inherit;font-size:16px;line-height:1;padding:0 2px;opacity:.55;cursor:pointer}
+.rpg-card .rc-hide:active{opacity:1}
+.rpg-card .rc-lv{display:flex;align-items:baseline;gap:8px}
+.rpg-card .rc-lvnum{font-size:24px;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.rpg-card .rc-lvnum small{font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-right:3px}
+.rpg-card .rc-xpnum{margin-left:auto;font-size:12px;opacity:.8;font-variant-numeric:tabular-nums}
+.rpg-card .rc-bar{height:8px;border-radius:999px;overflow:hidden;margin-top:8px}
+.rpg-card .rc-bar>i{display:block;height:100%;border-radius:999px}
+.rpg-card .rc-sub{font-size:11px;margin-top:5px;opacity:.75;font-variant-numeric:tabular-nums}
+.rpg-card .rc-sec{font-size:10.5px;font-weight:650;letter-spacing:.09em;text-transform:uppercase;opacity:.65;margin:12px 0 6px}
+.rpg-card .rc-stats{display:flex;flex-wrap:wrap;gap:6px}
+.rpg-card .rc-stat{display:flex;align-items:baseline;gap:5px;padding:4px 9px;border-radius:9px;font-size:12px;max-width:100%}
+.rpg-card .rc-stat b{font-weight:650;font-variant-numeric:tabular-nums}
+.rpg-card .rc-stat span{opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.rpg-card .rc-skills{display:flex;flex-direction:column}
+.rpg-card .rc-skill{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:5px}
+.rpg-card .rc-skills .rc-skill:first-child{margin-top:0}
+.rpg-card .rc-sname{flex:0 0 132px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.rpg-card .rc-sname b{opacity:.9}
+.rpg-card .rc-sbar{flex:1;height:4px;border-radius:999px;overflow:hidden}
+.rpg-card .rc-sbar>i{display:block;height:100%;border-radius:999px}
+.rpg-card .rc-sxp{flex:0 0 auto;min-width:38px;text-align:right;opacity:.75;font-variant-numeric:tabular-nums}
+.rpg-card .rc-fx{display:flex;flex-wrap:wrap;gap:6px}
+.rpg-card .rc-fx-item{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;font-size:12px;max-width:100%}
+.rpg-card .rc-dot{flex:0 0 auto;width:6px;height:6px;border-radius:999px}
+.rpg-card .rc-turns{font-size:10.5px;font-weight:650;opacity:.8;font-variant-numeric:tabular-nums}
+.rpg-card .rc-fx-none{font-size:12px;opacity:.6}
+.rpg-card.s-dark{background:#171425;border-color:#2a2440;color:#ece9f6;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.rpg-card.s-dark .rc-rank{background:rgba(139,92,246,.18);color:#ddd3ff}
+.rpg-card.s-dark .rc-bar{background:#1e1a2e}
+.rpg-card.s-dark .rc-bar>i{background:linear-gradient(90deg,#8b5cf6,#e879f9)}
+.rpg-card.s-dark .rc-stat{background:#1e1a2e;border:1px solid #2a2440}
+.rpg-card.s-dark .rc-stat span{color:#9c96b8}
+.rpg-card.s-dark .rc-sname{color:#9c96b8}
+.rpg-card.s-dark .rc-sbar{background:#1e1a2e}
+.rpg-card.s-dark .rc-sbar>i{background:linear-gradient(90deg,#8b5cf6,#e879f9)}
+.rpg-card.s-dark .rc-fx-item{background:rgba(139,92,246,.14);border:1px solid #2a2440}
+.rpg-card.s-dark .rc-dot{background:#fbbf24}
+.rpg-card.s-dark .rc-turns{color:#fbbf24}
+.rpg-card.s-dusk{background:#1a1815;border-color:#302c26;color:#e6dfd2;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.rpg-card.s-dusk .rc-rank{background:rgba(217,169,90,.14);color:#ecd3a6;border:1px solid rgba(217,169,90,.28)}
+.rpg-card.s-dusk .rc-bar{background:#262320}
+.rpg-card.s-dusk .rc-bar>i{background:linear-gradient(90deg,#b8863b,#d9a95a)}
+.rpg-card.s-dusk .rc-stat{background:#221f1b;border:1px solid #302c26}
+.rpg-card.s-dusk .rc-stat span{color:#a89f8d}
+.rpg-card.s-dusk .rc-sname{color:#b5ac99}
+.rpg-card.s-dusk .rc-sbar{background:#262320}
+.rpg-card.s-dusk .rc-sbar>i{background:linear-gradient(90deg,#b8863b,#d9a95a)}
+.rpg-card.s-dusk .rc-fx-item{background:#221f1b;border:1px solid #302c26}
+.rpg-card.s-dusk .rc-dot{background:#d9a95a}
+.rpg-card.s-dusk .rc-turns{color:#d9a95a}
+.rpg-card.s-compact{padding:9px 11px;border-radius:12px;background:#161321;border-color:#262038;color:#ece9f6;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.rpg-card.s-compact .rc-head{margin-bottom:6px;gap:6px}
+.rpg-card.s-compact .rc-name{font-size:12px}
+.rpg-card.s-compact .rc-rank{font-size:9.5px;padding:2px 7px;letter-spacing:.04em;background:rgba(139,92,246,.18);color:#ddd3ff}
+.rpg-card.s-compact .rc-lvnum{font-size:16px}
+.rpg-card.s-compact .rc-lvnum small{font-size:9px;margin-right:2px}
+.rpg-card.s-compact .rc-xpnum{font-size:10.5px}
+.rpg-card.s-compact .rc-bar{height:5px;margin-top:4px;background:#1e1a2e}
+.rpg-card.s-compact .rc-bar>i{background:linear-gradient(90deg,#8b5cf6,#e879f9)}
+.rpg-card.s-compact .rc-sub{font-size:9.5px;margin-top:3px}
+.rpg-card.s-compact .rc-sec{font-size:9px;margin:6px 0 3px}
+.rpg-card.s-compact .rc-stats{gap:4px}
+.rpg-card.s-compact .rc-stat{padding:2px 7px;border-radius:7px;font-size:10.5px;background:#1e1a2e;border:1px solid #2a2440}
+.rpg-card.s-compact .rc-stat span{color:#9c96b8}
+.rpg-card.s-compact .rc-skills{flex-direction:row;flex-wrap:wrap;gap:4px 10px}
+.rpg-card.s-compact .rc-skill{margin-top:0;display:inline-flex;gap:4px;font-size:10.5px;color:#9c96b8}
+.rpg-card.s-compact .rc-sname{flex:none;overflow:visible;max-width:100%;color:#9c96b8}
+.rpg-card.s-compact .rc-sbar,.rpg-card.s-compact .rc-sxp{display:none}
+.rpg-card.s-compact .rc-fx{gap:4px}
+.rpg-card.s-compact .rc-fx-item{padding:2px 7px;font-size:10.5px;gap:4px;background:rgba(139,92,246,.14);border:1px solid #2a2440}
+.rpg-card.s-compact .rc-dot{width:5px;height:5px;background:#fbbf24}
+.rpg-card.s-compact .rc-turns{font-size:9.5px;color:#fbbf24}
 .rpg-prog{display:flex;flex-direction:column;gap:6px}
 .rpg-prog-bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden}
 .rpg-prog-bar>i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}

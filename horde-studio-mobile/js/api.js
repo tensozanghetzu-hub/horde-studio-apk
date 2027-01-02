@@ -1523,6 +1523,22 @@
         if (atKey && isFinite(an) && Math.floor(an) === an && Math.abs(an) <= 1000000 && (op !== 'set' || an >= 0)) {
           changes.push({ field: field, op: op, key: atKey, value: an });
         }
+      } else if (field === 'effect' && (op === 'add' || op === 'set' || op === 'remove')) {
+        var efKey = String(c.key || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (!efKey) return;
+        if (op === 'remove') {
+          changes.push({ field: field, op: op, key: efKey });
+        } else {
+          var hasTurns = value !== undefined && value !== null && String(value).trim() !== '';
+          if (!hasTurns) {
+            changes.push({ field: field, op: op, key: efKey });
+          } else {
+            var et = Number(value);
+            if (isFinite(et) && Math.floor(et) === et && et >= 1 && et <= 999) {
+              changes.push({ field: field, op: op, key: efKey, value: et });
+            }
+          }
+        }
       } else if (['skills', 'inventory', 'notes'].indexOf(field) !== -1 && (op === 'add' || op === 'remove') && typeof value === 'string') {
         var item = value.trim().slice(0, 240);
         if (item) changes.push({ field: field, op: op, value: item });
@@ -1952,10 +1968,89 @@
     return rpgSkillRanksInput(text);
   }
 
+  /* `extensions.horde_studio.status_card.effect_limit`: optional whole number
+     from 1 to 12. Absent or invalid means the default of 6. */
+  var RPG_EFFECT_LIMIT_DEFAULT = 6;
+  var RPG_EFFECT_LIMIT_MAX = 12;
+  function rpgEffectLimitValue(raw) {
+    if (raw === undefined || raw === null || raw === '') return null;
+    var n = Number(raw);
+    if (!isFinite(n) || Math.floor(n) !== n || n < 1 || n > RPG_EFFECT_LIMIT_MAX) return null;
+    return n;
+  }
+
+  /* `extensions.horde_studio.status_card`: the chat's status card display.
+     `style` is a fixed name: dark, dusk or compact. `rank_source` picks the
+     badge in the card head: `level` (the chat's skill rank letters),
+     `level_table` (the `ranks` rows) or `none`. `ranks` is a table of
+     `{ minLevel, label }` rows; the highest minLevel at or below the level
+     wins. Absent or unreadable values fall back to the defaults: dark, level,
+     no rows. The app draws the card itself from these values, never from HTML
+     a card or a model wrote. */
+  var RPG_STATUS_STYLES = ['dark', 'dusk', 'compact'];
+  var RPG_RANK_SOURCES = ['level', 'level_table', 'none'];
+  var RPG_RANK_ROWS_MAX = 24;
+  function rpgStatusStyle(raw) {
+    var t = String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase();
+    return RPG_STATUS_STYLES.indexOf(t) === -1 ? '' : t;
+  }
+  function rpgRankSource(raw) {
+    var t = String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase();
+    return RPG_RANK_SOURCES.indexOf(t) === -1 ? '' : t;
+  }
+  /* Rank table rows, as an array of `{ minLevel, label }` or as lines of
+     `minLevel: label`. Levels are whole numbers from 1 to 9999; labels are
+     trimmed and cut at 40 characters. Duplicate levels keep the first row, rows
+     sort by level, and at most 24 rows are kept. */
+  function rpgRankRows(raw) {
+    var list = Array.isArray(raw) ? raw : String(raw === undefined || raw === null ? '' : raw).split(/\r?\n/);
+    var out = [];
+    list.forEach(function (x) {
+      var lv = 0, label = '';
+      if (x && typeof x === 'object') { lv = Number(x.minLevel); label = x.label; }
+      else {
+        var m = String(x === undefined || x === null ? '' : x).match(/^\s*(\d+)\s*[:=]\s*(.+)$/);
+        if (!m) return;
+        lv = Number(m[1]); label = m[2];
+      }
+      if (!isFinite(lv) || Math.floor(lv) !== lv || lv < 1 || lv > 9999) return;
+      label = String(label === undefined || label === null ? '' : label).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!label) return;
+      if (out.some(function (r) { return r.minLevel === lv; })) return;
+      out.push({ minLevel: lv, label: label });
+    });
+    out.sort(function (a, b) { return a.minLevel - b.minLevel || 0; });
+    return out.slice(0, RPG_RANK_ROWS_MAX);
+  }
+  /* The rank table as the sheet edits it: one `minLevel: Label` line a row. */
+  function rpgRankRowsInput(raw) {
+    return rpgRankRows(raw).map(function (r) { return r.minLevel + ': ' + r.label; }).join('\n');
+  }
+  /* The badge text for one level under the chat's rank source. A manual sheet
+     may hold a word as its level: then no row matches and no badge shows. */
+  function rpgRankLabel(source, rows, level, skillRanks) {
+    var src = rpgRankSource(source) || 'level';
+    if (src === 'none') return '';
+    if (src === 'level') {
+      var lv = Math.floor(Number(level));
+      if (!isFinite(lv) || lv < 1) return '';
+      var list = rpgSkillRanks(skillRanks);
+      return list[lv - 1] || '';
+    }
+    var n = Number(level);
+    if (!isFinite(n) || n < 1) return '';
+    var best = '';
+    rpgRankRows(rows).forEach(function (r) { if (r.minLevel <= n) best = r.label; });
+    return best;
+  }
+
   /* `extensions.horde_studio.level_curve` / `skill_curve` / `skill_ranks` as
      `{ level, skill[, ranks] }`. Either curve may be empty: absent or invalid
      keeps today's default (`manual` for the main curve, 100 XP per level for
-     skills, no rank letters). `ranks` is present only when the card gave a list. */
+     skills, no rank letters). `ranks` is present only when the card gave a list.
+     `effectLimit` is present only when `status_card.effect_limit` is valid;
+     `statusStyle`, `rankSource` and `rankRows` only when the card's status-card
+     display fields are valid. */
   function rpgCardCurves(raw) {
     var o = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     var out = { level: rpgCurveDefault(o.level_curve, false), skill: rpgCurveDefault(o.skill_curve, true) };
@@ -1963,6 +2058,15 @@
     if (attr) out.attr = attr;
     var ranks = rpgCardRanks(o.skill_ranks);
     if (ranks) out.ranks = ranks;
+    var sc = (o.status_card && typeof o.status_card === 'object' && !Array.isArray(o.status_card)) ? o.status_card : {};
+    var effectLimit = rpgEffectLimitValue(sc.effect_limit);
+    if (effectLimit !== null) out.effectLimit = effectLimit;
+    var style = rpgStatusStyle(sc.style);
+    if (style) out.statusStyle = style;
+    var rankSource = rpgRankSource(sc.rank_source);
+    if (rankSource) out.rankSource = rankSource;
+    var rankRows = rpgRankRows(sc.ranks);
+    if (rankRows.length) out.rankRows = rankRows;
     return out;
   }
 
@@ -1975,10 +2079,18 @@
     var skill = rpgCurveDefault(c.skill, true);
     var attr = rpgCurveDefault(c.attr, true);
     var ranks = rpgCardRanks(c.ranks);
-    if (!level && !skill && !attr && !ranks) return null;
+    var effectLimit = rpgEffectLimitValue(c.effectLimit);
+    var statusStyle = rpgStatusStyle(c.statusStyle);
+    var rankSource = rpgRankSource(c.rankSource);
+    var rankRows = rpgRankRows(c.rankRows);
+    if (!level && !skill && !attr && !ranks && effectLimit === null && !statusStyle && !rankSource && !rankRows.length) return null;
     var out = { enabled: false, rule: level || 'manual', skillRule: skill || '100' };
     if (attr) out.attrRule = attr;
     if (ranks) out.skillRanks = ranks;
+    if (effectLimit !== null) out.effectLimit = effectLimit;
+    if (statusStyle) out.statusStyle = statusStyle;
+    if (rankSource) out.rankSource = rankSource;
+    if (rankRows.length) out.rankRows = rankRows;
     return out;
   }
 
@@ -2213,9 +2325,15 @@
       attrNote += (attrNote ? '; ' : '') + a.name + ': the log says ' + want + ' XP, the ledger said ' + a.xp;
       return Object.assign({}, a, { xp: want });
     });
-    if (!xpChanged && !skillsChanged && !attrsChanged) return out;
+    /* Timed effects are read against the same rows: each player turn since one
+       was set takes a turn off, and a spent effect drops out. The stored effect
+       keeps its total and anchor, so this reconcile never counts a turn twice. */
+    var fxTurn = rpgTurnCount(rows);
+    var fxRes = rpgEffectsReconcile(status.effects, fxTurn, status.effectLimit);
+    out.turn = fxTurn;
+    if (!xpChanged && !skillsChanged && !attrsChanged && !fxRes.changed) return out;
     out.changed = true;
-    out.status = rpgNormalize(Object.assign({}, status, { xp: expected, skills: nextSkills, attrXp: nextAttrXp }));
+    out.status = rpgNormalize(Object.assign({}, status, { xp: expected, skills: nextSkills, attrXp: nextAttrXp, effects: fxRes.effects }));
     if (skillNote) out.note = (out.note ? out.note + '; ' : '') + skillNote;
     if (attrNote) out.note = (out.note ? out.note + '; ' : '') + attrNote;
     return out;
@@ -2291,8 +2409,15 @@
     return bits.join(' ');
   }
 
-  function rpgView(raw) {
+  function rpgView(raw, turnNow) {
     var status = rpgNormalize(raw);
+    /* With the transcript's turn count, timed effects show the turns they have
+       left. Without it the stored effects are shown as set. */
+    var hasTurn = turnNow !== undefined && turnNow !== null && isFinite(Number(turnNow));
+    var fxList = hasTurn
+      ? rpgEffectsAt(status.effects, turnNow, status.effectLimit)
+      : rpgEffectsList(status.effects, status.effectLimit);
+    var statusShown = Object.assign({}, status, { effects: fxList });
     var rule = rpgRule(status.rule);
     var standing = rpgStanding(status.xp, rule);
     var lim = rpgLimits(rule, rule.curve === 'manual' ? 0 : (standing.cost || 0));
@@ -2317,9 +2442,12 @@
       return { name: a.name, level: ai.level, xp: a.xp, nextAt: ai.nextAt, toNext: ai.toNext,
         pct: ai.pct, atTop: ai.atTop, topXp: ai.topXp };
     });
-    var view = { status: status, rule: rule, standing: standing, limits: lim,
+    var view = { status: statusShown, rule: rule, standing: standing, limits: lim,
       curve: rule.curve !== 'manual', level: status.level, xp: status.xp, bank: status.xpBank || 0,
       toNext: lim.toNext, nextAt: lim.nextAt, refused: status.declined || [],
+      effects: fxList, effectLimit: status.effectLimit,
+      style: status.statusStyle, rankSource: status.rankSource, rankRows: status.rankRows,
+      rank: rpgRankLabel(status.rankSource, status.rankRows, status.level, status.skillRanks),
       text: rpgRuleText(rule), skillRule: srule, skillRanks: rankList, skills: skillView,
       attrRule: arule, attrXp: attrView };
     return view;
@@ -2338,12 +2466,137 @@
     return { pct: pct, xp: xp, nextAt: nextAt, toNext: Math.max(0, nextAt - xp) };
   }
 
+  /* Fixed data for the status card: the view draws the card from this, never
+     from text a card or a model wrote. Every string here is plain data and the
+     view escapes it. */
+  function rpgStatusCard(v, name) {
+    if (!v || !v.status) return null;
+    var status = v.status;
+    var prog = rpgProgress(v);
+    var attrs = Object.keys(status.attributes || {}).map(function (k) {
+      return { name: k, value: String(status.attributes[k]) };
+    });
+    var skills = (v.skills || []).map(function (sk) {
+      return { name: sk.name, label: sk.rank || ('Lv ' + sk.level), xp: sk.xp,
+        nextAt: sk.nextAt == null ? null : sk.nextAt, pct: sk.pct, atTop: !!sk.atTop };
+    });
+    var effects = (v.effects || []).map(function (e) {
+      return { name: e.name, turns: e.turns ? e.turns : 0 };
+    });
+    return {
+      name: String(name === undefined || name === null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 60),
+      style: v.style || 'dark',
+      rank: v.rank || '',
+      level: String(v.level === undefined || v.level === null ? '1' : v.level),
+      xp: Math.max(0, Math.floor(Number(v.xp) || 0)),
+      nextAt: prog ? prog.nextAt : null,
+      toNext: prog ? prog.toNext : null,
+      pct: prog ? prog.pct : null,
+      attributes: attrs,
+      skills: skills,
+      effects: effects
+    };
+  }
+
+  /* Status effects are a small named set. Each entry is `{ name[, turns] }`:
+     names match on case and spacing, `turns` is a whole number from 1 to 999,
+     and no `turns` means the effect lasts until removed. The chat's
+     `effectLimit` caps the list. */
+  function rpgEffectsList(raw, limit) {
+    var cap = rpgEffectLimitValue(limit);
+    if (cap === null) cap = RPG_EFFECT_LIMIT_DEFAULT;
+    var out = [], seen = {};
+    (Array.isArray(raw) ? raw : []).forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      var name = String(x.name === undefined || x.name === null ? '' : x.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) return;
+      var key = rpgNameKey(name);
+      if (seen[key]) return;
+      seen[key] = true;
+      var eff = { name: name };
+      var t = Number(x.turns);
+      if (x.turns !== undefined && x.turns !== null && x.turns !== '' && isFinite(t) &&
+          Math.floor(t) === t && t >= 1 && t <= 999) {
+        eff.turns = t;
+        /* `at` anchors the countdown to a player-turn index. It is kept only
+           with a timed effect; an effect with no anchor counts from the next
+           ledger reconcile. */
+        var a = Number(x.at);
+        if (x.at !== undefined && x.at !== null && x.at !== '' && isFinite(a) &&
+            Math.floor(a) === a && a >= 0) eff.at = Math.min(1000000000, a);
+      }
+      out.push(eff);
+    });
+    return out.slice(0, cap);
+  }
+
+  /* One player turn is a player message and the reply to it. The turn index is
+     the number of player messages in the transcript, so the same rows always
+     give the same number and deleting a turn moves it back. */
+  function rpgTurnCount(rows) {
+    var n = 0;
+    (Array.isArray(rows) ? rows : []).forEach(function (m) {
+      if (m && m.role === 'user') n++;
+    });
+    return n;
+  }
+
+  /* Timed effects count down one player turn at a time. Each timed effect
+     stores the total it was set to (`turns`) and the player-turn index when it
+     was set (`at`); the turns left at turn `turnNow` are `turns - (turnNow - at)`.
+     The countdown is worked out from the transcript each time rather than written
+     into the ledger, so it never counts down twice and a deleted turn gives the
+     time back. An effect whose turns reach zero is over and is left out. An
+     effect with no anchor yet is shown as set; the clock starts at the next
+     reconcile. */
+  function rpgEffectsAt(effects, turnNow, limit) {
+    var now = Math.max(0, Math.floor(Number(turnNow) || 0));
+    var out = [];
+    (Array.isArray(effects) ? effects : []).forEach(function (e) {
+      if (!e || typeof e !== 'object') return;
+      var name = String(e.name === undefined || e.name === null ? '' : e.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) return;
+      if (e.turns === undefined || e.turns === null) { out.push({ name: name }); return; }
+      var at = (e.at === undefined || e.at === null) ? NaN : Number(e.at);
+      if (!isFinite(at) || Math.floor(at) !== at || at < 0) { out.push({ name: name, turns: e.turns }); return; }
+      var left = Number(e.turns) - Math.max(0, now - at);
+      if (left <= 0) return;
+      out.push({ name: name, turns: left });
+    });
+    return rpgEffectsList(out, limit);
+  }
+
+  /* The stored form of the effects after reading the transcript at turn
+     `turnNow`: an effect whose turns are spent is dropped, and a timed effect
+     with no anchor gets one now. Totals and anchors stay as set so the next read
+     works the countdown out again from the rows. */
+  function rpgEffectsReconcile(effects, turnNow, limit) {
+    var now = Math.max(0, Math.floor(Number(turnNow) || 0));
+    var out = [], changed = false;
+    (Array.isArray(effects) ? effects : []).forEach(function (e) {
+      if (!e || typeof e !== 'object') return;
+      var name = String(e.name === undefined || e.name === null ? '' : e.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) return;
+      if (e.turns === undefined || e.turns === null) { out.push({ name: name }); return; }
+      var at = (e.at === undefined || e.at === null) ? NaN : Number(e.at);
+      if (!isFinite(at) || Math.floor(at) !== at || at < 0) {
+        changed = true;
+        out.push({ name: name, turns: e.turns, at: now });
+        return;
+      }
+      if (Number(e.turns) - Math.max(0, now - at) <= 0) { changed = true; return; }
+      out.push({ name: name, turns: e.turns, at: at });
+    });
+    return { effects: rpgEffectsList(out, limit), changed: changed };
+  }
+
   /* A chat carries its own rules, which is what makes a campaign's maths stop at
      that chat: a card cannot rewrite the numbers a player has been playing by,
      and two chats with the same character can run on different systems. */
   function rpgStatusDefaults() {
     return { enabled: true, level: '1', xp: 0, xpBase: null, xpToNext: null, xpBank: 0, rule: 'manual',
-      skillRule: '100', skillRanks: '', attrRule: 'manual', attrXp: [], declined: [], attributes: {}, skills: [], inventory: [], notes: [], suggestionsEnabled: true,
+      skillRule: '100', skillRanks: '', attrRule: 'manual', attrXp: [], declined: [], attributes: {}, skills: [], inventory: [], notes: [], effects: [], effectLimit: RPG_EFFECT_LIMIT_DEFAULT,
+      statusStyle: 'dark', rankSource: 'level', rankRows: [], suggestionsEnabled: true,
       autoApprove: false };
   }
 
@@ -2506,6 +2759,12 @@
       dec.push({ label: label, reason: why, key: key, at: Math.max(0, Math.floor(Number(e && e.at) || 0)) });
     });
     out.declined = dec.slice(0, RPG_DECLINED_CAP);
+    var effectCap = rpgEffectLimitValue(out.effectLimit);
+    out.effectLimit = effectCap === null ? RPG_EFFECT_LIMIT_DEFAULT : effectCap;
+    out.effects = rpgEffectsList(out.effects, out.effectLimit);
+    out.statusStyle = rpgStatusStyle(out.statusStyle) || 'dark';
+    out.rankSource = rpgRankSource(out.rankSource) || 'level';
+    out.rankRows = rpgRankRows(out.rankRows);
     out.suggestionsEnabled = out.suggestionsEnabled !== false;
     out.autoApprove = out.autoApprove === true;
     return out;
@@ -2527,6 +2786,13 @@
       if (c.op === 'set') return (c.key || 'attribute') + ' XP → ' + c.value;
       var av = Number(c.value) || 0;
       return (c.key || 'attribute') + ' ' + (av >= 0 ? '+' : '−') + Math.abs(av) + ' XP';
+    }
+    if (c.field === 'effect') {
+      var efName = c.key || 'effect';
+      var efTurns = c.value !== undefined && c.value !== null && c.value !== '';
+      if (c.op === 'remove') return 'effect ' + efName + ' removed';
+      if (c.op === 'set') return 'effect ' + efName + ' → ' + (efTurns ? c.value + ' turns' : 'no turn limit');
+      return 'effect ' + efName + (efTurns ? ' (' + c.value + ' turns)' : '');
     }
     var base = c.field + (c.key ? ' ' + c.key : '');
     /* A remove names the thing it removes and nothing else, so an attribute
@@ -2753,6 +3019,58 @@
             next.attrXp = axlB;
           }
         }
+      } else if (c.field === 'effect') {
+        /* A timed effect is anchored to the player turn it was set on, so the
+           ledger can count it down against the transcript. An approval with no
+           turn index leaves the anchor off; the next ledger reconcile sets it. */
+        var effAnchor = (o.turn !== undefined && o.turn !== null && isFinite(Number(o.turn)))
+          ? Math.max(0, Math.floor(Number(o.turn))) : null;
+        var effTimed = function (nm, turns) {
+          var e = { name: nm };
+          if (turns !== undefined) {
+            e.turns = turns;
+            if (effAnchor !== null) e.at = effAnchor;
+          }
+          return e;
+        };
+        var effCap = rpgEffectLimitValue(next.effectLimit);
+        if (effCap === null) effCap = rpgEffectLimitValue(before.effectLimit);
+        if (effCap === null) effCap = RPG_EFFECT_LIMIT_DEFAULT;
+        var effs = rpgEffectsList(next.effects, effCap);
+        var effKey = rpgNameKey(c.key);
+        var effAt = -1;
+        for (var ei = 0; ei < effs.length; ei++) {
+          if (rpgNameKey(effs[ei].name) === effKey) { effAt = ei; break; }
+        }
+        var effHasTurns = c.value !== undefined && c.value !== null && c.value !== '';
+        if (c.op === 'remove') {
+          if (effAt === -1) dropped.push(rpgChangeLabel(c) + ' — the ledger holds no such effect, so nothing was removed');
+          else effs.splice(effAt, 1);
+        } else if (c.op === 'add') {
+          if (effAt === -1) {
+            if (effs.length >= effCap) {
+              dropped.push(rpgChangeLabel(c) + ' — the ledger holds the most effects it allows (' + effCap + '), so nothing was added');
+            } else {
+              effs.push(effTimed(String(c.key).replace(/\s+/g, ' ').trim().slice(0, 40), effHasTurns ? c.value : undefined));
+            }
+          } else if (effHasTurns) {
+            /* New turns are a fresh clock: the anchor moves to this turn. */
+            effs[effAt] = effTimed(effs[effAt].name, c.value);
+          }
+          /* `add` with no value keeps an existing effect exactly as it is,
+             including its countdown anchor. */
+        } else {
+          if (effAt === -1) {
+            if (effs.length >= effCap) {
+              dropped.push(rpgChangeLabel(c) + ' — the ledger holds the most effects it allows (' + effCap + '), so nothing was added');
+            } else {
+              effs.push(effTimed(String(c.key).replace(/\s+/g, ' ').trim().slice(0, 40), effHasTurns ? c.value : undefined));
+            }
+          } else {
+            effs[effAt] = effTimed(effs[effAt].name, effHasTurns ? c.value : undefined);
+          }
+        }
+        next.effects = effs;
       } else if (c.field === 'level' || c.field === 'xpToNext') {
         if (lim.curve) dropped.push(rpgChangeLabel(c) + ' — the app computes ' + (c.field === 'level' ? 'the level' : 'the target') + ' from the curve');
         else if (c.field === 'level') next.level = c.value;
@@ -2975,6 +3293,14 @@
       attributes: attrs,
       attrXp: axSnap,
       skills: skSnap,
+      effects: (before.effects || []).map(function (e) {
+        var out = { name: e.name };
+        if (e.turns !== undefined) {
+          out.turns = e.turns;
+          if (e.at !== undefined) out.at = e.at;
+        }
+        return out;
+      }),
       level: before.level,
       xpToNext: before.xpToNext,
       xpBase: before.xpBase,
@@ -3036,6 +3362,7 @@
     next.inventory = bag.map(function (e) { return rpgStackEntry(e.name, e.count); });
     next.skills = skills;
     next.notes = notes;
+    if (Array.isArray(s.effects)) next.effects = rpgEffectsList(s.effects, next.effectLimit);
     if (s.attrXp && typeof s.attrXp === 'object') {
       var axl = Array.isArray(next.attrXp) ? next.attrXp.slice() : [];
       Object.keys(s.attrXp).forEach(function (key) {
@@ -3462,7 +3789,9 @@
   function rpgStatusPrompt(session, rows) {
     var raw = session && session.rpgStatus;
     if (!raw || raw.enabled !== true) return '';
-    var v = rpgView(raw);
+    /* With the transcript's turn count, timed effects are shown with the turns
+       they have left, the same number the sheet and the card show. */
+    var v = rpgView(raw, (rows && rows.length) ? rpgTurnCount(rows) : undefined);
     var st = v.status, lim = v.limits;
     var lines = [
       'PLAYER RPG STATUS — APP-MANAGED LEDGER',
@@ -3527,6 +3856,7 @@
        suggestions are disabled. Do not output an <rpg_update> block" would name a route the
        ask has just closed. */
     else if (st.suggestionsEnabled !== false) lines.push('Inventory: empty — nothing is recorded here yet, so a held thing has no row to change; this list fills only from a change the player approves');
+    if (Array.isArray(st.effects) && st.effects.length) lines.push('Status effects: ' + JSON.stringify(st.effects) + '. A timed effect counts down by one each player turn and drops off when its turns are spent; a value you propose is the whole duration from this turn, so propose a fresh value only to start a new count.');
     if (Array.isArray(st.notes) && st.notes.length) lines.push('Player notes: ' + JSON.stringify(st.notes));
     lines.push('Do not silently change this ledger. Do not invent rewards, losses, items, skill changes, or level-ups. Only propose a change supported by events explicitly established in this conversation and by the stated game rules.');
     if (st.suggestionsEnabled !== false) {
@@ -3560,7 +3890,7 @@
          settles” — and row 35 settled exactly that, kill and all, no block.
          A promise defers to a future reply; only this reply is read; so a
          promise is now explicitly not a proposal. */
-      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — and SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment with no number under it is scenery: crossing a floor, arriving, walking into a room, looking, waiting, weather and talk earn nothing however grand the room is — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside the reply is free. A kill is always one of those events where the rules state a number: every opponent this reply kills, defeats or routes earns the XP the card\'s table grants for its rank, and the proposal for it goes in this reply — a kill narrated with no block beside it is a kill the ledger never heard about. If the story\'s rules make a level difference diminish or void a kill\'s XP — as when the character is far above the creature\'s level — apply that rule to the amount you propose, and name the rule you applied in the row\'s reason so the player can see what you read. The creature\'s level is what the story has established, not a number you choose: a zone the story names with a level range (a level 20 dungeon whose monsters are levels 20-30) fixes the level of the creatures in it, so take the mob\'s level from that range; when the story establishes no level for the creature or its zone, price the kill by the rank table and say in the row\'s reason that no level was established, so no row ever rests on a level the story did not give. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), skill_xp add/set with key (the skill name) and an integer value, attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value. A `skill_xp` change moves one skill\'s XP: `add` may be negative and `set` writes the total; the app computes every skill level and its next threshold from the skill XP and the skill curve, so never propose a skill level, and an `add` or `set` on a name not yet in the list creates that skill at that XP. A negative `add` on a skill nothing holds is refused. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. A skill\'s own progress is a `skill_xp` change, not a `skills` change. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. One block may carry more than one change, and a thing the player now holds that they did not hold before is one of those changes: name it in the same block, beside the XP, because the item list above is the only place a found thing outlives the sentence that found it. When the player loots a body, chest or cache and the prose establishes an item taken, that item is its own inventory change in the same block, with the count the prose states. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
+      lines.push('Name the change instead of narrating it. When the scene you just wrote settles something the rules above or in the card score — an opponent killed, wounded, captured or routing you, a gate, dungeon, raid or quest cleared, lost or abandoned, an item, skill, attribute or ally gained or lost, a threshold those rules name — and SCORED here means the rule states a number for THIS kind of event, because an event-shaped moment with no number under it is scenery: crossing a floor, arriving, walking into a room, looking, waiting, weather and talk earn nothing however grand the room is — put one machine-readable proposal in that same reply, as its own paragraph, set down right after the moment it settles or at the end: either is read — WHERE inside the reply is free. A kill is always one of those events where the rules state a number: every opponent this reply kills, defeats or routes earns the XP the card\'s table grants for its rank, and the proposal for it goes in this reply — a kill narrated with no block beside it is a kill the ledger never heard about. If the story\'s rules make a level difference diminish or void a kill\'s XP — as when the character is far above the creature\'s level — apply that rule to the amount you propose, and name the rule you applied in the row\'s reason so the player can see what you read. The creature\'s level is what the story has established, not a number you choose: a zone the story names with a level range (a level 20 dungeon whose monsters are levels 20-30) fixes the level of the creatures in it, so take the mob\'s level from that range; when the story establishes no level for the creature or its zone, price the kill by the rank table and say in the row\'s reason that no level was established, so no row ever rests on a level the story did not give. WHICH reply is not: the block belongs to the reply that narrates the event, so do not carry a row forward to a later reply that only counts, collects or sells what this one already settled. Score it on the scale those rules state, never on a scale you invent. ' + 'The proposal is a block, and the tags are the block: <rpg_update>' + RPG_EXAMPLE_BLOCK + '</rpg_update>. The tags are what carry it: JSON left bare in the prose is read only when it stands alone in a paragraph of its own, and the player sees the raw text of it either way. Put no story prose inside the tag. Allowed changes: xp add/set (integer), skill_xp add/set with key (the skill name) and an integer value, attributes set/add/remove with key and value, skills/inventory/notes add/remove with a value, effect add/set/remove with key (the effect name). An effect add or set takes an optional whole-number value from 1 to 999 as turns; no value means no turn limit; remove takes the key alone. A `skill_xp` change moves one skill\'s XP: `add` may be negative and `set` writes the total; the app computes every skill level and its next threshold from the skill XP and the skill curve, so never propose a skill level, and an `add` or `set` on a name not yet in the list creates that skill at that XP. A negative `add` on a skill nothing holds is refused. An `inventory` value counts: a bare name is ONE, `"Name ×3"` is three, `add` raises what you already hold and `remove` spends from it, so selling one of three is `remove` with the plain name — never a count you invent, and a `remove` of something the ledger does not hold is refused where the player can see it. Skills and notes do not count: name them exactly, and they are there once. A skill\'s own progress is a `skill_xp` change, not a `skills` change. An `attributes` value is text the app stores as given: `set` writes the whole value, `add` takes one whole number and raises what the ledger already holds (11 with an add of 2 is 13), and if nothing is held under that name, or what is held is not a number, the line is refused where the player can read why instead of being guessed at. Names in `attributes` and `skills` match whatever their case or spacing, so `Strength` and `strength` are one entry and never two. One block may carry more than one change, and a thing the player now holds that they did not hold before is one of those changes: name it in the same block, beside the XP, because the item list above is the only place a found thing outlives the sentence that found it. When the player loots a body, chest or cache and the prose establishes an item taken, that item is its own inventory change in the same block, with the count the prose states. ' + (lim.curve ? 'The level and its threshold are computed by the app from the curve, so a `level` or `xpToNext` change is refused. ' : 'You may also set `level` to a short string. ') + (lim.max ? 'One turn may move at most ' + lim.max + ' XP; a bigger number is not lost, only slowed: the cap applies what fits and the rest goes to the ledger bank, which the app pays out on later turns by itself, so there is no reason to hold a score back or split it across replies. ' : '') + 'The app hides this block and asks the player to approve or refuse it; never claim it was applied, and do not offer a change the player has already refused. '
         + 'A wrong proposal costs the player one tap to refuse. The app never counts the scene and grants nothing by itself: the ledger learns of the story only through your proposals, so when the scene settled something, say how much in that same reply. And a player who asks for a tally of turns that went unscored is asking for one now — that is readable and allowed: one block, the amount the missed turns earned. Promising to propose it when the next event settles is not proposing it: the app reads the reply you are writing and no other, so a deferred tally survives only if the later reply happens to carry it too. Wherever the ledger owes the player a number, that is the number to write in this reply. ' + 'Omit the block only when the turn settled nothing the rules score; if it settled something and you cannot settle an amount, propose the smallest the stated rules support.');
     } else {
       lines.push('Status suggestions are disabled. Do not output an <rpg_update> block.');
@@ -6863,6 +7193,10 @@
     parseLorebookFile: parseLorebookFile, aiJson: aiJson,
     statePrompt: statePrompt, parseState: parseState, stripState: stripState,
     rpgStatusPrompt: rpgStatusPrompt, parseRpgUpdate: parseRpgUpdate,
+    rpgEffectLimit: rpgEffectLimitValue, rpgEffects: rpgEffectsList,
+    rpgTurnCount: rpgTurnCount, rpgEffectsAt: rpgEffectsAt, rpgEffectsReconcile: rpgEffectsReconcile,
+    rpgStatusStyle: rpgStatusStyle, rpgRankSource: rpgRankSource, rpgRankRows: rpgRankRows,
+    rpgRankRowsInput: rpgRankRowsInput, rpgRankLabel: rpgRankLabel, rpgStatusCard: rpgStatusCard,
     rpgReattachBlock: rpgReattachBlock,
     rpgUpdateUnread: rpgUpdateUnread,
     stripRpgUpdate: stripRpgUpdate, hideRpgUpdate: hideRpgUpdate,

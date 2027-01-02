@@ -1,5 +1,38 @@
 # Horde Studio Mobile — release notes
 
+## v1.51.0 — built
+
+**Status effects in the ledger, a safe status card above the chat, and a countdown that
+survives undo.** No card names or card-specific code: every rule is generic ledger and
+view code.
+
+1. `api.js` keeps status effects in the chat ledger (`rpgStatus.effects`, cap
+   `effectLimit` default 6, set by `extensions.horde_studio.status_card.effect_limit`)
+   and accepts `effect` add/set/remove changes from `<rpg_update>`, approved or refused
+   like any change and reversible with Undo. `rpgEffectsList` trims and folds names,
+   keeps a whole-number turn count from 1 to 999 and the countdown anchor `at`.
+2. Timed effects count down by player turn. `rpgTurnCount` counts player messages in
+   the transcript; `rpgEffectsAt` derives the turns left; `rpgEffectsReconcile` (inside
+   `rpgLedger`) drops spent effects and anchors a legacy timed effect. The stored effect
+   keeps its total and anchor, so a read never counts a turn twice and a deleted turn
+   gives the time back. Approvals anchor new turns through `opts.turn` from
+   `applyRpgProposal`; `rpgUndoSnap` / `rpgUndoUpdate` keep and restore the anchors.
+   The view, the prompt, the progress bar and the card all show the turns left.
+3. The status card is a fixed view. `rpgStatusCard` turns the ledger view into plain
+   data; `Views.rpgCard` draws it in `dark`, `dusk` or `compact` (unknown names fall
+   back to dark) with fixed HTML and escapes every string. A card can set `style`,
+   `rank_source` (`level`, `level_table`, `none`) and `ranks` rows (`{minLevel, label}`)
+   under `extensions.horde_studio.status_card`; a new chat inherits them with tracking
+   still off. The RPG status sheet has style and rank controls and a **Show status card
+   above chats** switch, off by default (`Store.DEFAULTS.rpgCard`).
+
+Tests: `tests/rpg-effects-test.js` (ledger, parser, apply, prompt, undo),
+`tests/rpg-status-card-test.js` (card fields, validation, badge rule, card data and
+source checks), `tests/rpg-effect-turns-test.js` (anchor, countdown, expiry, ledger
+reconcile, undo) and `tests/status-card-view-test.js` (renders `Views.rpgCard` against a
+stub DOM: switch, style class, escaping, turn countdown, hide button). Fifteen mutation
+entries cover the ledger, countdown and card view. The version is 1.51.0 / apkCode 276.
+
 ## v1.50.0 — built
 
 **Card generators and chat variables, with no card names in the code.** Cards in

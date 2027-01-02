@@ -1,3 +1,16 @@
+## v1.51.0 — built
+
+**A status card above the chat, and timed status effects that count down.** The RPG
+ledger now keeps status effects. An approved change can add, set or remove one. A timed
+effect loses one turn on each player turn after the turn that set it, ends when no
+turns are left, and undo puts the earlier list back with its own countdown. The app
+draws a status card above the chat with the level, XP, attributes, skills and effects.
+It has three fixed styles: dark, dusk and compact. A card may pick a style name, a
+rank badge source and an effect limit through `extensions.horde_studio.status_card`,
+but the app draws the card itself and never uses HTML from a card or a model. Turn
+the card on in the RPG status sheet; it is off by default. **Settings → App updates →
+Check for update.**
+
 ## v1.50.0 — built
 
 **Card generators and chat variables work without card-specific code.** A card can

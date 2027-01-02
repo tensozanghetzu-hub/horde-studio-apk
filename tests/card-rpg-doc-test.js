@@ -67,6 +67,7 @@ function probe(field, op) {
   else if (field === 'attributes') { c.key = 'Strength'; c.value = '8'; }
   else if (field === 'skill_xp') { c.key = 'Tracking'; c.value = op === 'add' ? 10 : 50; }
   else if (field === 'attribute_xp') { c.key = 'Strength'; c.value = op === 'add' ? 10 : 50; }
+  else if (field === 'effect') { c.key = 'Bleeding'; if (op !== 'remove') c.value = 2; }
   else c.value = 'a brass key';
   var parsed = API.parseRpgUpdate('<rpg_update>' + JSON.stringify({ reason: 'probe', changes: [c] }) + '</rpg_update>');
   return !!(parsed && parsed.changes.length);
@@ -211,7 +212,7 @@ ok('the section says the transcript carries the ledger, and what that shows',
 ok('one class, and the doc says it is on purpose',
   !/tracks|multiclass/i.test(Object.keys(API.rpgStatusDefaults()).join(' ')) && /One class, on purpose/.test(section));
 same('the ledger is the documented set of keys', Object.keys(API.rpgStatusDefaults()).sort().join(' '),
-  'attrRule attrXp attributes autoApprove declined enabled inventory level notes rule skillRanks skillRule skills suggestionsEnabled xp xpBank xpBase xpToNext');
+  'attrRule attrXp attributes autoApprove declined effectLimit effects enabled inventory level notes rankRows rankSource rule skillRanks skillRule skills statusStyle suggestionsEnabled xp xpBank xpBase xpToNext');
 
 console.log('\nlevel under a curve, level under manual — as the Kept-when column claims');
 var curved = API.rpgApplyUpdate({ enabled: true, xp: 0, rule: '100' }, [{ field: 'level', op: 'set', value: 'Archmage' }], { at: 3 });
