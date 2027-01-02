@@ -784,6 +784,59 @@ let the card take over.
 | propose XP, attributes, skills and items in one `<rpg_update>` block | that is the ledger's front door; **computing** the level and **applying** the change are the app's and the player's, in that order |
 | not replace the global prompt, not write this app's preferences, not mark itself approved | a card that can silence the rules it is judged by is not a card, it is a prompt injection with artwork |
 
+## Card HTML in chat
+
+A card whose text carries HTML can show its own layout in the chat. The switch
+**Show card layout in chat (HTML)** is off by default. It appears on the import
+review when the card's greeting, persona or scenario holds allow-listed tags, and
+in Settings → Generation for a later change. Turning it on at import saves the
+app setting for every chat.
+
+`js/safehtml.js` draws the text with real page nodes from a fixed allow-list. It
+never uses `innerHTML`, and it never runs a card's CSS or scripts.
+
+* Tags: `p`, `br`, `div`, `span`, `b`, `strong`, `i`, `em`, `u`, `s`, `small`,
+  `sub`, `sup`, `hr`, `h1` to `h4`, `ul`, `ol`, `li`, `blockquote`, `code`,
+  `pre`, `table`, `thead`, `tbody`, `tr`, `th`, `td`, `details`, `summary`,
+  `img`.
+* Blocked tags are never used. A link, form, button, input, select, `link`,
+  `meta`, `base` or `embed` tag is dropped and its text stays. A `script`,
+  `style`, `iframe`, `object`, `svg`, `math`, `video`, `audio`, `canvas`,
+  `template`, `noscript`, `textarea`, `title`, `head` or frame tag is dropped
+  with everything inside it.
+* Any other tag is shown as plain text, so nothing vanishes.
+* Attributes: `class` (only the app's own names: `hsc-center`, `hsc-right`,
+  `hsc-small`, `hsc-muted`, `hsc-frame`, `hsc-card`, `hsc-indent`, `hsc-nowrap`),
+  `title`, `alt`, `width` and `height` on `img` (1–2048), `colspan` and
+  `rowspan` on cells (1–8), `open` on `details`. All others are dropped,
+  including every `on…` handler, `id` and `name`.
+* Inline `style`: a fixed property list, checked value by value and rebuilt
+  from the checked parts. The raw text is never kept. Properties: `display`,
+  `position` (`relative` or `absolute` only), `top`, `right`, `bottom`, `left`,
+  `flex`, `flex-direction`, `flex-wrap`, `align-items`, `justify-content`,
+  `gap`, `margin` and its four sides, `padding` and its four sides, `width`,
+  `height`, `min-width`, `max-width`, `min-height`, `max-height`,
+  `box-sizing` (`border-box`), `overflow` (`hidden` or `visible`),
+  `border-radius`, `border` and its four sides, `background` (a color or a
+  `linear-gradient`), `background-color`, `color`, `font-size` (8–48px, or
+  0.5–3em), `font-weight`, `font-style`, `line-height`, `letter-spacing`,
+  `text-align`, `text-transform`, `white-space`, `text-shadow`, `box-shadow`,
+  `vertical-align`, `opacity` (0–1). Colors: `#hex`, `rgb()`, `rgba()`,
+  `hsl()`, `hsla()` with plain numbers, or a short named list. No `url()`,
+  `var()`, `expression()`, `!important`, custom properties, fonts, transforms,
+  animations or `position: fixed`/`sticky`. Up to 24 declarations per element,
+  each value up to 160 characters. The message keeps its content inside the
+  bubble: the app constrains its width and clips what leaves the box.
+* `img src`: only `https://`, `http://` or a `data:image/` png, jpeg, webp or
+  gif. No svg, no `file:`, no other `data:` type. Images load lazy with no
+  referrer.
+* Limits: depth 32, 500 elements; after that the rest is plain text.
+* The stored message, the prompt, the export and the model never change. The
+  app only changes what it draws. Off, the tags show as text as before.
+* A card whose look needs its own `<style>` sheet or scripts shows a simpler
+  version: its text, blocks, tables, pictures and allowed inline styles in the
+  app's own style.
+
 ## Limits
 
 | Bound | Value | Why it is there |

@@ -43,7 +43,7 @@
     return t.charAt(0) === '{' || t.charAt(0) === '[';
   }
 
-  var VERSION = '1.51.0';
+  var VERSION = '1.52.0';
 
   var PRESETS = {
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keyRequired: true, note: 'One key, hundreds of models. Best default for phones.' },
@@ -135,6 +135,10 @@
     /* Show the full status card above a chat. Off by default; the × on the card
        switches it off, and the RPG status sheet switches it back on. */
     rpgCard: false,
+    /* Show a card's own HTML layout in chat through a fixed allow-list
+       (js/safehtml.js). Off by default; offered on the import review when a
+       card carries HTML, and in Settings → Generation. */
+    renderCardHtml: false,
     updateUrl: '',
     autoFinish: true,       /* keep going when a reply comes back cut off */
     hordeKey: '',

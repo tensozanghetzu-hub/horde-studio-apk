@@ -1810,6 +1810,12 @@
         '<div class="field"><div class="hint" style="margin:0">Some models wrap narration in *asterisks* no matter how often ' +
           'they are told not to. This shows such text as ordinary prose — markers and stray asterisks hidden, ' +
           'speech still gold, and the stored story text is never rewritten.</div></div>' +
+        /* v1.51.1: card HTML in chat, off by default. The same switch is offered
+           on the import review when a card carries HTML. */
+        '<div class="field compact"><label>Show card layout in chat (HTML)</label><div class="toggle' + (s.renderCardHtml ? ' on' : '') + '" id="t-cardhtml"></div></div>' +
+        '<div class="field"><div class="hint" style="margin:0">Cards that write their layout in HTML show it as blocks, tables and pictures. ' +
+          'The app checks every tag and attribute against a fixed list: no scripts, no styles, no links. Everything else stays plain text. ' +
+          'Off shows the tags as text.</div></div>' +
         /* v1.45.0: the neighbour is the app's own display-only transform, and the
            promise is the same one: what you see changes, the story does not. */
         '<div class="field compact"><label>Text scripts (display only)</label>' +
@@ -1939,6 +1945,7 @@
       sc.set({ replyFallback: el ? el.value.trim() : '' });
     });
     sc.toggle('#t-plain', 'plainEmphasis');
+    sc.toggle('#t-cardhtml', 'renderCardHtml');
     /* the list length is printed on the button, so coming back from the editor
        has to redraw it — but toggling the switch off must not, because a
        re-render from inside its own click handler is how controls get lost */
@@ -3961,6 +3968,34 @@
     return { body: lines.slice(0, i + 1).join('\n').replace(/\s+$/, ''), choices: choices };
   };
 
+  /* Card HTML in chat, off by default (`renderCardHtml`). On, a message whose
+     shown text carries an allow-listed tag is drawn by SafeHtml as real nodes
+     from a fixed allow-list. The stored message, the prompt and the export
+     never change; only this view does. A bubble is first written as a slot
+     that carries the escaped text, and `hydrateCardHtml` fills it with nodes
+     right after the thread HTML lands. */
+  function cardHtmlOn(text) {
+    return typeof SafeHtml !== 'undefined' && !!SafeHtml && typeof SafeHtml.hasMarkup === 'function' &&
+      !!Store.settings && Store.settings.renderCardHtml === true && SafeHtml.hasMarkup(text) === true;
+  }
+  function hydrateCardHtml(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    var slots = root.querySelectorAll('[data-sh-html]');
+    for (var i = 0; i < slots.length; i++) (function (el) {
+      var t = el.getAttribute('data-sh-text') || '';
+      el.removeAttribute('data-sh-text');
+      el.removeAttribute('data-sh-html');
+      try {
+        if (typeof SafeHtml === 'undefined' || !SafeHtml || typeof SafeHtml.render !== 'function') throw new Error('no renderer');
+        SafeHtml.render(el, t);
+      } catch (e) {
+        el.innerHTML = md(t);
+      }
+    })(slots[i]);
+  }
+  Views.cardHtmlOn = cardHtmlOn;
+  Views._hydrateCardHtml = hydrateCardHtml;
+
   function messageHtml(m, char, s) {
     var isMe = m.role === 'user';
     var who = isMe ? s.userName : (m.speakerName || char.name);
@@ -3975,6 +4010,8 @@
     var body = (m._stream !== undefined && m._stream !== null && m._stream !== '')
       ? m._stream : text;
     var split = isMe ? null : Views.splitChoices(shownText(body, s));
+    var txt = isMe ? shownText(body, s) : split.body;
+    var htmlSlot = cardHtmlOn(txt);
     return '<div class="msg' + (isMe ? ' me' : '') + (m.autonomous ? ' auto' : '') + '" data-mid="' + m.id + '">' +
       /* v1.31.0: the player's own bubble shows the active persona's photo
          when the persona has one, initials otherwise. */
@@ -3988,7 +4025,7 @@
              message, the prompt, the export and the `raw` copy all keep the
              model's own words. The reply footer below still counts `body`,
              because it describes the reply the model sent, not this render. */
-          '<div class="mtext">' + (isMe ? md(shownText(body, s)) : md(split.body)) + '</div>' +
+          '<div class="mtext"' + (htmlSlot ? ' data-sh-html="1" data-sh-text="' + esc(txt) + '"' : '') + '>' + (htmlSlot ? '' : (isMe ? md(shownText(body, s)) : md(split.body))) + '</div>' +
           (!isMe && split.choices.length
             ? '<div class="choices">' + split.choices.map(function (c) {
                 return '<button class="chip" data-act="choice" data-choice="' + esc(c) + '">' + esc(c) + '</button>';
@@ -4243,6 +4280,7 @@
       if (m.id === streamingId) m._stream = m._stream || '';
       return messageHtml(m, char, s);
     }).join('');
+    hydrateCardHtml(thread);
     var st = thread.querySelector('.msg.streaming .mtext') ||
       (streamingId ? thread.querySelector('[data-mid="' + streamingId + '"] .mtext') : null);
     if (stickToBottom(thread, forceBottom || !!streamingId)) {
@@ -4303,6 +4341,7 @@
     if (!old || !old.parentNode) return null;
     var wrap = document.createElement('div');
     wrap.innerHTML = messageHtml(m, char, Store.settings);
+    hydrateCardHtml(wrap);
     var el = wrap.firstElementChild;
     old.parentNode.replaceChild(el, old);
     return el;
@@ -4312,6 +4351,7 @@
     var thread = $('#thread');
     var wrap = document.createElement('div');
     wrap.innerHTML = messageHtml(m, char, Store.settings);
+    hydrateCardHtml(wrap);
     var el = wrap.firstElementChild;
     thread.appendChild(el);
     stickToBottom(thread, false);

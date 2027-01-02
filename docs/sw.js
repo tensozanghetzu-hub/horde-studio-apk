@@ -3,11 +3,11 @@
    (`return hit || net`), so a new version always installs a fresh shell
    instead of serving the previous app.js from disk.
    Written by tools/stamp-version.py from the manifest — do not edit by hand. */
-var CACHE = 'horde-studio-v1.51.0';
+var CACHE = 'horde-studio-v1.52.0';
 var SHELL = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css',
-  './js/idb.js', './js/ui.js', './js/store.js', './js/generators.js', './js/api.js', './js/horde.js', './js/imagegen.js', './js/vhuman.js', './js/views.js', './js/update.js', './js/app.js',
+  './js/idb.js', './js/ui.js', './js/store.js', './js/generators.js', './js/safehtml.js', './js/api.js', './js/horde.js', './js/imagegen.js', './js/vhuman.js', './js/views.js', './js/update.js', './js/app.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 

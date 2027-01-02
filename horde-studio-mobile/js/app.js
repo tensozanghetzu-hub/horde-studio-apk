@@ -813,6 +813,11 @@
      navigates once at the end) — and cancelling stops the whole batch. */
   App.previewImport = function (card, batch) {
     return App.prepareImportedCharacter(card).then(function (c) {
+      /* Card HTML in chat: offered here only when the card's own text carries
+         allow-listed tags. Off by default; turning it on saves the app setting. */
+      var cardHtml = typeof SafeHtml !== 'undefined' && SafeHtml && SafeHtml.hasMarkup && (
+        SafeHtml.hasMarkup(c.greeting) || SafeHtml.hasMarkup(c.persona) || SafeHtml.hasMarkup(c.scenario) ||
+        (c.alternateGreetings || []).some(function (g) { return SafeHtml.hasMarkup(g); }));
       return UI.sheet({
         title: 'Import "' + (c.name || 'character') + '"',
         body: (batch
@@ -832,6 +837,11 @@
             : '') +
           (c.generators && c.generators.length
             ? '<div class="hint">It carries <b>' + c.generators.length + ' generator' + (c.generators.length === 1 ? '' : 's') + '</b> — tags in the opening roll once per chat.</div>'
+            : '') +
+          (cardHtml
+            ? '<div class="field compact" style="margin-top:10px"><label for="imp-render-html">Show this card’s layout in chat (HTML)</label>' +
+              '<div class="toggle" id="imp-render-html" role="switch" aria-checked="false"></div></div>' +
+              '<div class="hint">On, chat shows the card’s HTML layout in a safe, checked form: blocks, tables and pictures only. Off (the default), the HTML shows as text. This is an app setting; you can change it later in Settings → Generation.</div>'
             : '') +
           /* v1.49.0: a card that carries its own system prompt gets a one-tap
              choice here, so a narrator card can work without a trip to the
@@ -853,16 +863,22 @@
           { label: 'Import', cls: 'primary', onClick: function (b) {
             var t = b && b.querySelector('#imp-use-card');
             Store.applyCardPromptChoice(c, !!(t && t.classList.contains('on')));
+            var h = b && b.querySelector('#imp-render-html');
+            if (h && h.classList.contains('on') && Store.saveSettings) Store.saveSettings({ renderCardHtml: true });
             return c;
           } }
         ],
         onMount: function (b) {
-          var t = b && b.querySelector('#imp-use-card');
-          if (!t) return;
-          t.onclick = function () {
-            t.classList.toggle('on');
-            t.setAttribute('aria-checked', t.classList.contains('on') ? 'true' : 'false');
+          var bind = function (sel) {
+            var t = b && b.querySelector(sel);
+            if (!t) return;
+            t.onclick = function () {
+              t.classList.toggle('on');
+              t.setAttribute('aria-checked', t.classList.contains('on') ? 'true' : 'false');
+            };
           };
+          bind('#imp-use-card');
+          bind('#imp-render-html');
         }
       }).then(function (res) {
         if (!res) return;
@@ -4886,7 +4902,10 @@
         var visibleStream = API.hideRpgUpdate ? API.hideRpgUpdate(msg._stream) : msg._stream;
         visibleStream = API.hideContinuityUpdate ? API.hideContinuityUpdate(visibleStream) : visibleStream;
         if (typeof Generators !== 'undefined' && Generators && Generators.forDisplay) visibleStream = Generators.forDisplay(visibleStream);
-        if (mt) mt.innerHTML = UI.md(visibleStream);
+        if (mt) {
+          if (Views.cardHtmlOn && Views.cardHtmlOn(visibleStream)) SafeHtml.render(mt, visibleStream);
+          else mt.innerHTML = UI.md(visibleStream);
+        }
         Views.stickToBottom($('#thread'));
       },
       onProgress: function (info) {

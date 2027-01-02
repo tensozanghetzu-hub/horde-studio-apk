@@ -1,5 +1,74 @@
 # Horde Studio Mobile — release notes
 
+## v1.52.0 — built
+
+**Safe inline styles for card HTML.** No card names and no card-specific code.
+
+1. `js/safehtml.js` reads a `style` attribute into a fixed property list, checks
+   every value and rebuilds each declaration in a canonical form. The raw style
+   text is never kept. Properties: `display`, `position` (`relative`/`absolute`
+   only), `top`, `right`, `bottom`, `left`, `flex`, `flex-direction`,
+   `flex-wrap`, `align-items`, `justify-content`, `gap`, `margin` + sides,
+   `padding` + sides, `width`, `height`, `min-width`, `max-width`, `min-height`,
+   `max-height`, `box-sizing` (`border-box`), `overflow` (`hidden`/`visible`),
+   `border-radius`, `border` + sides, `background` (color or `linear-gradient`),
+   `background-color`, `color`, `font-size` (8–48px, 0.5–3em, 50–250%),
+   `font-weight`, `font-style`, `line-height`, `letter-spacing`, `text-align`,
+   `text-transform`, `white-space`, `text-shadow`, `box-shadow`,
+   `vertical-align`, `opacity`. Colors: `#hex`, `rgb()`/`rgba()`,
+   `hsl()`/`hsla()` with plain numbers, or a short named list. No `url()`,
+   `var()`, `expression()`, `!important`, custom properties, fonts, transforms,
+   animations or `position: fixed`/`sticky`. Limits: 24 declarations per
+   element, 160 characters per value; a duplicate property keeps the first
+   allowed value. Unknown or bad declarations are dropped one by one.
+2. `css/app.css` makes `.mtext.hsc-html` the positioning box and clips overflow,
+   sets `border-box` on the message and its descendants, and caps every
+   descendant at `max-width: 100%` so a card's own sizes cannot push the bubble
+   sideways.
+3. Tests: `tests/safehtml-test.js` now has 78 checks, adding the style
+   allow-list, colors, gradients, shadows, limits, `url()`/`expression()`/`!important`
+   rejection and the class/event mix. Six mutation entries cover the style
+   checks. The version is 1.52.0 / apkCode 278.
+
+## v1.51.1 — built
+
+**Safe card HTML in the chat, behind a switch that is off by default.** No card
+names and no card-specific code.
+
+1. `js/safehtml.js` is the renderer. `SafeHtml.hasMarkup(text)` reports whether the
+text holds an allow-listed tag; `SafeHtml.render(el, text)` clears `el` and draws
+real nodes with `createElement`, `createTextNode` and `setAttribute` — it never
+uses `innerHTML`, `eval` or `new Function`. Allow-listed tags: `p`, `br`, `div`,
+`span`, `b`, `strong`, `i`, `em`, `u`, `s`, `small`, `sub`, `sup`, `hr`, `h1` to
+`h4`, `ul`, `ol`, `li`, `blockquote`, `code`, `pre`, `table`, `thead`, `tbody`,
+`tr`, `th`, `td`, `details`, `summary`, `img`. Link, form, button, input, select,
+`link`, `meta`, `base` and `embed` tags are dropped with their text kept; `script`,
+`style`, `iframe`, `object`, `svg`, `math`, `video`, `audio`, `canvas`, `template`,
+`noscript`, `textarea`, `title`, `head` and frame tags are dropped with their
+content. An unknown tag is shown as text. Attributes allowed: `class` from the
+fixed list (`hsc-center`, `hsc-right`, `hsc-small`, `hsc-muted`, `hsc-frame`,
+`hsc-card`, `hsc-indent`, `hsc-nowrap`), `title`, `alt`, `width`/`height` on `img`
+(1–2048), `colspan`/`rowspan` on cells (1–8), `open` on `details`. All others are
+dropped, including every `on…`, `style`, `id` and `name`. `img src` allows only
+`http(s)://` and `data:image/` png, jpeg, webp or gif. Limits: depth 32, 500
+elements. A failed draw falls back to plain text.
+2. `views.js` keeps the normal markdown path when the switch is off. On, a message
+whose shown text has markup becomes a slot carrying the escaped text
+(`data-sh-html`, `data-sh-text`); `hydrateCardHtml` fills it with safe nodes right
+after the thread HTML lands, in `Views.thread`, `Views.refreshMessage` and
+`Views.appendMessage`. The streaming update in `app.js` uses `SafeHtml.render` too.
+`index.html` and `sw.js` load the module; `css/app.css` styles the fixed classes.
+3. `store.js` adds `renderCardHtml: false`. `views.js` adds the Settings →
+Generation switch. `app.js` offers the same switch on the import review when the
+card's greeting, persona or scenario holds allow-listed tags; it starts off and
+saves the app setting only when the player turns it on and imports.
+
+Tests: `tests/safehtml-test.js` (allow-list, blocked tags, attributes, image
+sources, entity tricks, broken tags, limits, fallback, 59 checks) and
+`tests/safehtml-view-test.js` (switch, slot hydration, fallback, wiring, 26
+checks). Eight mutation entries cover the renderer and the chat hook. The version
+is 1.51.1 / apkCode 277.
+
 ## v1.51.0 — built
 
 **Status effects in the ledger, a safe status card above the chat, and a countdown that

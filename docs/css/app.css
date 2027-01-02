@@ -849,3 +849,28 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   border: 1px solid var(--line, #2c3550); color: var(--muted); font-size: 12px; line-height: 1.2;
   padding: 4px 10px; margin-left: auto; cursor: pointer; }
 .typing .wr-stop:active { border-color: var(--accent); color: var(--text, currentColor); }
+
+/* v1.51.1: safe card HTML in chat. Only the class names in SafeHtml's fixed
+   list reach these rules; a card's own CSS never runs. v1.52.0 adds a small
+   fixed list of inline style properties; the renderer checks every value and
+   rebuilds it, so the message stays inside its bubble. */
+.mtext.hsc-html { white-space: normal; overflow-wrap: break-word; word-break: normal; position: relative; overflow: hidden; }
+.mtext.hsc-html, .mtext.hsc-html * { box-sizing: border-box; }
+.mtext.hsc-html * { max-width: 100% !important; }
+.mtext .hsc-center { text-align: center; }
+.mtext .hsc-right { text-align: right; }
+.mtext .hsc-small { font-size: 0.88em; }
+.mtext .hsc-muted { opacity: 0.72; }
+.mtext .hsc-indent { margin-left: 1.2em; }
+.mtext .hsc-nowrap { white-space: nowrap; }
+.mtext .hsc-frame { border: 1px solid var(--line, #2c3550); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.mtext .hsc-card { background: rgba(255,255,255,0.04); border-radius: 10px; padding: 10px 12px; margin: 6px 0; }
+.mtext table { display: block; border-collapse: collapse; margin: 6px 0; max-width: 100%; overflow-x: auto; }
+.mtext th, .mtext td { border: 1px solid var(--line, #2c3550); padding: 4px 8px; text-align: left; vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+.mtext th { background: rgba(255,255,255,0.05); }
+.mtext img { max-width: 100%; height: auto; border-radius: 8px; }
+.mtext details { margin: 4px 0; }
+.mtext summary { cursor: pointer; }
+.mtext hr { border: 0; border-top: 1px solid var(--line, #2c3550); margin: 8px 0; }
+.mtext blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--accent, #7c9cff); }
+.mtext pre { overflow-x: auto; white-space: pre-wrap; }

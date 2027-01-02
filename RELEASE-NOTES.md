@@ -1,3 +1,23 @@
+## v1.52.0 — built
+
+**Card HTML keeps its own layout.** Cards that build their look with inline styles
+now show it in the chat when the HTML switch is on: colors, gradients, padding,
+flex rows, rounded corners and shadows. Every declaration passes a fixed property
+list and a value check, and the app rebuilds it, so scripts, web addresses,
+extra CSS and fixed placement never run. The text still stays inside its bubble.
+**Settings → App updates → Check for update.**
+
+## v1.51.1 — built
+
+**Show a card's own HTML layout in the chat, safely.** A new switch, **Show card
+layout in chat (HTML)**, is off by default. It appears on the import review when a
+card carries HTML, and in Settings → Generation for a later change. On, the app draws
+the card's blocks, tables, lists and pictures from a fixed allow-list. It drops
+scripts, styles, frames, links, forms and every event attribute, checks every image
+URL, and shows unknown tags as text. Off, the tags show as text as before. The
+stored message, the prompt and the export never change. **Settings → App updates →
+Check for update.**
+
 ## v1.51.0 — built
 
 **A status card above the chat, and timed status effects that count down.** The RPG
